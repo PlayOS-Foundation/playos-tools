@@ -32,7 +32,15 @@ else
     diff_args=$range
 fi
 
-git diff --numstat $diff_args | while read -r added deleted path; do
+# Read the numstat from a file rather than piping it into the loop: a pipe would run the
+# loop in a subshell, so the status set inside it would never reach the code below and
+# the check would print its findings and still exit 0.
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT INT TERM
+git diff --numstat $diff_args > "$tmp"
+
+while read -r added deleted path; do
+    [ -n "${path:-}" ] || continue
     [ "$added" = "-" ] && continue                     # binary file
     [ "$deleted" -lt "$MIN_LOST" ] && continue
     if [ -n "$base" ]; then
@@ -47,9 +55,14 @@ git diff --numstat $diff_args | while read -r added deleted path; do
                "$was" "$((was - deleted + added))" "$deleted" "$added"
         status=1
     fi
-done
+done < "$tmp"
 
-if [ "$status" -ne 0 ] && [ "$allow" != "1" ]; then
+if [ "$status" -ne 0 ]; then
+    if [ "$allow" = "1" ]; then
+        echo
+        echo "  (allowed by PLAYOS_ALLOW_BIG_DELETE=1)"
+        exit 0
+    fi
     cat <<'EOF'
 
   A file lost more than half its content. That is how supervisor.c became a fragment
