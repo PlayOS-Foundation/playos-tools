@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""
+playos-dev MCP stdio wrapper (Sprint 30).
+
+Exposes the same typed operations as the CLI. No hidden shell execution.
+"""
+
+import json
+import os
+import sys
+import tempfile
+
+from playos_dev import Client, DevError, Transport, _make_ustar
+
+TOOLS = [
+    ("dev_doctor", "Run the device doctor checks", {}),
+    ("dev_status", "Device, service and network status", {}),
+    ("dev_deploy", "Push a shell binary (and optional assets) then hot-swap",
+     {"binary": "path", "assets": "directory (optional)", "restart": "bool"}),
+    ("dev_hotswap", "Mount previously pushed staging paths",
+     {"binary": "staging path", "assets": "staging path (optional)", "restart": "bool"}),
+    ("dev_screenshot", "Trigger a screenshot and return its metadata", {}),
+    ("dev_logs", "Return the last N log lines",
+     {"source": "shell|compositor|init|devd|boot", "lines": "int"}),
+    ("dev_restart", "Restart the shell or overlay", {"service": "shell|overlay"}),
+    ("dev_rollback", "Remove shell/assets bind mounts and restart", {}),
+    ("dev_bench", "Sample shell FPS/frame time", {"duration_ms": "int"}),
+]
+
+
+def _tool_list():
+    out = []
+    for name, desc, props in TOOLS:
+        schema = {"type": "object", "properties": {}, "additionalProperties": False}
+        for key, typ in props.items():
+            if typ == "bool":
+                schema["properties"][key] = {"type": "boolean"}
+            elif typ == "int":
+                schema["properties"][key] = {"type": "integer"}
+            else:
+                schema["properties"][key] = {"type": "string"}
+        out.append({"name": name, "description": desc, "inputSchema": schema})
+    return out
+
+
+def _connect(args):
+    tr = Transport(args.host, direct=args.direct, port=args.port,
+                   token=args.token, token_file=args.token_file,
+                   ssh_user=args.ssh_user,
+                   ssh_known_hosts=args.ssh_known_hosts,
+                   ssh_options=args.ssh_option).open()
+    cli = Client(tr)
+    cli.hello()
+    return tr, cli
+
+
+def _call(args, name, arguments):
+    tr = cli = None
+    try:
+        tr, cli = _connect(args)
+        if name == "dev_doctor":
+            return cli.request("doctor")
+        if name == "dev_status":
+            return cli.request("status")
+        if name == "dev_deploy":
+            b = cli.push(arguments["binary"], "binary")
+            a = None
+            assets = arguments.get("assets")
+            if assets:
+                with tempfile.NamedTemporaryFile(suffix=".tar", delete=False) as tmp:
+                    tar_path = tmp.name
+                try:
+                    _make_ustar(assets, tar_path)
+                    a = cli.push(tar_path, "assets_tar", name="assets.tar")
+                finally:
+                    os.unlink(tar_path)
+            return cli.request("hotswap", {
+                "binary": b["path"], "assets": a["path"] if a else None,
+                "restart": arguments.get("restart", True)})
+        if name == "dev_hotswap":
+            return cli.request("hotswap", {
+                "binary": arguments["binary"],
+                "assets": arguments.get("assets"),
+                "restart": arguments.get("restart", True)})
+        if name == "dev_screenshot":
+            return cli.request("screenshot", {})
+        if name == "dev_logs":
+            return cli.request("logs", {
+                "source": arguments.get("source", "shell"),
+                "mode": "tail", "lines": arguments.get("lines", 50)})
+        if name == "dev_restart":
+            return cli.request("restart", {"service": arguments["service"]})
+        if name == "dev_rollback":
+            return cli.request("rollback", {"restart": True})
+        if name == "dev_bench":
+            return cli.request("bench", {
+                "duration_ms": arguments.get("duration_ms", 2000)})
+        raise DevError(f"unknown tool {name}")
+    finally:
+        if cli:
+            try:
+                cli.file.close()
+            except OSError:
+                pass
+        if tr:
+            tr.close()
+
+
+def _send(obj):
+    sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def serve(args):
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError:
+            _send({"jsonrpc": "2.0", "id": None,
+                   "error": {"code": -32700, "message": "parse error"}})
+            continue
+        mid = req.get("id")
+        method = req.get("method")
+        if method == "initialize":
+            _send({"jsonrpc": "2.0", "id": mid, "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "playos-dev", "version": "0.1"}}})
+        elif method == "notifications/initialized":
+            continue
+        elif method == "tools/list":
+            _send({"jsonrpc": "2.0", "id": mid,
+                   "result": {"tools": _tool_list()}})
+        elif method == "tools/call":
+            params = req.get("params", {})
+            name = params.get("name")
+            arguments = params.get("arguments") or {}
+            try:
+                result = _call(args, name, arguments)
+                _send({"jsonrpc": "2.0", "id": mid, "result": {
+                    "content": [{"type": "text",
+                                 "text": json.dumps(result, indent=2)}],
+                    "isError": False}})
+            except Exception as e:  # noqa: BLE001 — tool errors are data
+                _send({"jsonrpc": "2.0", "id": mid, "result": {
+                    "content": [{"type": "text", "text": str(e)}],
+                    "isError": True}})
+        else:
+            _send({"jsonrpc": "2.0", "id": mid,
+                   "error": {"code": -32601, "message": "method not found"}})
+    return 0
