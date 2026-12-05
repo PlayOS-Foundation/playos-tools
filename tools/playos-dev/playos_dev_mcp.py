@@ -10,7 +10,8 @@ import os
 import sys
 import tempfile
 
-from playos_dev import Client, DevError, Transport, _make_ustar
+from playos_dev import (Client, DevError, Transport, _make_ustar,
+                        build_update_bundle)
 
 TOOLS = [
     ("dev_doctor", "Run the device doctor checks", {}),
@@ -25,6 +26,10 @@ TOOLS = [
     ("dev_restart", "Restart the shell or overlay", {"service": "shell|overlay"}),
     ("dev_rollback", "Remove shell/assets bind mounts and restart", {}),
     ("dev_bench", "Sample shell FPS/frame time", {"duration_ms": "int"}),
+    ("dev_update", "Upload and apply a dev-signed rootfs bundle",
+     {"bundle": "path (optional)", "from_squashfs": "path (optional)",
+      "version": "string", "refdistro": "path", "reboot": "bool"}),
+    ("dev_reboot", "Request an orderly reboot through init", {}),
 ]
 
 
@@ -95,6 +100,25 @@ def _call(args, name, arguments):
         if name == "dev_bench":
             return cli.request("bench", {
                 "duration_ms": arguments.get("duration_ms", 2000)})
+        if name == "dev_update":
+            bundle = arguments.get("bundle")
+            if arguments.get("from_squashfs") or not bundle:
+                bundle, _ = build_update_bundle(
+                    arguments.get("from_squashfs"),
+                    arguments.get("version"),
+                    arguments.get("refdistro"))
+            up = cli.push(bundle, "update_bundle")
+            r = cli.request("update", {"path": up["path"]})
+            r["uploaded"] = up
+            if arguments.get("reboot") and r.get("accepted"):
+                try:
+                    cli.request("reboot")
+                except DevError:
+                    pass
+                r["reboot"] = {"reboot": "requested"}
+            return r
+        if name == "dev_reboot":
+            return cli.request("reboot")
         raise DevError(f"unknown tool {name}")
     finally:
         if cli:

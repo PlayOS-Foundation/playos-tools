@@ -37,6 +37,23 @@ class HelpersTest(unittest.TestCase):
             finally:
                 os.unlink(tar_path)
 
+    def test_default_refdistro(self):
+        self.assertTrue(playos_dev.default_refdistro().endswith("playos-refdistro"))
+
+    def test_build_update_bundle(self):
+        with tempfile.TemporaryDirectory() as d:
+            squash = os.path.join(d, "rootfs.squashfs")
+            with open(squash, "wb") as f:
+                f.write(b"x" * 4096)
+            out = os.path.join(d, "b.playosb")
+            built, version = playos_dev.build_update_bundle(
+                squash, "test-ver", out=out)
+            self.assertEqual(built, out)
+            self.assertEqual(version, "test-ver")
+            with open(out, "rb") as f:
+                self.assertEqual(f.read(4), b"PBS1")
+            self.assertIn(b'"version":"test-ver"', open(out, "rb").read(512))
+
     def test_free_port(self):
         port = playos_dev._free_port()
         self.assertGreater(port, 0)

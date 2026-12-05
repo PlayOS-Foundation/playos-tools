@@ -246,6 +246,52 @@ def _connect(args):
     return tr, cli
 
 
+def default_refdistro():
+    return os.path.abspath(os.path.join(
+        os.path.dirname(__file__), "..", "..", "..", "playos-refdistro"))
+
+
+def build_update_bundle(squashfs, version=None, refdistro=None, out=None):
+    """Build a dev-signed .playosb with the refdistro script."""
+    refdistro = refdistro or default_refdistro()
+    version = version or time.strftime("dev-%Y%m%d-%H%M", time.gmtime())
+    squashfs = squashfs or os.path.join(
+        refdistro, "output", "ally", "images", "rootfs.squashfs")
+    script = os.path.join(refdistro, "scripts", "create-update-bundle.sh")
+    out = out or os.path.join(refdistro, "output", "images",
+                              f"playos-{version}.playosb")
+    if not os.path.isfile(script):
+        raise DevError(f"bundle script not found: {script}")
+    if not os.path.isfile(squashfs):
+        raise DevError(f"squashfs not found: {squashfs} (build the image first)")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    subprocess.run(["bash", script, squashfs, version, out], check=True)
+    return out, version
+
+
+def wait_for_reboot(args, timeout=180.0):
+    """Poll doctor until the device answers again after a reboot."""
+    deadline = time.time() + timeout
+    last = None
+    while time.time() < deadline:
+        time.sleep(3)
+        tr = cli = None
+        try:
+            tr, cli = _connect(args)
+            return cli.request("doctor")
+        except Exception as e:  # noqa: BLE001 - transport errors are expected
+            last = e
+        finally:
+            if cli:
+                try:
+                    cli.file.close()
+                except OSError:
+                    pass
+            if tr:
+                tr.close()
+    raise DevError(f"device did not come back within {timeout:.0f}s: {last}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="playos-dev")
     p.add_argument("--host", help="Ally IP (default: SSH tunnel target)")
@@ -265,7 +311,8 @@ def main(argv=None):
 
     pp = sub.add_parser("push")
     pp.add_argument("file")
-    pp.add_argument("--kind", choices=["binary", "assets_tar"], default="binary")
+    pp.add_argument("--kind", choices=["binary", "assets_tar", "update_bundle"],
+                    default="binary")
     pp.add_argument("--name")
 
     ph = sub.add_parser("hotswap")
@@ -293,6 +340,15 @@ def main(argv=None):
     pb = sub.add_parser("bench")
     pb.add_argument("seconds", type=float, default=2.0, nargs="?")
 
+    pu = sub.add_parser("update")
+    pu.add_argument("bundle", nargs="?")
+    pu.add_argument("--from-squashfs", nargs="?", const="__default__")
+    pu.add_argument("--version")
+    pu.add_argument("--refdistro")
+    pu.add_argument("--out")
+    pu.add_argument("--dry-run", action="store_true")
+    pu.add_argument("--reboot", action="store_true")
+
     sub.add_parser("mcp")
 
     args = p.parse_args(argv)
@@ -300,6 +356,25 @@ def main(argv=None):
     if args.cmd == "mcp":
         from playos_dev_mcp import serve
         return serve(args)
+
+    # Dry-run is host-only: build/print without opening a transport.
+    if args.cmd == "update" and args.dry_run:
+        bundle = args.bundle
+        version = args.version
+        if args.from_squashfs is not None:
+            squashfs = None if args.from_squashfs == "__default__" else args.from_squashfs
+            bundle, version = build_update_bundle(
+                squashfs, version, args.refdistro, args.out)
+        if not bundle:
+            print("playos-dev: update needs a bundle or --from-squashfs", file=sys.stderr)
+            return 1
+        r = {"bundle": bundle, "version": version, "dry_run": True,
+             "size": os.path.getsize(bundle) if os.path.isfile(bundle) else 0}
+        if args.json:
+            print(json.dumps(r, indent=2))
+        else:
+            print(f"would upload {r['bundle']} ({r['size']} bytes)")
+        return 0
 
     tr = cli = None
     try:
@@ -345,6 +420,31 @@ def main(argv=None):
             r = cli.request("rollback", {"restart": True})
         elif args.cmd == "bench":
             r = cli.request("bench", {"duration_ms": int(args.seconds * 1000)})
+        elif args.cmd == "update":
+            bundle = args.bundle
+            version = args.version
+            if args.from_squashfs is not None:
+                squashfs = None if args.from_squashfs == "__default__" else args.from_squashfs
+                bundle, version = build_update_bundle(
+                    squashfs, version, args.refdistro, args.out)
+            if not bundle:
+                raise DevError("update needs a bundle or --from-squashfs")
+            if not os.path.isfile(bundle):
+                raise DevError(f"bundle not found: {bundle}")
+            if args.dry_run:
+                r = {"bundle": bundle, "version": version, "dry_run": True,
+                     "size": os.path.getsize(bundle)}
+            else:
+                up = cli.push(bundle, "update_bundle")
+                r = cli.request("update", {"path": up["path"]})
+                r["uploaded"] = up
+                if args.reboot and r.get("accepted"):
+                    try:
+                        r["reboot"] = cli.request("reboot")
+                    except DevError:
+                        r["reboot"] = {"reboot": "requested"}
+                    # The socket is gone; the finally block closes it safely.
+                    r["doctor"] = wait_for_reboot(args)
         else:
             raise DevError("unknown command")
 
@@ -354,6 +454,14 @@ def main(argv=None):
             if args.cmd == "logs":
                 for line in r.get("lines", []):
                     print(line)
+            elif args.cmd == "update" and not args.json:
+                if r.get("dry_run"):
+                    print(f"would upload {r['bundle']} ({r['size']} bytes)")
+                else:
+                    print(f"update applied: active_slot={r.get('active_slot')} "
+                          f"version={r.get('version')} health={r.get('health')}")
+                    if r.get("doctor"):
+                        print("device back online")
             else:
                 print(json.dumps(r, indent=2))
         return 0
