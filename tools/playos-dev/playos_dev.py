@@ -1046,8 +1046,14 @@ def cmd_targets(args):
     return 0
 
 
-def build_update_bundle(squashfs, version=None, refdistro=None, out=None):
-    """Build a dev-signed .playosb with the refdistro script."""
+def build_update_bundle(squashfs, version=None, refdistro=None, out=None,
+                        boot=None, with_boot=True):
+    """Build a dev-signed .playosb with the refdistro script.
+
+    With a boot payload the bundle is v2 (rootfs + boot); otherwise v1.
+    When `boot` is None and `with_boot`, the installed-path kernel beside the
+    squashfs (`bzImage.install`) is used automatically.
+    """
     refdistro = refdistro or default_refdistro()
     version = version or time.strftime("dev-%Y%m%d-%H%M", time.gmtime())
     squashfs = squashfs or os.path.join(
@@ -1059,8 +1065,15 @@ def build_update_bundle(squashfs, version=None, refdistro=None, out=None):
         raise DevError(f"bundle script not found: {script}")
     if not os.path.isfile(squashfs):
         raise DevError(f"squashfs not found: {squashfs} (build the image first)")
+    if boot is None and with_boot:
+        candidate = os.path.join(os.path.dirname(squashfs), "bzImage.install")
+        if os.path.isfile(candidate):
+            boot = candidate
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    subprocess.run(["bash", script, squashfs, version, out], check=True)
+    cmd = ["bash", script, squashfs, version, out]
+    if boot:
+        cmd.append(boot)
+    subprocess.run(cmd, check=True)
     return out, version
 
 
@@ -1220,6 +1233,9 @@ def main(argv=None):
     pu.add_argument("--version")
     pu.add_argument("--refdistro")
     pu.add_argument("--out")
+    pu.add_argument("--boot", help="installed-path kernel payload (v2)")
+    pu.add_argument("--no-boot", action="store_true",
+                    help="force a v1 rootfs-only bundle")
     pu.add_argument("--raw", action="store_true")
     pu.add_argument("--resume-id")
     pu.add_argument("--dry-run", action="store_true")
@@ -1260,7 +1276,8 @@ def main(argv=None):
         if args.from_squashfs is not None:
             squashfs = None if args.from_squashfs == "__default__" else args.from_squashfs
             bundle, version = build_update_bundle(
-                squashfs, version, args.refdistro, args.out)
+                squashfs, version, args.refdistro, args.out,
+                boot=args.boot, with_boot=not args.no_boot)
         if not bundle:
             print("playos-dev: update needs a bundle or --from-squashfs", file=sys.stderr)
             return 1
@@ -1444,7 +1461,8 @@ def main(argv=None):
             if args.from_squashfs is not None:
                 squashfs = None if args.from_squashfs == "__default__" else args.from_squashfs
                 bundle, version = build_update_bundle(
-                    squashfs, version, args.refdistro, args.out)
+                    squashfs, version, args.refdistro, args.out,
+                    boot=args.boot, with_boot=not args.no_boot)
             if not bundle:
                 raise DevError("update needs a bundle or --from-squashfs")
             if not os.path.isfile(bundle):

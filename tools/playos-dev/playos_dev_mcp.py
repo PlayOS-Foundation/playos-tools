@@ -31,9 +31,10 @@ TOOLS = [
     ("dev_rollback", "Remove a service's bind mount and restart it",
      {"service": "shell|compositor|overlay"}),
     ("dev_bench", "Sample shell FPS/frame time", {"duration_ms": "int"}),
-    ("dev_update", "Upload and apply a dev-signed rootfs bundle",
+    ("dev_update", "Upload and apply a dev-signed rootfs (and optional boot) bundle",
      {"bundle": "path (optional)", "from_squashfs": "path (optional)",
-      "version": "string", "refdistro": "path", "reboot": "bool"}),
+      "version": "string", "refdistro": "path", "boot": "path (optional)",
+      "reboot": "bool"}),
     ("dev_reboot", "Request an orderly reboot through init", {}),
     ("dev_display", "List outputs or set mirror/external",
      {"mode": "mirror|external (optional)"}),
@@ -204,7 +205,8 @@ def _call(args, name, arguments):
                 bundle, _ = build_update_bundle(
                     arguments.get("from_squashfs"),
                     arguments.get("version"),
-                    arguments.get("refdistro"))
+                    arguments.get("refdistro"),
+                    boot=arguments.get("boot"))
             up = cli.push(bundle, "update_bundle")
             r = cli.request("update", {"path": up["path"]})
             r["uploaded"] = up
