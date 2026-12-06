@@ -63,10 +63,17 @@ class RegistryTest(FarmTestBase):
         self.assertEqual(playos_dev.target_key(targets[0]), "fedcba9876543210")
         self.assertIn("lab", targets[0]["labels"])
 
-    def test_conflicting_real_ids_are_rejected(self):
+    def test_reinstall_adopts_new_beacon_id(self):
         playos_dev.upsert_target({"id": "0123456789abcdef", "host": "192.0.2.30"})
+        t = playos_dev.upsert_target({"id": "aaaabbbbccccdddd", "host": "192.0.2.30"})
+        self.assertEqual(playos_dev.target_key(t), "aaaabbbbccccdddd")
+        self.assertEqual(len(playos_dev.load_targets()), 1)
+
+    def test_explicit_id_conflict_is_rejected(self):
+        playos_dev.upsert_target({"id": "0123456789abcdef", "host": "192.0.2.31"})
         with self.assertRaises(playos_dev.DevError):
-            playos_dev.upsert_target({"id": "aaaabbbbccccdddd", "host": "192.0.2.30"})
+            playos_dev.upsert_target(
+                {"id": "aaaabbbbccccdddd", "host": "192.0.2.31"}, source="explicit")
 
     def test_explicit_survives_refresh_and_removes(self):
         playos_dev.add_explicit("192.0.2.40", labels=["lab"])

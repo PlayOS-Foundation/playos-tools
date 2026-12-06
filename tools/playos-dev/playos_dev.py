@@ -386,8 +386,11 @@ def upsert_target(entry, source="beacon"):
     old_key = target_key(old) if existing else ""
     if existing and old_key and not old_key.startswith("manual-") \
             and not eid.startswith("manual-") and old_key != eid:
-        raise DevError(
-            f"target id conflict on {host}: {old_key} vs {eid}")
+        # A reinstall generates a new device id on the same host. Beacon
+        # refresh adopts it; an explicit id conflict is still an error.
+        if source != "beacon":
+            raise DevError(
+                f"target id conflict on {host}: {old_key} vs {eid}")
     # An explicit alias adopts the beacon's real identity.
     if eid.startswith("manual-") and old_key and not old_key.startswith("manual-"):
         eid = old_key
