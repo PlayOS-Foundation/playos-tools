@@ -10,6 +10,7 @@ SPDX-License-Identifier: MIT
 
 import argparse
 import base64
+import struct
 import hashlib
 import json
 import os
@@ -36,6 +37,10 @@ def _sha256_file(path):
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _raw_frame(data, offset):
+    return struct.pack("<IQ", len(data), offset) + data
 
 
 def _free_port():
@@ -167,24 +172,46 @@ class Client:
                 return r.get("result", {})
             # Events on a request stream are printed by the caller.
 
-    def push(self, path, kind, name=None, mode=0o755):
+    def _send_raw(self, data, offset):
+        self.file.flush()
+        self.sock.sendall(_raw_frame(data, offset))
+
+    def push(self, path, kind, name=None, mode=0o755, raw=False,
+             resume_id=None):
         size = os.path.getsize(path)
         sha = _sha256_file(path)
         name = name or os.path.basename(path)
-        begin = self.request("push_begin", {
-            "kind": kind, "name": name, "size": size, "sha256": sha,
-            "mode": f"{mode:04o}"})
+        begin_args = {"kind": kind, "name": name, "size": size, "sha256": sha,
+                      "mode": f"{mode:04o}"}
+        if raw:
+            begin_args["encoding"] = "raw"
+        if resume_id:
+            begin_args["resume_id"] = resume_id
+        begin = self.request("push_begin", begin_args)
         uid = begin["upload_id"]
+        off = int(begin.get("received", 0))
         with open(path, "rb") as f:
-            off = 0
+            f.seek(off)
             while True:
-                chunk = f.read(65536)
+                chunk = f.read(262144 if raw else 65536)
                 if not chunk:
                     break
-                self.request("push_chunk", {
-                    "upload_id": uid, "offset": off,
-                    "data": base64.b64encode(chunk).decode()})
+                if raw:
+                    self._send_raw(chunk, off)
+                    ack = self._recv()
+                    if ack.get("ok") is False:
+                        raise DevError(ack.get("error", "raw chunk failed"))
+                else:
+                    self.request("push_chunk", {
+                        "upload_id": uid, "offset": off,
+                        "data": base64.b64encode(chunk).decode()})
                 off += len(chunk)
+        if raw:
+            self._send_raw(b"", off)
+            ack = self._recv()
+            if not ack.get("raw_end") or ack.get("ok") is False:
+                raise DevError(ack.get("error", "raw finalize failed"))
+            return ack.get("result", {})
         return self.request("push_end", {"upload_id": uid})
 
     def download(self, path, out):
@@ -197,6 +224,31 @@ class Client:
                 off += len(base64.b64decode(r["data"]))
                 if r.get("eof"):
                     break
+
+    def screen_stream(self, seconds=5, fps=2, outdir="."):
+        self.rid += 1
+        rid = self.rid
+        self._send({"v": 1, "id": rid, "op": "screen_stream",
+                    "args": {"seconds": seconds, "fps": fps}})
+        os.makedirs(outdir, exist_ok=True)
+        sid = None
+        frames = []
+        while True:
+            r = self._recv()
+            if r.get("id") == rid:
+                if not r.get("ok"):
+                    e = r.get("error", {})
+                    raise DevError(f"{e.get('code','error')}: {e.get('message','')}")
+                sid = r["result"].get("stream_id")
+            elif r.get("event") == "screen_frame":
+                d = r.get("data", {})
+                path = os.path.join(outdir, f"frame-{int(d.get('index',0)):03d}.png")
+                with open(path, "wb") as f:
+                    f.write(base64.b64decode(d.get("image", "")))
+                frames.append(path)
+            elif r.get("event") == "screen_end":
+                return {"stream_id": sid, "frames": frames,
+                        "dropped": r.get("data", {}).get("dropped", 0)}
 
     def logs_follow(self, source, lines=50, level=None, grep=None, since_boot=False):
         self.rid += 1
@@ -555,6 +607,8 @@ def main(argv=None):
     pp.add_argument("--kind", choices=["binary", "assets_tar", "update_bundle"],
                     default="binary")
     pp.add_argument("--name")
+    pp.add_argument("--raw", action="store_true")
+    pp.add_argument("--resume-id")
 
     ph = sub.add_parser("hotswap")
     ph.add_argument("--binary", required=True)
@@ -609,6 +663,13 @@ def main(argv=None):
     prb.add_argument("--service", choices=["shell", "compositor", "overlay"],
                      default="shell")
     sub.add_parser("discover")
+    sub.add_parser("crashes")
+    sub.add_parser("perf")
+
+    pst = sub.add_parser("stream")
+    pst.add_argument("--seconds", type=int, default=5)
+    pst.add_argument("--fps", type=int, default=2)
+    pst.add_argument("--out", default="output/tests/stream")
 
     pin = sub.add_parser("input")
     pin.add_argument("action", choices=["attach", "destroy", "button", "axis", "key"])
@@ -632,6 +693,8 @@ def main(argv=None):
     pu.add_argument("--version")
     pu.add_argument("--refdistro")
     pu.add_argument("--out")
+    pu.add_argument("--raw", action="store_true")
+    pu.add_argument("--resume-id")
     pu.add_argument("--dry-run", action="store_true")
     pu.add_argument("--reboot", action="store_true")
 
@@ -684,7 +747,8 @@ def main(argv=None):
         elif args.cmd == "status":
             r = cli.request("status")
         elif args.cmd == "push":
-            r = cli.push(args.file, args.kind, args.name)
+            r = cli.push(args.file, args.kind, args.name, raw=args.raw,
+                         resume_id=args.resume_id)
         elif args.cmd == "hotswap":
             r = cli.request("hotswap", {
                 "binary": args.binary, "assets": args.assets,
@@ -814,6 +878,12 @@ def main(argv=None):
                                          "restart": True})
         elif args.cmd == "discover":
             r = {"targets": discover_targets()}
+        elif args.cmd == "crashes":
+            r = cli.request("crashes", {})
+        elif args.cmd == "perf":
+            r = cli.request("perf", {})
+        elif args.cmd == "stream":
+            r = cli.screen_stream(args.seconds, args.fps, args.out)
         elif args.cmd == "input":
             if args.action == "attach":
                 r = cli.request("input_attach")
@@ -856,7 +926,8 @@ def main(argv=None):
                 r = {"bundle": bundle, "version": version, "dry_run": True,
                      "size": os.path.getsize(bundle)}
             else:
-                up = cli.push(bundle, "update_bundle")
+                up = cli.push(bundle, "update_bundle", raw=args.raw,
+                              resume_id=args.resume_id)
                 r = cli.request("update", {"path": up["path"]})
                 r["uploaded"] = up
                 if args.reboot and r.get("accepted"):

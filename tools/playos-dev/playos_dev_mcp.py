@@ -49,6 +49,10 @@ TOOLS = [
       "value": "int", "hold_ms": "int", "kind": "gamepad|keyboard"}),
     ("dev_test", "Run a JSON suite and return the report",
      {"suite": "path", "report": "path (optional)"}),
+    ("dev_crashes", "Crash triage: dmesg, coredumps, log context", {}),
+    ("dev_perf", "Frame percentiles, service CPU/RSS and GPU data", {}),
+    ("dev_stream", "Capture a short screen stream to PNG frames",
+     {"seconds": "int", "fps": "int", "out": "directory"}),
 ]
 
 
@@ -142,6 +146,14 @@ def _call(args, name, arguments):
                 "code": arguments.get("code", ""),
                 "value": arguments.get("value", 1),
                 "hold_ms": arguments.get("hold_ms", 0)})
+        if name == "dev_crashes":
+            return cli.request("crashes", {})
+        if name == "dev_perf":
+            return cli.request("perf", {})
+        if name == "dev_stream":
+            return cli.screen_stream(arguments.get("seconds", 5),
+                                     arguments.get("fps", 2),
+                                     arguments.get("out", "output/tests/stream"))
         if name == "dev_test":
             import json as _json
             with open(arguments["suite"]) as f:

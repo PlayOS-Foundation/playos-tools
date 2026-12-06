@@ -122,6 +122,12 @@ class HelpersTest(unittest.TestCase):
             finally:
                 os.chdir(old)
 
+    def test_raw_frame(self):
+        import struct
+        frame = playos_dev._raw_frame(b"abc", 7)
+        self.assertEqual(struct.unpack("<IQ", frame[:12]), (3, 7))
+        self.assertEqual(frame[12:], b"abc")
+
     def test_free_port(self):
         port = playos_dev._free_port()
         self.assertGreater(port, 0)
