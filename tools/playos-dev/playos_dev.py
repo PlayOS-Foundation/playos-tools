@@ -242,7 +242,8 @@ def _make_ustar(src_dir, out_path):
 
 
 def _connect(args):
-    tr = Transport(args.host, direct=args.direct, port=args.port,
+    host = resolve_host(getattr(args, "host", None))
+    tr = Transport(host, direct=args.direct, port=args.port,
                    token=args.token, token_file=args.token_file,
                    ssh_user=args.ssh_user,
                    ssh_known_hosts=args.ssh_known_hosts,
@@ -255,6 +256,140 @@ def _connect(args):
 def default_refdistro():
     return os.path.abspath(os.path.join(
         os.path.dirname(__file__), "..", "..", "..", "playos-refdistro"))
+
+
+def config_dir():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    path = os.path.join(base, "playos-dev")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def targets_path():
+    return os.path.join(config_dir(), "targets.json")
+
+
+def load_targets():
+    try:
+        with open(targets_path()) as f:
+            return json.load(f).get("targets", [])
+    except (OSError, ValueError):
+        return []
+
+
+def save_targets(targets):
+    with open(targets_path(), "w") as f:
+        json.dump({"targets": targets}, f, indent=2)
+        f.write("\n")
+
+
+def resolve_host(host):
+    if host and host != "last":
+        return host
+    targets = load_targets()
+    if not targets:
+        raise DevError("no discovered target; run 'playos-dev discover'")
+    newest = max(targets, key=lambda t: t.get("last_seen", 0))
+    return newest["host"]
+
+
+def discover_targets(timeout=3.0):
+    import json as _json
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("", 7789))
+        sock.settimeout(0.5)
+        found = []
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                data, addr = sock.recvfrom(4096)
+            except socket.timeout:
+                continue
+            try:
+                msg = _json.loads(data.decode())
+            except ValueError:
+                continue
+            if msg.get("v") != 1 or msg.get("device") != "PlayOS":
+                continue
+            entry = {
+                "host": msg.get("ip") or addr[0],
+                "port": int(msg.get("port", 7788)),
+                "model": msg.get("model", ""),
+                "build": msg.get("build", {}),
+                "ifname": msg.get("ifname", ""),
+                "last_seen": time.time(),
+            }
+            found = [t for t in found if t["host"] != entry["host"]]
+            found.append(entry)
+    finally:
+        sock.close()
+
+    targets = load_targets()
+    for entry in found:
+        targets = [t for t in targets if t["host"] != entry["host"]]
+        targets.append(entry)
+    if found:
+        save_targets(targets)
+    return found
+
+
+def _elf_interp(path):
+    with open(path, "rb") as f:
+        ident = f.read(64)
+    if len(ident) < 64 or ident[:4] != b"\x7fELF":
+        raise DevError(f"not an ELF binary: {path}")
+    if ident[4] != 2 or ident[5] != 1:
+        raise DevError(f"not a little-endian ELF64 binary: {path}")
+    e_phoff = int.from_bytes(ident[32:40], "little")
+    e_phentsize = int.from_bytes(ident[54:56], "little")
+    e_phnum = int.from_bytes(ident[56:58], "little")
+    with open(path, "rb") as f:
+        f.seek(e_phoff)
+        for _ in range(e_phnum):
+            ph = f.read(e_phentsize)
+            if len(ph) < 56:
+                break
+            p_type = int.from_bytes(ph[0:4], "little")
+            if p_type == 3:  # PT_INTERP
+                p_offset = int.from_bytes(ph[8:16], "little")
+                p_filesz = int.from_bytes(ph[32:40], "little")
+                f.seek(p_offset)
+                return f.read(p_filesz).rstrip(b"\x00").decode(errors="replace")
+    return ""
+
+
+def check_musl(path):
+    interp = _elf_interp(path)
+    if "ld-musl" not in interp:
+        raise DevError(f"{path}: interpreter {interp!r} is not musl")
+    return interp
+
+
+def deploy_all(cli, from_dir=None, restart=True, assets=None, refdistro=None):
+    refdistro = refdistro or default_refdistro()
+    from_dir = from_dir or os.path.join(
+        refdistro, "output", "ally", "target", "usr", "bin")
+    services = [
+        ("compositor", os.path.join(from_dir, "playos-compositor")),
+        ("shell", os.path.join(from_dir, "playos-shell")),
+        ("overlay", os.path.join(from_dir, "playos-overlay")),
+    ]
+    for _svc, path in services:
+        if not os.path.isfile(path):
+            raise DevError(f"missing binary: {path}")
+        check_musl(path)
+
+    results = []
+    for svc, path in services:
+        pushed = cli.push(path, "binary", name=os.path.basename(path))
+        args = {"service": svc, "binary": pushed["path"], "restart": restart}
+        if svc == "shell" and assets:
+            args["assets"] = assets
+        results.append({"service": svc,
+                        "result": cli.request("hotswap", args)})
+    return {"services": results}
 
 
 def build_update_bundle(squashfs, version=None, refdistro=None, out=None):
@@ -327,12 +462,20 @@ def main(argv=None):
     ph.add_argument("--no-restart", action="store_true")
 
     pd = sub.add_parser("deploy")
-    pd.add_argument("binary")
+    pd.add_argument("binary", nargs="?")
+    pd.add_argument("--all", action="store_true")
+    pd.add_argument("--from", dest="from_dir")
     pd.add_argument("--assets")
     pd.add_argument("--no-restart", action="store_true")
 
     ps = sub.add_parser("shot")
-    ps.add_argument("--out", required=True)
+    ps.add_argument("--out")
+    ps.add_argument("--burst", type=int, default=1)
+    ps.add_argument("--interval", type=int, default=0)
+    ps.add_argument("--region", help="x,y,w,h")
+    ps.add_argument("--baseline")
+    ps.add_argument("--diff", action="store_true")
+    ps.add_argument("--tolerance", type=int, default=0)
 
     pl = sub.add_parser("logs")
     pl.add_argument("source", choices=["shell", "compositor", "init", "devd", "boot"])
@@ -362,7 +505,10 @@ def main(argv=None):
     psl.add_argument("action", nargs="?", choices=["show", "rollback"],
                      default="show")
 
-    sub.add_parser("rollback")
+    prb = sub.add_parser("rollback")
+    prb.add_argument("--service", choices=["shell", "compositor", "overlay"],
+                     default="shell")
+    sub.add_parser("discover")
     pb = sub.add_parser("bench")
     pb.add_argument("seconds", type=float, default=2.0, nargs="?")
 
@@ -382,6 +528,20 @@ def main(argv=None):
     if args.cmd == "mcp":
         from playos_dev_mcp import serve
         return serve(args)
+
+    # Discovery is host-only: listen for beacons, then cache.
+    if args.cmd == "discover":
+        targets = discover_targets()
+        if args.json:
+            print(json.dumps({"targets": targets}, indent=2))
+        elif not targets:
+            print("playos-dev: no beacons heard", file=sys.stderr)
+            return 1
+        else:
+            for t in targets:
+                print(f"{t['host']}:{t['port']}  {t['model']}  "
+                      f"{t['build'].get('version', '')}")
+        return 0
 
     # Dry-run is host-only: build/print without opening a transport.
     if args.cmd == "update" and args.dry_run:
@@ -415,7 +575,12 @@ def main(argv=None):
             r = cli.request("hotswap", {
                 "binary": args.binary, "assets": args.assets,
                 "restart": not args.no_restart})
+        elif args.cmd == "deploy" and args.all:
+            r = deploy_all(cli, args.from_dir, not args.no_restart,
+                           args.assets)
         elif args.cmd == "deploy":
+            if not args.binary:
+                raise DevError("deploy needs a binary or --all")
             b = cli.push(args.binary, "binary")
             a = None
             if args.assets:
@@ -430,10 +595,68 @@ def main(argv=None):
                 "binary": b["path"], "assets": a["path"] if a else None,
                 "restart": not args.no_restart})
         elif args.cmd == "shot":
-            r = cli.request("screenshot", {})
-            if args.out:
-                cli.download(r["path"], args.out)
-                r["saved_to"] = args.out
+            burst = max(1, min(args.burst, 20))
+            req = {"burst": burst, "interval_ms": max(0, args.interval)}
+            r = cli.request("screenshot", req)
+            shots = r.get("shots") or [r]
+            base_out = args.out
+            stamp = int(time.time())
+            saved = []
+            for i, shot in enumerate(shots):
+                if base_out and burst == 1:
+                    dest = base_out
+                elif base_out:
+                    dest = f"{base_out}-{i + 1}.png"
+                else:
+                    dest = f"/tmp/playos-shot-{stamp}-{i + 1}.png"
+                tmp = dest + ".full.png"
+                cli.download(shot["path"], tmp)
+                if args.region:
+                    import pngutil
+                    box = tuple(int(v) for v in args.region.split(","))
+                    if len(box) != 4:
+                        raise DevError("--region needs x,y,w,h")
+                    w, h, px = pngutil.read_png(tmp)
+                    cw, ch, cp = pngutil.crop(px, w, h, box)
+                    pngutil.write_png(dest, cw, ch, cp)
+                    os.unlink(tmp)
+                else:
+                    os.replace(tmp, dest)
+                entry = {"path": dest, "size": os.path.getsize(dest),
+                         "sha256": _sha256_file(dest)}
+                if args.region:
+                    entry["region"] = args.region
+                if args.baseline:
+                    import pngutil
+                    base_dir = os.path.join(config_dir(), "baselines")
+                    os.makedirs(base_dir, exist_ok=True)
+                    base_path = os.path.join(base_dir, args.baseline + ".png")
+                    if not os.path.isfile(base_path):
+                        import shutil
+                        shutil.copyfile(dest, base_path)
+                        entry["baseline"] = "created"
+                    else:
+                        if entry["sha256"] == _sha256_file(base_path):
+                            entry["baseline"] = "equal"
+                        else:
+                            bw, bh, bpx = pngutil.read_png(base_path)
+                            dw, dh, dpx = pngutil.read_png(dest)
+                            if (bw, bh) != (dw, dh):
+                                entry["baseline"] = "different-size"
+                            else:
+                                changed, diffpx = pngutil.diff(
+                                    bpx, dpx, args.tolerance)
+                                entry["baseline"] = "different"
+                                entry["changed_pixels"] = changed
+                                if args.diff:
+                                    diff_path = dest + ".diff.png"
+                                    pngutil.write_png(diff_path, dw, dh, diffpx)
+                                    entry["diff"] = diff_path
+                saved.append(entry)
+            r = {"shots": saved}
+            if burst == 1:
+                r.update(saved[0])
+            r["saved_to"] = saved[0]["path"] if saved else None
         elif args.cmd == "logs":
             if args.follow:
                 cli.logs_follow(args.source, args.lines, args.level, args.grep,
@@ -473,7 +696,10 @@ def main(argv=None):
         elif args.cmd == "restart":
             r = cli.request("restart", {"service": args.service})
         elif args.cmd == "rollback":
-            r = cli.request("rollback", {"restart": True})
+            r = cli.request("rollback", {"service": args.service,
+                                         "restart": True})
+        elif args.cmd == "discover":
+            r = {"targets": discover_targets()}
         elif args.cmd == "bench":
             r = cli.request("bench", {"duration_ms": int(args.seconds * 1000)})
         elif args.cmd == "update":

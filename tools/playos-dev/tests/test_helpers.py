@@ -54,6 +54,39 @@ class HelpersTest(unittest.TestCase):
                 self.assertEqual(f.read(4), b"PBS1")
             self.assertIn(b'"version":"test-ver"', open(out, "rb").read(512))
 
+    def test_pngutil_roundtrip_crop_diff(self):
+        import pngutil
+        w, h = 4, 3
+        px = bytes([(i * 7) & 0xFF for i in range(w * h * 4)])
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "a.png")
+            pngutil.write_png(path, w, h, px)
+            w2, h2, px2 = pngutil.read_png(path)
+            self.assertEqual((w, h, px), (w2, h2, px2))
+            cw, ch, cp = pngutil.crop(px2, w2, h2, (1, 1, 2, 2))
+            self.assertEqual((cw, ch), (2, 2))
+            changed, diffpx = pngutil.diff(px2, px2, 0)
+            self.assertEqual(changed, 0)
+            self.assertEqual(len(diffpx), len(px2))
+
+    def test_targets_cache(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["XDG_CONFIG_HOME"] = d
+            try:
+                playos_dev.save_targets([
+                    {"host": "192.0.2.10", "port": 7788, "last_seen": 10},
+                    {"host": "192.0.2.11", "port": 7788, "last_seen": 20},
+                ])
+                self.assertEqual(playos_dev.resolve_host("last"), "192.0.2.11")
+                self.assertEqual(playos_dev.resolve_host("192.0.2.12"),
+                                 "192.0.2.12")
+            finally:
+                if old is None:
+                    os.environ.pop("XDG_CONFIG_HOME", None)
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = old
+
     def test_free_port(self):
         port = playos_dev._free_port()
         self.assertGreater(port, 0)

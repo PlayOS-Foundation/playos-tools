@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from playos_dev import (Client, DevError, Transport, _make_ustar,
-                        build_update_bundle)
+                        build_update_bundle, deploy_all, discover_targets)
 
 TOOLS = [
     ("dev_doctor", "Run the device doctor checks", {}),
@@ -25,7 +25,8 @@ TOOLS = [
      {"source": "shell|compositor|init|devd|boot", "lines": "int",
       "level": "string", "grep": "string", "since_boot": "bool"}),
     ("dev_restart", "Restart the shell or overlay", {"service": "shell|overlay"}),
-    ("dev_rollback", "Remove shell/assets bind mounts and restart", {}),
+    ("dev_rollback", "Remove a service's bind mount and restart it",
+     {"service": "shell|compositor|overlay"}),
     ("dev_bench", "Sample shell FPS/frame time", {"duration_ms": "int"}),
     ("dev_update", "Upload and apply a dev-signed rootfs bundle",
      {"bundle": "path (optional)", "from_squashfs": "path (optional)",
@@ -39,6 +40,9 @@ TOOLS = [
      {"action": "list|launch|terminate", "id": "string"}),
     ("dev_slots", "Read A/B slots or request rollback",
      {"action": "show|rollback"}),
+    ("dev_discover", "Listen for devd discovery beacons", {}),
+    ("dev_deploy_all", "Deploy compositor+shell+overlay from the Buildroot output",
+     {"from": "directory (optional)", "restart": "bool"}),
 ]
 
 
@@ -110,7 +114,14 @@ def _call(args, name, arguments):
         if name == "dev_restart":
             return cli.request("restart", {"service": arguments["service"]})
         if name == "dev_rollback":
-            return cli.request("rollback", {"restart": True})
+            return cli.request("rollback", {
+                "service": arguments.get("service", "shell"),
+                "restart": True})
+        if name == "dev_discover":
+            return {"targets": discover_targets()}
+        if name == "dev_deploy_all":
+            return deploy_all(cli, arguments.get("from"),
+                              arguments.get("restart", True))
         if name == "dev_bench":
             return cli.request("bench", {
                 "duration_ms": arguments.get("duration_ms", 2000)})
