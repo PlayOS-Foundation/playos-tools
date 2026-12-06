@@ -39,6 +39,8 @@ TOOLS = [
     ("dev_reboot", "Request an orderly reboot through init", {}),
     ("dev_display", "List outputs or set mirror/external",
      {"mode": "mirror|external (optional)"}),
+    ("dev_wifi", "Wi-Fi link status, stored networks, or forget one",
+     {"action": "status|saved|forget", "ssid": "string (forget)"}),
     ("dev_time", "Read the device clock status, force a sync, or set it",
      {"action": "status|sync|set", "epoch": "int (seconds since 1970)"}),
     ("dev_config", "Read or set a validated shell setting",
@@ -226,6 +228,10 @@ def _call(args, name, arguments):
             mode = arguments.get("mode")
             return (cli.request("display_set", {"mode": mode}) if mode
                     else cli.request("display"))
+        if name == "dev_wifi":
+            return cli.request("wifi", {
+                "action": arguments.get("action", "status"),
+                "ssid": arguments.get("ssid", "")})
         if name == "dev_time":
             action = arguments.get("action", "status")
             if action == "sync":

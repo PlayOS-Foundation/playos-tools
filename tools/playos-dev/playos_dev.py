@@ -1183,6 +1183,11 @@ def main(argv=None):
     pdisp = sub.add_parser("display")
     pdisp.add_argument("mode", nargs="?", choices=["mirror", "external"])
 
+    pwifi = sub.add_parser("wifi")
+    pwifi.add_argument("action", nargs="?", choices=["status", "saved", "forget"],
+                       default="status")
+    pwifi.add_argument("ssid", nargs="?")
+
     ptime = sub.add_parser("time")
     ptime.add_argument("action", nargs="?", choices=["status", "sync", "set"],
                        default="status")
@@ -1438,6 +1443,15 @@ def main(argv=None):
             r = {"targets": discover_targets()}
         elif args.cmd == "crashes":
             r = cli.request("crashes", {})
+        elif args.cmd == "wifi":
+            if args.action == "forget":
+                if not args.ssid:
+                    raise DevError("wifi forget needs an SSID")
+                r = cli.request("wifi", {"action": "forget", "ssid": args.ssid})
+            elif args.action == "saved":
+                r = cli.request("wifi", {"action": "saved"})
+            else:
+                r = cli.request("wifi", {"action": "status"})
         elif args.cmd == "time":
             if args.action == "sync":
                 # Arming is instant; the exchange takes a few seconds. Poll the
