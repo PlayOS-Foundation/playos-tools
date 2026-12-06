@@ -21,8 +21,9 @@ TOOLS = [
     ("dev_hotswap", "Mount previously pushed staging paths",
      {"binary": "staging path", "assets": "staging path (optional)", "restart": "bool"}),
     ("dev_screenshot", "Trigger a screenshot and return its metadata", {}),
-    ("dev_logs", "Return the last N log lines",
-     {"source": "shell|compositor|init|devd|boot", "lines": "int"}),
+    ("dev_logs", "Return the last N log lines (filters optional)",
+     {"source": "shell|compositor|init|devd|boot", "lines": "int",
+      "level": "string", "grep": "string", "since_boot": "bool"}),
     ("dev_restart", "Restart the shell or overlay", {"service": "shell|overlay"}),
     ("dev_rollback", "Remove shell/assets bind mounts and restart", {}),
     ("dev_bench", "Sample shell FPS/frame time", {"duration_ms": "int"}),
@@ -30,6 +31,14 @@ TOOLS = [
      {"bundle": "path (optional)", "from_squashfs": "path (optional)",
       "version": "string", "refdistro": "path", "reboot": "bool"}),
     ("dev_reboot", "Request an orderly reboot through init", {}),
+    ("dev_display", "List outputs or set mirror/external",
+     {"mode": "mirror|external (optional)"}),
+    ("dev_config", "Read or set a validated shell setting",
+     {"action": "get|set", "key": "string", "value": "string"}),
+    ("dev_games", "List, launch or terminate games",
+     {"action": "list|launch|terminate", "id": "string"}),
+    ("dev_slots", "Read A/B slots or request rollback",
+     {"action": "show|rollback"}),
 ]
 
 
@@ -90,9 +99,14 @@ def _call(args, name, arguments):
         if name == "dev_screenshot":
             return cli.request("screenshot", {})
         if name == "dev_logs":
-            return cli.request("logs", {
-                "source": arguments.get("source", "shell"),
-                "mode": "tail", "lines": arguments.get("lines", 50)})
+            args = {"source": arguments.get("source", "shell"),
+                    "mode": "tail", "lines": arguments.get("lines", 50)}
+            for key in ("level", "grep"):
+                if arguments.get(key):
+                    args[key] = arguments[key]
+            if arguments.get("since_boot"):
+                args["since_boot"] = True
+            return cli.request("logs", args)
         if name == "dev_restart":
             return cli.request("restart", {"service": arguments["service"]})
         if name == "dev_rollback":
@@ -119,6 +133,27 @@ def _call(args, name, arguments):
             return r
         if name == "dev_reboot":
             return cli.request("reboot")
+        if name == "dev_display":
+            mode = arguments.get("mode")
+            return (cli.request("display_set", {"mode": mode}) if mode
+                    else cli.request("display"))
+        if name == "dev_config":
+            if arguments.get("action", "get") == "set":
+                return cli.request("config_set", {
+                    "key": arguments.get("key", ""),
+                    "value": arguments.get("value", "")})
+            return cli.request("config")
+        if name == "dev_games":
+            action = arguments.get("action", "list")
+            if action == "launch":
+                return cli.request("games_launch", {"id": arguments.get("id", "")})
+            if action == "terminate":
+                return cli.request("games_terminate")
+            return cli.request("games")
+        if name == "dev_slots":
+            return cli.request("slots_rollback"
+                               if arguments.get("action") == "rollback"
+                               else "slots")
         raise DevError(f"unknown tool {name}")
     finally:
         if cli:

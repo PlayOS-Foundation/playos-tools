@@ -198,11 +198,17 @@ class Client:
                 if r.get("eof"):
                     break
 
-    def logs_follow(self, source, lines=50):
+    def logs_follow(self, source, lines=50, level=None, grep=None, since_boot=False):
         self.rid += 1
         rid = self.rid
-        self._send({"v": 1, "id": rid, "op": "logs", "args": {
-            "source": source, "mode": "follow", "lines": lines}})
+        args = {"source": source, "mode": "follow", "lines": lines}
+        if level:
+            args["level"] = level
+        if grep:
+            args["grep"] = grep
+        if since_boot:
+            args["since_boot"] = True
+        self._send({"v": 1, "id": rid, "op": "logs", "args": args})
         stream_id = None
         try:
             while True:
@@ -332,9 +338,29 @@ def main(argv=None):
     pl.add_argument("source", choices=["shell", "compositor", "init", "devd", "boot"])
     pl.add_argument("-f", "--follow", action="store_true")
     pl.add_argument("--lines", type=int, default=50)
+    pl.add_argument("--level")
+    pl.add_argument("--grep")
+    pl.add_argument("--since-boot", action="store_true")
 
     pr = sub.add_parser("restart")
     pr.add_argument("service", choices=["shell", "overlay"])
+
+    pdisp = sub.add_parser("display")
+    pdisp.add_argument("mode", nargs="?", choices=["mirror", "external"])
+
+    pcfg = sub.add_parser("config")
+    pcfg.add_argument("action", nargs="?", choices=["get", "set"], default="get")
+    pcfg.add_argument("key", nargs="?")
+    pcfg.add_argument("value", nargs="?")
+
+    pg = sub.add_parser("games")
+    pg.add_argument("action", nargs="?",
+                    choices=["list", "launch", "terminate"], default="list")
+    pg.add_argument("id", nargs="?")
+
+    psl = sub.add_parser("slots")
+    psl.add_argument("action", nargs="?", choices=["show", "rollback"],
+                     default="show")
 
     sub.add_parser("rollback")
     pb = sub.add_parser("bench")
@@ -410,10 +436,40 @@ def main(argv=None):
                 r["saved_to"] = args.out
         elif args.cmd == "logs":
             if args.follow:
-                cli.logs_follow(args.source, args.lines)
+                cli.logs_follow(args.source, args.lines, args.level, args.grep,
+                                args.since_boot)
                 return 0
-            r = cli.request("logs", {"source": args.source, "mode": "tail",
-                                     "lines": args.lines})
+            largs = {"source": args.source, "mode": "tail", "lines": args.lines}
+            if args.level:
+                largs["level"] = args.level
+            if args.grep:
+                largs["grep"] = args.grep
+            if args.since_boot:
+                largs["since_boot"] = True
+            r = cli.request("logs", largs)
+        elif args.cmd == "display":
+            r = (cli.request("display_set", {"mode": args.mode})
+                 if args.mode else cli.request("display"))
+        elif args.cmd == "config":
+            if args.action == "set":
+                if not args.key or args.value is None:
+                    raise DevError("config set needs key and value")
+                r = cli.request("config_set",
+                                {"key": args.key, "value": args.value})
+            else:
+                r = cli.request("config")
+        elif args.cmd == "games":
+            if args.action == "launch":
+                if not args.id:
+                    raise DevError("games launch needs an id")
+                r = cli.request("games_launch", {"id": args.id})
+            elif args.action == "terminate":
+                r = cli.request("games_terminate")
+            else:
+                r = cli.request("games")
+        elif args.cmd == "slots":
+            r = cli.request("slots_rollback" if args.action == "rollback"
+                            else "slots")
         elif args.cmd == "restart":
             r = cli.request("restart", {"service": args.service})
         elif args.cmd == "rollback":
