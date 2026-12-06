@@ -1183,6 +1183,11 @@ def main(argv=None):
     pdisp = sub.add_parser("display")
     pdisp.add_argument("mode", nargs="?", choices=["mirror", "external"])
 
+    ptime = sub.add_parser("time")
+    ptime.add_argument("action", nargs="?", choices=["status", "sync", "set"],
+                       default="status")
+    ptime.add_argument("epoch", nargs="?", type=int)
+
     pcfg = sub.add_parser("config")
     pcfg.add_argument("action", nargs="?", choices=["get", "set"], default="get")
     pcfg.add_argument("key", nargs="?")
@@ -1433,6 +1438,15 @@ def main(argv=None):
             r = {"targets": discover_targets()}
         elif args.cmd == "crashes":
             r = cli.request("crashes", {})
+        elif args.cmd == "time":
+            if args.action == "sync":
+                r = cli.request("time_sync", {})
+            elif args.action == "set":
+                if not args.epoch:
+                    raise DevError("time set needs an epoch (seconds since 1970)")
+                r = cli.request("time_set", {"epoch": args.epoch})
+            else:
+                r = cli.request("time", {})
         elif args.cmd == "perf":
             r = cli.request("perf", {})
         elif args.cmd == "stream":

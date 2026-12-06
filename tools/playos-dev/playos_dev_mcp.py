@@ -38,6 +38,8 @@ TOOLS = [
     ("dev_reboot", "Request an orderly reboot through init", {}),
     ("dev_display", "List outputs or set mirror/external",
      {"mode": "mirror|external (optional)"}),
+    ("dev_time", "Read the device clock status, force a sync, or set it",
+     {"action": "status|sync|set", "epoch": "int (seconds since 1970)"}),
     ("dev_config", "Read or set a validated shell setting",
      {"action": "get|set", "key": "string", "value": "string"}),
     ("dev_games", "List, launch or terminate games",
@@ -223,6 +225,14 @@ def _call(args, name, arguments):
             mode = arguments.get("mode")
             return (cli.request("display_set", {"mode": mode}) if mode
                     else cli.request("display"))
+        if name == "dev_time":
+            action = arguments.get("action", "status")
+            if action == "sync":
+                return cli.request("time_sync", {})
+            if action == "set":
+                return cli.request("time_set",
+                                   {"epoch": int(arguments.get("epoch", 0))})
+            return cli.request("time", {})
         if name == "dev_config":
             if arguments.get("action", "get") == "set":
                 return cli.request("config_set", {
