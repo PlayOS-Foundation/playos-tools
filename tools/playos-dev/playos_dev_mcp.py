@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import types
 
 from playos_dev import (Client, DevError, Transport, _make_ustar,
@@ -228,7 +229,12 @@ def _call(args, name, arguments):
         if name == "dev_time":
             action = arguments.get("action", "status")
             if action == "sync":
-                return cli.request("time_sync", {})
+                r = cli.request("time_sync", {})
+                deadline = time.time() + 12.0
+                while r.get("pending") and time.time() < deadline:
+                    time.sleep(0.5)
+                    r = cli.request("time", {})
+                return r
             if action == "set":
                 return cli.request("time_set",
                                    {"epoch": int(arguments.get("epoch", 0))})

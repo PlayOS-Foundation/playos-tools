@@ -1440,7 +1440,14 @@ def main(argv=None):
             r = cli.request("crashes", {})
         elif args.cmd == "time":
             if args.action == "sync":
+                # Arming is instant; the exchange takes a few seconds. Poll the
+                # status until the round finishes instead of printing the state
+                # from before it started.
                 r = cli.request("time_sync", {})
+                deadline = time.time() + 12.0
+                while r.get("pending") and time.time() < deadline:
+                    time.sleep(0.5)
+                    r = cli.request("time", {})
             elif args.action == "set":
                 if not args.epoch:
                     raise DevError("time set needs an epoch (seconds since 1970)")
