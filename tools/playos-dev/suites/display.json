@@ -1,0 +1,90 @@
+{
+  "name": "display",
+  "steps": [
+    {
+      "op": "attach"
+    },
+    {
+      "op": "restart_shell",
+      "settle_ms": 1500
+    },
+    {
+      "op": "wait",
+      "ms": 800
+    },
+    {
+      "op": "seq",
+      "settle_ms": 600,
+      "steps": [
+        {
+          "op": "button",
+          "code": "DPAD_DOWN",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "SOUTH",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "screenshot",
+      "name": "settings"
+    },
+    {
+      "op": "seq",
+      "settle_ms": 600,
+      "steps": [
+        {
+          "op": "button",
+          "code": "DPAD_DOWN",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "DPAD_RIGHT",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 1200
+    },
+    {
+      "op": "expect_display",
+      "mode": "external"
+    },
+    {
+      "op": "screenshot",
+      "name": "external"
+    },
+    {
+      "op": "seq",
+      "settle_ms": 600,
+      "steps": [
+        {
+          "op": "button",
+          "code": "DPAD_RIGHT",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 1200
+    },
+    {
+      "op": "expect_display",
+      "mode": "mirror"
+    },
+    {
+      "op": "screenshot",
+      "name": "mirror"
+    },
+    {
+      "op": "destroy"
+    }
+  ]
+}

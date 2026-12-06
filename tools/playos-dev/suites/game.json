@@ -1,0 +1,34 @@
+{
+  "name": "game",
+  "steps": [
+    {
+      "op": "launch",
+      "id": "com.playos.sample-bullet-hell"
+    },
+    {
+      "op": "wait",
+      "ms": 3000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bullet-hell",
+      "running": true
+    },
+    {
+      "op": "screenshot",
+      "name": "game"
+    },
+    {
+      "op": "terminate"
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bullet-hell",
+      "running": false
+    }
+  ]
+}

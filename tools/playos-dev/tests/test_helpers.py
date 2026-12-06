@@ -87,6 +87,41 @@ class HelpersTest(unittest.TestCase):
                 else:
                     os.environ["XDG_CONFIG_HOME"] = old
 
+    def test_suite_runner(self):
+        import types, json as _json
+        class Fake:
+            def __init__(self):
+                self.t = types.SimpleNamespace(host="fake")
+                self.ops = []
+            def request(self, op, args=None):
+                self.ops.append(op)
+                if op == "display":
+                    return {"mode": "mirror"}
+                if op == "screenshot":
+                    return {"path": "screenshots/x.png"}
+                if op == "logs":
+                    return {"lines": ["line"]}
+                if op == "bench":
+                    return {"fps_avg": 9.0}
+                return {}
+            def download(self, path, dest):
+                open(dest, "wb").write(b"x")
+        with tempfile.TemporaryDirectory() as d:
+            old = os.getcwd()
+            os.chdir(d)
+            try:
+                suite = {"name": "t", "steps": [
+                    {"op": "expect_display", "mode": "mirror"},
+                    {"op": "screenshot", "name": "home"},
+                    {"op": "expect_log", "grep": "", "lines": 1},
+                    {"op": "bench", "min_fps": 5}]}
+                ok, report = playos_dev.run_suite(Fake(), suite)
+                self.assertTrue(ok)
+                self.assertEqual(report["suite"], "t")
+                self.assertTrue(os.path.exists(report["report"]))
+            finally:
+                os.chdir(old)
+
     def test_free_port(self):
         port = playos_dev._free_port()
         self.assertGreater(port, 0)

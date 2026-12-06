@@ -1,0 +1,20 @@
+{
+  "name": "smoke",
+  "steps": [
+    {
+      "op": "screenshot",
+      "name": "home"
+    },
+    {
+      "op": "bench",
+      "ms": 2000,
+      "min_fps": 5
+    },
+    {
+      "op": "expect_log",
+      "source": "shell",
+      "grep": "",
+      "lines": 5
+    }
+  ]
+}

@@ -11,7 +11,8 @@ import sys
 import tempfile
 
 from playos_dev import (Client, DevError, Transport, _make_ustar,
-                        build_update_bundle, deploy_all, discover_targets)
+                        build_update_bundle, deploy_all, discover_targets,
+                        run_suite)
 
 TOOLS = [
     ("dev_doctor", "Run the device doctor checks", {}),
@@ -43,6 +44,11 @@ TOOLS = [
     ("dev_discover", "Listen for devd discovery beacons", {}),
     ("dev_deploy_all", "Deploy compositor+shell+overlay from the Buildroot output",
      {"from": "directory (optional)", "restart": "bool"}),
+    ("dev_input", "Inject a virtual gamepad/keyboard event",
+     {"action": "attach|destroy|button|axis|key", "code": "string",
+      "value": "int", "hold_ms": "int", "kind": "gamepad|keyboard"}),
+    ("dev_test", "Run a JSON suite and return the report",
+     {"suite": "path", "report": "path (optional)"}),
 ]
 
 
@@ -122,6 +128,26 @@ def _call(args, name, arguments):
         if name == "dev_deploy_all":
             return deploy_all(cli, arguments.get("from"),
                               arguments.get("restart", True))
+        if name == "dev_input":
+            action = arguments.get("action", "attach")
+            if action == "attach":
+                return cli.request("input_attach")
+            if action == "destroy":
+                return cli.request("input_destroy")
+            return cli.request("input", {
+                "kind": ("keyboard" if action == "key"
+                         else arguments.get("kind", "gamepad")),
+                "event": ("axis" if action == "axis"
+                          else ("key" if action == "key" else "button")),
+                "code": arguments.get("code", ""),
+                "value": arguments.get("value", 1),
+                "hold_ms": arguments.get("hold_ms", 0)})
+        if name == "dev_test":
+            import json as _json
+            with open(arguments["suite"]) as f:
+                suite = _json.load(f)
+            ok, report = run_suite(cli, suite, arguments.get("report"))
+            return {"ok": ok, "report": report}
         if name == "dev_bench":
             return cli.request("bench", {
                 "duration_ms": arguments.get("duration_ms", 2000)})

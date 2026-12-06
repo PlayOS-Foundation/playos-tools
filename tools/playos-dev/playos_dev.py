@@ -392,6 +392,106 @@ def deploy_all(cli, from_dir=None, restart=True, assets=None, refdistro=None):
     return {"services": results}
 
 
+def run_suite(cli, suite, report_path=None):
+    """Run a JSON suite of devd ops; artifacts + report; returns (ok, report)."""
+    target = getattr(cli.t, "host", "device") or "device"
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    outdir = os.path.join("output", "tests", stamp, target)
+    os.makedirs(outdir, exist_ok=True)
+    results = []
+    ok = True
+    shot_index = 0
+
+    def record(name, passed, detail=None, ms=0):
+        nonlocal ok
+        results.append({"name": name, "ok": bool(passed),
+                        "detail": detail, "ms": int(ms)})
+        if not passed:
+            ok = False
+        return passed
+
+    for step in suite.get("steps", []):
+        op = step.get("op")
+        t0 = time.time()
+        try:
+            if op == "attach":
+                r = cli.request("input_attach")
+                record("attach", r.get("gamepad", False) or r.get("keyboard", False), r)
+            elif op == "destroy":
+                cli.request("input_destroy")
+                record("destroy", True)
+            elif op == "restart_shell":
+                r = cli.request("restart", {"service": "shell"})
+                time.sleep(step.get("settle_ms", 1500) / 1000.0)
+                record("restart_shell", r.get("new_pid", 0) > 0, r)
+            elif op == "seq":
+                r = cli.request("input_seq", {"steps": step.get("steps", [])})
+                time.sleep(step.get("settle_ms", 300) / 1000.0)
+                record("seq", r.get("ok", False), r)
+            elif op == "wait":
+                time.sleep(step.get("ms", 0) / 1000.0)
+                record("wait", True)
+            elif op == "launch":
+                r = cli.request("games_launch", {"id": step["id"]})
+                record("launch", r.get("launched", False), r)
+            elif op == "terminate":
+                r = cli.request("games_terminate")
+                record("terminate", r.get("terminated", False), r)
+            elif op == "expect_game":
+                r = cli.request("games")
+                game = next((g for g in r.get("games", [])
+                             if g.get("id") == step.get("id")), None)
+                passed = game is not None and game.get("running") == step.get("running", True)
+                record(f"expect_game:{step.get('id')}", passed, game)
+            elif op == "expect_display":
+                r = cli.request("display")
+                record(f"expect_display:{step.get('mode')}",
+                       r.get("mode") == step.get("mode"), r)
+            elif op == "expect_log":
+                r = cli.request("logs", {
+                    "source": step.get("source", "shell"), "mode": "tail",
+                    "lines": step.get("lines", 200),
+                    "grep": step.get("grep", ""),
+                    "level": step.get("level", "")})
+                passed = bool(r.get("lines"))
+                record(f"expect_log:{step.get('grep','')}", passed, r)
+            elif op == "screenshot":
+                shot_index += 1
+                name = step.get("name") or f"shot-{shot_index}"
+                r = cli.request("screenshot", {"timeout_ms": 5000})
+                dest = os.path.join(outdir, name + ".png")
+                cli.download(r["path"], dest)
+                record(f"screenshot:{name}", True, {"path": dest})
+            elif op == "bench":
+                r = cli.request("bench", {"duration_ms": int(step.get("ms", 2000))})
+                passed = r.get("fps_avg", 0) >= step.get("min_fps", 0)
+                record("bench", passed, r)
+            else:
+                record(f"unknown:{op}", False, {"error": "unknown step"})
+        except DevError as e:
+            record(op or "step", False, {"error": str(e)})
+        finally:
+            results[-1]["ms"] = int((time.time() - t0) * 1000)
+        if not ok:
+            break
+
+    if not ok:
+        try:
+            cli.request("input_destroy")
+        except DevError:
+            pass
+
+    report = {"suite": suite.get("name", "suite"), "target": target,
+              "started": stamp, "ok": ok, "steps": results,
+              "artifacts": outdir}
+    path = report_path or os.path.join(outdir, "report.json")
+    with open(path, "w") as f:
+        json.dump(report, f, indent=2)
+        f.write("\n")
+    report["report"] = path
+    return ok, report
+
+
 def build_update_bundle(squashfs, version=None, refdistro=None, out=None):
     """Build a dev-signed .playosb with the refdistro script."""
     refdistro = refdistro or default_refdistro()
@@ -509,6 +609,20 @@ def main(argv=None):
     prb.add_argument("--service", choices=["shell", "compositor", "overlay"],
                      default="shell")
     sub.add_parser("discover")
+
+    pin = sub.add_parser("input")
+    pin.add_argument("action", choices=["attach", "destroy", "button", "axis", "key"])
+    pin.add_argument("code", nargs="?")
+    pin.add_argument("value", nargs="?", type=int)
+    pin.add_argument("--hold-ms", type=int, default=0)
+    pin.add_argument("--kind", choices=["gamepad", "keyboard"], default="gamepad")
+
+    pseq = sub.add_parser("seq")
+    pseq.add_argument("file")
+
+    pt = sub.add_parser("test")
+    pt.add_argument("--suite", required=True)
+    pt.add_argument("--report")
     pb = sub.add_parser("bench")
     pb.add_argument("seconds", type=float, default=2.0, nargs="?")
 
@@ -700,6 +814,31 @@ def main(argv=None):
                                          "restart": True})
         elif args.cmd == "discover":
             r = {"targets": discover_targets()}
+        elif args.cmd == "input":
+            if args.action == "attach":
+                r = cli.request("input_attach")
+            elif args.action == "destroy":
+                r = cli.request("input_destroy")
+            else:
+                if not args.code:
+                    raise DevError("input needs a code")
+                event = "axis" if args.action == "axis" else (
+                    "key" if args.action == "key" else "button")
+                kind = "keyboard" if args.action == "key" else args.kind
+                r = cli.request("input", {
+                    "kind": kind, "event": event, "code": args.code,
+                    "value": args.value if args.value is not None else 1,
+                    "hold_ms": args.hold_ms})
+        elif args.cmd == "seq":
+            with open(args.file) as f:
+                seq = json.load(f)
+            r = cli.request("input_seq", {"steps": seq.get("steps", seq)})
+        elif args.cmd == "test":
+            with open(args.suite) as f:
+                suite = json.load(f)
+            ok, r = run_suite(cli, suite, args.report)
+            print(json.dumps(r, indent=2))
+            return 0 if ok else 1
         elif args.cmd == "bench":
             r = cli.request("bench", {"duration_ms": int(args.seconds * 1000)})
         elif args.cmd == "update":
