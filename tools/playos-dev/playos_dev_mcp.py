@@ -9,10 +9,12 @@ import json
 import os
 import sys
 import tempfile
+import types
 
 from playos_dev import (Client, DevError, Transport, _make_ustar,
                         build_update_bundle, deploy_all, discover_targets,
-                        run_suite)
+                        execute_tests, find_target, load_targets,
+                        resolve_suite, run_suite, select_targets, target_key)
 
 TOOLS = [
     ("dev_doctor", "Run the device doctor checks", {}),
@@ -42,13 +44,16 @@ TOOLS = [
     ("dev_slots", "Read A/B slots or request rollback",
      {"action": "show|rollback"}),
     ("dev_discover", "Listen for devd discovery beacons", {}),
+    ("dev_targets", "List the target registry, optionally refreshing from beacons",
+     {"refresh": "bool"}),
     ("dev_deploy_all", "Deploy compositor+shell+overlay from the Buildroot output",
      {"from": "directory (optional)", "restart": "bool"}),
     ("dev_input", "Inject a virtual gamepad/keyboard event",
      {"action": "attach|destroy|button|axis|key", "code": "string",
       "value": "int", "hold_ms": "int", "kind": "gamepad|keyboard"}),
-    ("dev_test", "Run a JSON suite and return the report",
-     {"suite": "path", "report": "path (optional)"}),
+    ("dev_test", "Run a suite on one, several or all registered targets",
+     {"suite": "name or path", "report": "path (optional)", "target": "id (repeatable)",
+      "all": "bool", "jobs": "int", "fail_fast": "bool", "wait_lock": "int"}),
     ("dev_crashes", "Crash triage: dmesg, coredumps, log context", {}),
     ("dev_perf", "Frame percentiles, service CPU/RSS and GPU data", {}),
     ("dev_stream", "Capture a short screen stream to PNG frames",
@@ -83,6 +88,44 @@ def _connect(args):
 
 
 def _call(args, name, arguments):
+    # Registry and multi-target suites are host-only: no single bound transport.
+    if name == "dev_targets":
+        if arguments.get("refresh"):
+            discover_targets()
+        return {"schema": 1, "targets": load_targets()}
+    if name == "dev_discover":
+        return {"targets": discover_targets()}
+    if name == "dev_test":
+        suite, _ = resolve_suite(arguments["suite"])
+        ids = arguments.get("target")
+        if isinstance(ids, str):
+            ids = [ids]
+        if arguments.get("all"):
+            targets = select_targets(all_targets=True)
+        elif ids:
+            targets = select_targets(ids)
+        else:
+            from playos_dev import resolve_host
+            host = resolve_host(args.host)
+            targets = [find_target(host) or {
+                "id": "manual-" + host, "host": host, "port": args.port,
+                "ssh_user": args.ssh_user,
+                "ssh_port": getattr(args, "ssh_port", 22),
+                "labels": [], "caps": {}, "build": {}}]
+        if not targets:
+            raise DevError("no targets registered")
+        ns = types.SimpleNamespace(
+            host=args.host, direct=args.direct, port=args.port,
+            ssh_user=args.ssh_user, ssh_port=getattr(args, "ssh_port", 22),
+            ssh_known_hosts=args.ssh_known_hosts, ssh_option=args.ssh_option,
+            token=args.token, token_file=args.token_file,
+            jobs=int(arguments.get("jobs", 0) or 0),
+            fail_fast=bool(arguments.get("fail_fast")),
+            wait_lock=float(arguments.get("wait_lock", 0) or 0))
+        code, report = execute_tests(ns, suite, targets,
+                                     arguments.get("report"))
+        return {"ok": code == 0, "exit_code": code, "report": report}
+
     tr = cli = None
     try:
         tr, cli = _connect(args)
@@ -127,8 +170,6 @@ def _call(args, name, arguments):
             return cli.request("rollback", {
                 "service": arguments.get("service", "shell"),
                 "restart": True})
-        if name == "dev_discover":
-            return {"targets": discover_targets()}
         if name == "dev_deploy_all":
             return deploy_all(cli, arguments.get("from"),
                               arguments.get("restart", True))
@@ -154,12 +195,6 @@ def _call(args, name, arguments):
             return cli.screen_stream(arguments.get("seconds", 5),
                                      arguments.get("fps", 2),
                                      arguments.get("out", "output/tests/stream"))
-        if name == "dev_test":
-            import json as _json
-            with open(arguments["suite"]) as f:
-                suite = _json.load(f)
-            ok, report = run_suite(cli, suite, arguments.get("report"))
-            return {"ok": ok, "report": report}
         if name == "dev_bench":
             return cli.request("bench", {
                 "duration_ms": arguments.get("duration_ms", 2000)})

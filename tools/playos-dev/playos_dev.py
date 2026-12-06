@@ -14,14 +14,21 @@ import struct
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+import fcntl
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 PROTOCOL = 1
+TARGETS_SCHEMA = 1
+DEFAULT_STEP_TIMEOUT_MS = 30000
+DEFAULT_TARGET_TIMEOUT_S = 900
+REDACT_KEYS = ("token", "secret", "password", "passphrase", "key")
 
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ConnectTimeout=5"]
@@ -56,11 +63,12 @@ class Transport:
 
     def __init__(self, host, direct=False, port=7788, token=None,
                  token_file=None, ssh_user="root", ssh_known_hosts=None,
-                 ssh_options=None):
+                 ssh_options=None, ssh_port=22):
         self.host = host
         self.direct = direct
         self.port = port
         self.ssh_user = ssh_user
+        self.ssh_port = int(ssh_port or 22)
         self.token = token
         self.token_file = token_file
         self.proc = None
@@ -80,7 +88,8 @@ class Transport:
         if not self.host:
             raise DevError("no host and no token")
         out = subprocess.check_output(
-            ["ssh", *self.ssh_opts, f"{self.ssh_user}@{self.host}",
+            ["ssh", *self.ssh_opts, "-p", str(self.ssh_port),
+             f"{self.ssh_user}@{self.host}",
              "cat /run/playos/devd.token"],
             stderr=subprocess.DEVNULL)
         return out.decode().strip()
@@ -93,7 +102,7 @@ class Transport:
                 raise DevError("--host is required without --direct")
             local = _free_port()
             self.proc = subprocess.Popen(
-                ["ssh", *self.ssh_opts, "-N", "-L",
+                ["ssh", *self.ssh_opts, "-p", str(self.ssh_port), "-N", "-L",
                  f"127.0.0.1:{local}:127.0.0.1:{self.port}",
                  f"{self.ssh_user}@{self.host}"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -293,16 +302,26 @@ def _make_ustar(src_dir, out_path):
                 tf.add(full, arcname=arc, recursive=False)
 
 
-def _connect(args):
-    host = resolve_host(getattr(args, "host", None))
-    tr = Transport(host, direct=args.direct, port=args.port,
+def _target_client(target, args):
+    tr = Transport(target["host"], direct=args.direct,
+                   port=target.get("port") or args.port,
                    token=args.token, token_file=args.token_file,
-                   ssh_user=args.ssh_user,
+                   ssh_user=target.get("ssh_user") or args.ssh_user,
                    ssh_known_hosts=args.ssh_known_hosts,
-                   ssh_options=args.ssh_option).open()
+                   ssh_options=args.ssh_option,
+                   ssh_port=target.get("ssh_port")
+                   or getattr(args, "ssh_port", 22)).open()
     cli = Client(tr)
     cli.hello()
     return tr, cli
+
+
+def _connect(args):
+    host = resolve_host(getattr(args, "host", None))
+    target = find_target(host) or {
+        "host": host, "port": args.port,
+        "ssh_user": args.ssh_user, "ssh_port": getattr(args, "ssh_port", 22)}
+    return _target_client(target, args)
 
 
 def default_refdistro():
@@ -331,8 +350,145 @@ def load_targets():
 
 def save_targets(targets):
     with open(targets_path(), "w") as f:
-        json.dump({"targets": targets}, f, indent=2)
+        json.dump({"schema": TARGETS_SCHEMA, "targets": targets}, f, indent=2)
         f.write("\n")
+
+
+def _slug(text):
+    out = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return out or "device"
+
+
+def target_key(entry):
+    return entry.get("id") or "manual-" + entry["host"]
+
+
+def _auto_labels(entry):
+    model = (entry.get("model") or "").lower()
+    return ["ally"] if "ally" in model else []
+
+
+def _norm_caps(caps):
+    return {str(k): bool(v) for k, v in (caps or {}).items()}
+
+
+def upsert_target(entry, source="beacon"):
+    """Merge a beacon/explicit target into the cache, preserving user fields."""
+    targets = load_targets()
+    host = entry["host"]
+    eid = entry.get("id") or "manual-" + host
+    existing = None
+    for t in targets:
+        if target_key(t) == eid or t.get("host") == host:
+            existing = t
+            break
+    old = existing or {}
+    old_key = target_key(old) if existing else ""
+    if existing and old_key and not old_key.startswith("manual-") \
+            and not eid.startswith("manual-") and old_key != eid:
+        raise DevError(
+            f"target id conflict on {host}: {old_key} vs {eid}")
+    # An explicit alias adopts the beacon's real identity.
+    if eid.startswith("manual-") and old_key and not old_key.startswith("manual-"):
+        eid = old_key
+    merged = {
+        "id": eid,
+        "host": host,
+        "port": int(entry.get("port", old.get("port", 7788))),
+        "ssh_port": int(entry.get("ssh_port", old.get("ssh_port", 22))),
+        "ssh_user": entry.get("ssh_user") or old.get("ssh_user", "root"),
+        "labels": list(old.get("labels") or entry.get("labels")
+                       or _auto_labels(entry)),
+        "caps": {**_norm_caps(entry.get("caps")),
+                 **_norm_caps(old.get("caps_override"))},
+        "caps_override": _norm_caps(old.get("caps_override")),
+        "model": entry.get("model", old.get("model", "")),
+        "build": entry.get("build", old.get("build", {})),
+        "source": source,
+        "last_seen": entry.get("last_seen", time.time()),
+    }
+    targets = [t for t in targets if t is not existing and t.get("host") != host]
+    targets.append(merged)
+    save_targets(targets)
+    return merged
+
+
+def add_explicit(host, target_id=None, labels=None, ssh_port=22,
+                 ssh_user="root"):
+    targets = load_targets()
+    for t in targets:
+        if t.get("host") == host:
+            if labels:
+                t["labels"] = sorted(set(t.get("labels") or []) | set(labels))
+            t["ssh_port"] = int(ssh_port)
+            t["ssh_user"] = ssh_user
+            save_targets(targets)
+            return t
+    entry = {
+        "id": target_id or "manual-" + host,
+        "host": host,
+        "port": 7788,
+        "ssh_port": int(ssh_port),
+        "ssh_user": ssh_user,
+        "labels": sorted(set(labels or [])),
+        "caps": {},
+        "caps_override": {},
+        "model": "",
+        "build": {},
+        "source": "explicit",
+        "last_seen": 0,
+    }
+    return upsert_target(entry, source="explicit")
+
+
+def update_target(key, labels=None, ssh_port=None, ssh_user=None,
+                  caps_override=None):
+    targets = load_targets()
+    for t in targets:
+        if target_key(t) == key or t.get("host") == key:
+            if labels:
+                t["labels"] = sorted(set(t.get("labels") or []) | set(labels))
+            if ssh_port is not None:
+                t["ssh_port"] = int(ssh_port)
+            if ssh_user:
+                t["ssh_user"] = ssh_user
+            if caps_override:
+                t["caps_override"] = {
+                    **(t.get("caps_override") or {}),
+                    **_norm_caps(caps_override)}
+                t["caps"] = {**(t.get("caps") or {}),
+                             **_norm_caps(caps_override)}
+            save_targets(targets)
+            return t
+    raise DevError(f"no such target: {key}")
+
+
+def remove_target(key):
+    targets = load_targets()
+    kept = [t for t in targets
+            if target_key(t) != key and t.get("host") != key]
+    if len(kept) == len(targets):
+        raise DevError(f"no such target: {key}")
+    save_targets(kept)
+
+
+def find_target(key):
+    for t in load_targets():
+        if target_key(t) == key or t.get("host") == key:
+            return t
+    return None
+
+
+def select_targets(ids=None, all_targets=False):
+    if all_targets:
+        return load_targets()
+    out = []
+    for key in ids or []:
+        t = find_target(key)
+        if not t:
+            raise DevError(f"no such target: {key}")
+        out.append(t)
+    return out
 
 
 def resolve_host(host):
@@ -346,7 +502,6 @@ def resolve_host(host):
 
 
 def discover_targets(timeout=3.0):
-    import json as _json
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -360,16 +515,18 @@ def discover_targets(timeout=3.0):
             except socket.timeout:
                 continue
             try:
-                msg = _json.loads(data.decode())
+                msg = json.loads(data.decode())
             except ValueError:
                 continue
             if msg.get("v") != 1 or msg.get("device") != "PlayOS":
                 continue
             entry = {
+                "id": msg.get("id", ""),
                 "host": msg.get("ip") or addr[0],
                 "port": int(msg.get("port", 7788)),
                 "model": msg.get("model", ""),
                 "build": msg.get("build", {}),
+                "caps": _norm_caps(msg.get("caps")),
                 "ifname": msg.get("ifname", ""),
                 "last_seen": time.time(),
             }
@@ -378,13 +535,110 @@ def discover_targets(timeout=3.0):
     finally:
         sock.close()
 
-    targets = load_targets()
+    stored = []
     for entry in found:
-        targets = [t for t in targets if t["host"] != entry["host"]]
-        targets.append(entry)
-    if found:
-        save_targets(targets)
-    return found
+        stored.append(upsert_target(entry, source="beacon"))
+    return stored
+
+
+class DeviceLock:
+    """Exclusive per-device suite lock, released by the kernel on process exit."""
+
+    def __init__(self, device_id, run_id="", host=""):
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", device_id)
+        self.path = os.path.join(config_dir(), "locks", safe + ".lock")
+        self.device_id = device_id
+        self.run_id = run_id
+        self.host = host
+        self.fd = None
+
+    def _holder(self):
+        try:
+            with open(self.path) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def acquire(self, wait=0.0):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o644)
+        deadline = time.time() + max(0.0, float(wait or 0))
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.time() >= deadline:
+                    holder = self._holder()
+                    os.close(self.fd)
+                    self.fd = None
+                    raise DevError(
+                        "device_busy: " + json.dumps(holder, separators=(",", ":")))
+                time.sleep(0.5)
+        os.ftruncate(self.fd, 0)
+        os.write(self.fd, json.dumps({
+            "pid": os.getpid(), "run": self.run_id, "host": self.host,
+            "started": time.time(),
+        }).encode() + b"\n")
+        return self
+
+    def release(self):
+        if self.fd is not None:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_UN)
+            finally:
+                os.close(self.fd)
+                self.fd = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.release()
+
+
+def resolve_suite(name):
+    candidates = []
+    if os.path.isfile(name):
+        candidates.append(name)
+    else:
+        base = name if name.endswith(".json") else name + ".json"
+        candidates.append(os.path.join("suites", base))
+        candidates.append(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "suites", base))
+    for path in candidates:
+        if os.path.isfile(path):
+            with open(path) as f:
+                return json.load(f), path
+    raise DevError(f"suite not found: {name}")
+
+
+def redact(value):
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if str(k).lower() in REDACT_KEYS:
+                out[k] = "<redacted>"
+            else:
+                out[k] = redact(v)
+        return out
+    if isinstance(value, list):
+        return [redact(v) for v in value]
+    if isinstance(value, str) and "/run/playos/devd.token" in value:
+        return "<redacted>"
+    return value
+
+
+def _timeout_call(cli, timeout_ms, fn):
+    sock = getattr(cli, "sock", None)
+    if sock is None:
+        return fn()
+    old = sock.gettimeout()
+    sock.settimeout(max(0.001, timeout_ms / 1000.0))
+    try:
+        return fn()
+    finally:
+        sock.settimeout(old)
 
 
 def _elf_interp(path):
@@ -444,87 +698,149 @@ def deploy_all(cli, from_dir=None, restart=True, assets=None, refdistro=None):
     return {"services": results}
 
 
-def run_suite(cli, suite, report_path=None):
-    """Run a JSON suite of devd ops; artifacts + report; returns (ok, report)."""
-    target = getattr(cli.t, "host", "device") or "device"
-    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-    outdir = os.path.join("output", "tests", stamp, target)
-    os.makedirs(outdir, exist_ok=True)
-    results = []
-    ok = True
-    shot_index = 0
+def _caps_has(target, name):
+    target = target or {}
+    return bool((target.get("caps") or {}).get(name)) or \
+        name in (target.get("labels") or [])
 
-    def record(name, passed, detail=None, ms=0):
-        nonlocal ok
-        results.append({"name": name, "ok": bool(passed),
-                        "detail": detail, "ms": int(ms)})
-        if not passed:
-            ok = False
-        return passed
+
+def _step_name(op, step):
+    if op == "screenshot":
+        return "screenshot:" + str(step.get("name") or "")
+    if op in ("expect_game", "expect_display", "expect_log"):
+        return op + ":" + str(step.get("id") or step.get("mode") or step.get("grep", ""))
+    return op
+
+
+def _do_step(cli, step, outdir, state):
+    """One attempt of one suite step; returns (name, passed, detail, artifact)."""
+    op = step.get("op")
+    artifact = None
+    if op == "attach":
+        r = cli.request("input_attach")
+        return ("attach", bool(r.get("gamepad") or r.get("keyboard")), r, None)
+    if op == "destroy":
+        cli.request("input_destroy")
+        return ("destroy", True, None, None)
+    if op == "restart_shell":
+        r = cli.request("restart", {"service": "shell"})
+        time.sleep(step.get("settle_ms", 1500) / 1000.0)
+        return ("restart_shell", r.get("new_pid", 0) > 0, r, None)
+    if op == "seq":
+        r = cli.request("input_seq", {"steps": step.get("steps", [])})
+        time.sleep(step.get("settle_ms", 300) / 1000.0)
+        return ("seq", bool(r.get("ok")), r, None)
+    if op == "wait":
+        time.sleep(step.get("ms", 0) / 1000.0)
+        return ("wait", True, None, None)
+    if op == "launch":
+        r = cli.request("games_launch", {"id": step["id"]})
+        return ("launch", bool(r.get("launched")), r, None)
+    if op == "terminate":
+        r = cli.request("games_terminate")
+        return ("terminate", bool(r.get("terminated")), r, None)
+    if op == "expect_game":
+        r = cli.request("games")
+        game = next((g for g in r.get("games", [])
+                     if g.get("id") == step.get("id")), None)
+        passed = game is not None and \
+            game.get("running") == step.get("running", True)
+        return (f"expect_game:{step.get('id')}", passed, game, None)
+    if op == "expect_display":
+        r = cli.request("display")
+        return (f"expect_display:{step.get('mode')}",
+                r.get("mode") == step.get("mode"), r, None)
+    if op == "expect_log":
+        r = cli.request("logs", {
+            "source": step.get("source", "shell"), "mode": "tail",
+            "lines": step.get("lines", 200),
+            "grep": step.get("grep", ""),
+            "level": step.get("level", "")})
+        return (f"expect_log:{step.get('grep', '')}", bool(r.get("lines")), r, None)
+    if op == "screenshot":
+        state["shot"] += 1
+        name = step.get("name") or f"shot-{state['shot']}"
+        r = cli.request("screenshot", {"timeout_ms": 5000})
+        dest = os.path.join(outdir, "screenshots", name + ".png")
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        cli.download(r["path"], dest)
+        rel = os.path.relpath(dest, outdir)
+        return (f"screenshot:{name}", True, {"path": rel}, rel)
+    if op == "bench":
+        r = cli.request("bench", {"duration_ms": int(step.get("ms", 2000))})
+        passed = r.get("fps_avg", 0) >= step.get("min_fps", 0)
+        return ("bench", passed, r, None)
+    return (f"unknown:{op}", False, {"error": "unknown step"}, None)
+
+
+def run_suite(cli, suite, report_path=None, target=None, target_dir=None):
+    """Run a JSON suite on one connected device; returns (ok, report)."""
+    target = target or {"id": getattr(cli.t, "host", "device"),
+                        "host": getattr(cli.t, "host", "device")}
+    target_id = target.get("id") or target.get("host", "device")
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    outdir = target_dir or os.path.join("output", "tests", stamp, target_id)
+    os.makedirs(outdir, exist_ok=True)
+    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    results = []
+    artifacts = []
+    ok = True
+    state = {"shot": 0}
 
     for step in suite.get("steps", []):
         op = step.get("op")
+        name = _step_name(op, step)
+        missing = [r for r in (step.get("requires") or [])
+                   if not _caps_has(target, r)]
+        if missing:
+            results.append({"name": name, "ok": True, "status": "skipped",
+                            "reason": "missing_cap:" + missing[0],
+                            "attempts": 0, "ms": 0, "detail": {}})
+            continue
+
+        retries = int(step.get("retries", 0) or 0)
+        timeout_ms = int(step.get("timeout_ms", DEFAULT_STEP_TIMEOUT_MS))
+        attempts = 0
+        passed = False
+        detail = None
+        artifact = None
+        reason = None
+        fatal = False
         t0 = time.time()
-        try:
-            if op == "attach":
-                r = cli.request("input_attach")
-                record("attach", r.get("gamepad", False) or r.get("keyboard", False), r)
-            elif op == "destroy":
-                cli.request("input_destroy")
-                record("destroy", True)
-            elif op == "restart_shell":
-                r = cli.request("restart", {"service": "shell"})
-                time.sleep(step.get("settle_ms", 1500) / 1000.0)
-                record("restart_shell", r.get("new_pid", 0) > 0, r)
-            elif op == "seq":
-                r = cli.request("input_seq", {"steps": step.get("steps", [])})
-                time.sleep(step.get("settle_ms", 300) / 1000.0)
-                record("seq", r.get("ok", False), r)
-            elif op == "wait":
-                time.sleep(step.get("ms", 0) / 1000.0)
-                record("wait", True)
-            elif op == "launch":
-                r = cli.request("games_launch", {"id": step["id"]})
-                record("launch", r.get("launched", False), r)
-            elif op == "terminate":
-                r = cli.request("games_terminate")
-                record("terminate", r.get("terminated", False), r)
-            elif op == "expect_game":
-                r = cli.request("games")
-                game = next((g for g in r.get("games", [])
-                             if g.get("id") == step.get("id")), None)
-                passed = game is not None and game.get("running") == step.get("running", True)
-                record(f"expect_game:{step.get('id')}", passed, game)
-            elif op == "expect_display":
-                r = cli.request("display")
-                record(f"expect_display:{step.get('mode')}",
-                       r.get("mode") == step.get("mode"), r)
-            elif op == "expect_log":
-                r = cli.request("logs", {
-                    "source": step.get("source", "shell"), "mode": "tail",
-                    "lines": step.get("lines", 200),
-                    "grep": step.get("grep", ""),
-                    "level": step.get("level", "")})
-                passed = bool(r.get("lines"))
-                record(f"expect_log:{step.get('grep','')}", passed, r)
-            elif op == "screenshot":
-                shot_index += 1
-                name = step.get("name") or f"shot-{shot_index}"
-                r = cli.request("screenshot", {"timeout_ms": 5000})
-                dest = os.path.join(outdir, name + ".png")
-                cli.download(r["path"], dest)
-                record(f"screenshot:{name}", True, {"path": dest})
-            elif op == "bench":
-                r = cli.request("bench", {"duration_ms": int(step.get("ms", 2000))})
-                passed = r.get("fps_avg", 0) >= step.get("min_fps", 0)
-                record("bench", passed, r)
-            else:
-                record(f"unknown:{op}", False, {"error": "unknown step"})
-        except DevError as e:
-            record(op or "step", False, {"error": str(e)})
-        finally:
-            results[-1]["ms"] = int((time.time() - t0) * 1000)
-        if not ok:
+        while attempts <= retries:
+            attempts += 1
+            try:
+                name, passed, detail, artifact = _timeout_call(
+                    cli, timeout_ms, lambda: _do_step(cli, step, outdir, state))
+            except socket.timeout:
+                passed, detail, reason, fatal = False, {"error": "timeout"}, "timeout", True
+            except OSError as e:
+                passed, detail, reason, fatal = False, {"error": str(e)}, str(e), True
+            except DevError as e:
+                passed, detail, reason = False, {"error": str(e)}, str(e)
+            if passed or fatal:
+                break
+            if attempts <= retries:
+                time.sleep(0.25 * attempts)
+        ms = int((time.time() - t0) * 1000)
+        entry = {
+            "name": name,
+            "ok": passed,
+            "status": "passed" if passed else "failed",
+            "attempts": attempts,
+            "ms": ms,
+            "detail": redact(detail) if detail is not None else {},
+        }
+        if reason and not passed:
+            entry["reason"] = reason
+        if step.get("optional") and not passed:
+            entry["optional"] = True
+        elif not passed:
+            ok = False
+        results.append(entry)
+        if artifact:
+            artifacts.append(artifact)
+        if fatal:
             break
 
     if not ok:
@@ -533,15 +849,201 @@ def run_suite(cli, suite, report_path=None):
         except DevError:
             pass
 
-    report = {"suite": suite.get("name", "suite"), "target": target,
-              "started": stamp, "ok": ok, "steps": results,
-              "artifacts": outdir}
+    finished = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    report = {
+        "suite": suite.get("name", "suite"),
+        "target": target_id,
+        "id": target_id,
+        "host": target.get("host", ""),
+        "build": target.get("build", {}),
+        "labels": target.get("labels", []),
+        "caps": target.get("caps", {}),
+        "started": started,
+        "finished": finished,
+        "ok": ok,
+        "status": "passed" if ok else "failed",
+        "steps": results,
+        "artifacts": artifacts,
+    }
     path = report_path or os.path.join(outdir, "report.json")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w") as f:
         json.dump(report, f, indent=2)
         f.write("\n")
     report["report"] = path
     return ok, report
+
+
+def _iso_now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _error_report(target, suite, status, reason):
+    tid = target.get("id") or "manual-" + target.get("host", "device")
+    return {
+        "id": tid, "target": tid, "host": target.get("host", ""),
+        "suite": suite.get("name", "suite"),
+        "build": target.get("build", {}),
+        "labels": target.get("labels", []),
+        "caps": target.get("caps", {}),
+        "started": _iso_now(), "finished": _iso_now(),
+        "ok": False, "status": status, "reason": reason,
+        "steps": [], "artifacts": [], "report": None,
+    }
+
+
+def _run_target(target, suite, run_id, root, args):
+    tid = target.get("id") or "manual-" + target.get("host", "device")
+    tdir = os.path.join(root, "targets", tid)
+    lock = DeviceLock(tid, run_id, target.get("host", ""))
+    try:
+        lock.acquire(getattr(args, "wait_lock", 0) or 0)
+    except DevError as e:
+        return _error_report(target, suite, "busy", str(e))
+
+    tr = cli = None
+    try:
+        tr, cli = _target_client(target, args)
+        ok, report = run_suite(cli, suite, target=target, target_dir=tdir)
+        report["status"] = "passed" if ok else "failed"
+        return report
+    except (DevError, OSError, subprocess.CalledProcessError) as e:
+        return _error_report(target, suite, "error", str(e))
+    finally:
+        if cli:
+            try:
+                cli.file.close()
+            except OSError:
+                pass
+        if tr:
+            tr.close()
+        lock.release()
+
+
+def execute_tests(args, suite, targets, report_path=None, quiet=False):
+    """Run a suite across targets; returns (exit_code, aggregate_report)."""
+    run_id = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + \
+        os.urandom(2).hex()
+    root = os.path.join("output", "tests", run_id)
+    os.makedirs(root, exist_ok=True)
+    started = _iso_now()
+    jobs = int(getattr(args, "jobs", 0) or 0) or min(4, max(1, len(targets)))
+    results = {}
+
+    if len(targets) == 1:
+        r = _run_target(targets[0], suite, run_id, root, args)
+        results[r["id"]] = r
+    else:
+        with ThreadPoolExecutor(max_workers=jobs) as ex:
+            futures = {ex.submit(_run_target, t, suite, run_id, root, args): t
+                       for t in targets}
+            for f in as_completed(futures):
+                r = f.result()
+                results[r["id"]] = r
+                if getattr(args, "fail_fast", False) and not r["ok"]:
+                    for g in futures:
+                        g.cancel()
+        for t in targets:
+            tid = t.get("id") or "manual-" + t.get("host", "device")
+            if tid not in results:
+                results[tid] = _error_report(t, suite, "skipped", "fail_fast")
+
+    ordered = {tid: results[tid] for tid in sorted(results)}
+    ok = bool(ordered) and all(
+        r.get("ok") or r.get("status") == "skipped" for r in ordered.values())
+    aggregate = {
+        "schema": 1,
+        "run": run_id,
+        "started": started,
+        "finished": _iso_now(),
+        "ok": ok,
+        "jobs": jobs,
+        "targets": ordered,
+    }
+    root_report = os.path.join(root, "report.json")
+    with open(root_report, "w") as f:
+        json.dump(aggregate, f, indent=2)
+        f.write("\n")
+    if report_path:
+        os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
+        with open(report_path, "w") as f:
+            json.dump(aggregate, f, indent=2)
+            f.write("\n")
+    aggregate["report"] = root_report
+    return (0 if ok else 1), aggregate
+
+
+def cmd_test(args):
+    suite, _path = resolve_suite(args.suite)
+    if args.all:
+        targets = select_targets(all_targets=True)
+    elif args.target:
+        targets = select_targets(args.target)
+    else:
+        host = resolve_host(args.host)
+        target = find_target(host)
+        if not target:
+            target = {
+                "id": "manual-" + host, "host": host, "port": args.port,
+                "ssh_port": getattr(args, "ssh_port", 22),
+                "ssh_user": args.ssh_user, "labels": [], "caps": {},
+                "build": {}, "source": "explicit",
+            }
+        targets = [target]
+
+    if not targets:
+        print("playos-dev: no targets registered; run 'playos-dev targets --refresh'",
+              file=sys.stderr)
+        return 2
+    code, report = execute_tests(args, suite, targets, args.report)
+    print(json.dumps(report, indent=2))
+    return code
+
+
+def _fmt_last_seen(ts):
+    if not ts:
+        return "-"
+    try:
+        return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(ts)))
+    except (TypeError, ValueError, OverflowError):
+        return "-"
+
+
+def cmd_targets(args):
+    sub = getattr(args, "targets_cmd", None)
+    if sub == "add":
+        add_explicit(args.host, args.id, args.label,
+                     args.ssh_port, args.ssh_user)
+    elif sub == "remove":
+        remove_target(args.key)
+    elif sub == "set":
+        caps = {}
+        for item in args.cap or []:
+            if "=" not in item:
+                raise DevError("--cap needs name=0|1")
+            k, v = item.split("=", 1)
+            caps[k] = v not in ("0", "false", "no")
+        update_target(args.key, args.label, args.ssh_port, args.ssh_user, caps)
+
+    if args.refresh or sub == "add":
+        discover_targets()
+
+    targets = load_targets()
+    if args.json:
+        print(json.dumps({"schema": TARGETS_SCHEMA, "targets": targets},
+                         indent=2))
+        return 0
+    if not targets:
+        print("playos-dev: no targets; run 'playos-dev targets --refresh'",
+              file=sys.stderr)
+        return 1
+    print(f"{'ID':22} {'HOST':16} {'MODEL':20} {'LABELS':18} CAPS")
+    for t in sorted(targets, key=lambda x: target_key(x)):
+        caps = ",".join(sorted(k for k, v in (t.get("caps") or {}).items() if v))
+        labels = ",".join(t.get("labels") or [])
+        print(f"{target_key(t):22} {t.get('host', ''):16} "
+              f"{(t.get('model') or '-')[:20]:20} {labels[:18]:18} {caps}")
+    return 0
 
 
 def build_update_bundle(squashfs, version=None, refdistro=None, out=None):
@@ -591,6 +1093,7 @@ def main(argv=None):
     p.add_argument("--direct", action="store_true", help="connect to host:port directly")
     p.add_argument("--port", type=int, default=7788)
     p.add_argument("--ssh-user", default="root")
+    p.add_argument("--ssh-port", type=int, default=22)
     p.add_argument("--ssh-known-hosts", help="known_hosts file for the tunnel/token")
     p.add_argument("--ssh-option", action="append", default=[],
                    help="extra -o option for ssh (repeatable)")
@@ -601,6 +1104,25 @@ def main(argv=None):
 
     sub.add_parser("doctor")
     sub.add_parser("status")
+
+    ptg = sub.add_parser("targets")
+    ptg.add_argument("--refresh", action="store_true")
+    ptg.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    tsub = ptg.add_subparsers(dest="targets_cmd")
+    tadd = tsub.add_parser("add")
+    tadd.add_argument("--host", required=True)
+    tadd.add_argument("--id")
+    tadd.add_argument("--label", action="append", default=[])
+    tadd.add_argument("--ssh-port", type=int, default=22)
+    tadd.add_argument("--ssh-user", default="root")
+    trem = tsub.add_parser("remove")
+    trem.add_argument("key")
+    tset = tsub.add_parser("set")
+    tset.add_argument("key")
+    tset.add_argument("--label", action="append", default=[])
+    tset.add_argument("--ssh-port", type=int)
+    tset.add_argument("--ssh-user")
+    tset.add_argument("--cap", action="append", default=[])
 
     pp = sub.add_parser("push")
     pp.add_argument("file")
@@ -684,6 +1206,11 @@ def main(argv=None):
     pt = sub.add_parser("test")
     pt.add_argument("--suite", required=True)
     pt.add_argument("--report")
+    pt.add_argument("--target", action="append")
+    pt.add_argument("--all", action="store_true")
+    pt.add_argument("--jobs", type=int, default=0)
+    pt.add_argument("--fail-fast", action="store_true")
+    pt.add_argument("--wait-lock", type=float, default=0)
     pb = sub.add_parser("bench")
     pb.add_argument("seconds", type=float, default=2.0, nargs="?")
 
@@ -706,6 +1233,12 @@ def main(argv=None):
         from playos_dev_mcp import serve
         return serve(args)
 
+    # Registry and suite runs are host-only: no single bound transport.
+    if args.cmd == "targets":
+        return cmd_targets(args)
+    if args.cmd == "test":
+        return cmd_test(args)
+
     # Discovery is host-only: listen for beacons, then cache.
     if args.cmd == "discover":
         targets = discover_targets()
@@ -716,8 +1249,8 @@ def main(argv=None):
             return 1
         else:
             for t in targets:
-                print(f"{t['host']}:{t['port']}  {t['model']}  "
-                      f"{t['build'].get('version', '')}")
+                print(f"{target_key(t)}  {t['host']}:{t['port']}  "
+                      f"{t['model']}  {t['build'].get('version', '')}")
         return 0
 
     # Dry-run is host-only: build/print without opening a transport.
@@ -903,12 +1436,6 @@ def main(argv=None):
             with open(args.file) as f:
                 seq = json.load(f)
             r = cli.request("input_seq", {"steps": seq.get("steps", seq)})
-        elif args.cmd == "test":
-            with open(args.suite) as f:
-                suite = json.load(f)
-            ok, r = run_suite(cli, suite, args.report)
-            print(json.dumps(r, indent=2))
-            return 0 if ok else 1
         elif args.cmd == "bench":
             r = cli.request("bench", {"duration_ms": int(args.seconds * 1000)})
         elif args.cmd == "update":
