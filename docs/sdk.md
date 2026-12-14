@@ -44,6 +44,15 @@ also builds the `desktop` profile (host raylib from the same vendored source,
 plus the `PLAYOS_BACKEND=stub` shim) so both profiles come from one source of
 truth. Set `PLAYOS_SDK` to the `sdk/` directory itself.
 
+### Verify the SDK
+
+```sh
+PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
+```
+
+Builds `playos-samples/sdk-reference` for the device and desktop profiles and
+checks the interpreters (musl on device, host glibc on desktop).
+
 ## Build a game
 
 ```sh
