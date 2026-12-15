@@ -3,7 +3,7 @@
   "steps": [
     {
       "op": "screenshot",
-      "name": "home"
+      "name": "user-picker"
     },
     {
       "op": "bench",

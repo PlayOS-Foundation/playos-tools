@@ -14,6 +14,21 @@
     },
     {
       "op": "seq",
+      "settle_ms": 900,
+      "steps": [
+        {
+          "op": "button",
+          "code": "SOUTH",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 1200
+    },
+    {
+      "op": "seq",
       "settle_ms": 700,
       "steps": [
         {
