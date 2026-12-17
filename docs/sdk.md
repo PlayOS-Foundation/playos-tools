@@ -100,6 +100,35 @@ export PKG_CONFIG_PATH=$PLAYOS_SDK/pkgconfig
 gcc $(pkg-config --cflags --libs playos) game.c -o game
 ```
 
+## Shader compatibility
+
+PlayOS games built with the SDK run on the `PLATFORM_PLAYOS` raylib backend, which
+uses EGL + OpenGL ES 3.0. Desktop GLSL 330 shader source is accepted on that
+backend:
+
+- **Preferred:** native GLSL ES 3.00 shaders starting with `#version 300 es`
+  (as used by the shipped `cel-shading`, `fog` and `spotlight` samples) pass
+  through unchanged.
+- **Accepted and translated:** vertex and fragment shaders starting with
+  `#version 330` or `#version 330 core` are translated at shader-load time to
+  GLSL ES 3.00. The version header is rewritten to `#version 300 es`, default
+  `precision highp float;` and `precision highp int;` declarations are injected,
+  and `#line` preserves the original line numbers in compiler diagnostics. The
+  shader body (comments, whitespace, line endings) is preserved. A successful
+  translation logs `SHADER: [ID n] translated GLSL 330 -> GLSL ES 3.00 (PlayOS)`.
+- **Not translated:** `#version 100`, `#version 300 es`, `#version 330
+  compatibility`, newer desktop versions (e.g. `400`) or missing/malformed
+  version directives are left untouched and compiled/error-reported normally.
+- **Unsupported desktop-only features** (330 compatibility profile,
+  geometry/tessellation/compute shaders, desktop-only extensions, fp64, or
+  anything GLSL ES 3.00 lacks) are not emulated; they fail with the ES
+  compiler's normal diagnostics, now pointing at the original shader lines.
+- The compatibility layer only affects the PlayOS ES3 raylib build. Desktop
+  profile builds use the host's native desktop GL context and compile desktop
+  GLSL 330 directly. Existing games keep `#define GLSL_VERSION 330` and their
+  upstream `glsl330/` shader files; manifests remain `graphics: "gles3"`.
+  There is no new public API, header, pkg-config entry or manifest field.
+
 ## Rules
 
 - Device binaries **must** be musl-linked — never use a glibc host compiler
