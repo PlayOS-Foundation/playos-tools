@@ -8,8 +8,9 @@ Buildroot tree. Since Sprint 57 it is layered:
   GLES, desktop GL/GLVND, Vulkan, ALSA) with headers, link inputs and `pkg-config`, the
   `wayland-protocols` XML, CMake support and the build scripts.
 - **Optional frameworks** — engines layered on top of Core. Raylib 6.0 with the
-  `PLATFORM_PLAYOS` backend lives under `frameworks/raylib/`; a project that does not use
-  raylib never sees it.
+  `PLATFORM_PLAYOS` backend lives under `frameworks/raylib/`, shipped in two variants:
+  GLES 3.0 (default) and desktop OpenGL 4.3 core. A project that does not use raylib
+  never sees it.
 
 The SDK is the `playos-tools/sdk/` directory; `PLAYOS_SDK` points at it.
 
@@ -35,9 +36,11 @@ sdk/                                   # <- PLAYOS_SDK points here
   scripts/smoke.sh                     # committed: post-export verification
   desktop/install/{include,lib}/       # generated: host libplayos shim (desktop profile)
   frameworks/raylib/                   # generated: optional raylib framework
-    include/{raylib,raymath,rlgl}.h    #   device ES3 headers
-    lib/libraylib.so.600               #   device PLATFORM_PLAYOS library
-    pkgconfig/raylib-playos.pc
+    include/{raylib,raymath,rlgl}.h    #   shared headers
+    lib/libraylib.so.600               #   device PLATFORM_PLAYOS ES3 library (default)
+    lib/libraylib-gl43.so.600          #   device PLATFORM_PLAYOS desktop GL 4.3 core library
+    pkgconfig/raylib-playos.pc         #   ES3: -lraylib
+    pkgconfig/raylib-playos-gl43.pc    #   GL43: -lraylib-gl43, -DGRAPHICS_API_OPENGL_43
     desktop/{include,lib}/             #   host raylib for the desktop profile
 ```
 
@@ -50,7 +53,7 @@ hand-edit them. Committed scaffolding (`cmake/`, `scripts/`, `pkgconfig/playos.p
 
 | Profile | Toolchain | libplayos | Graphics | Use |
 |---|---|---|---|---|
-| `device` | musl cross | real evdev | Core system libs or raylib framework (ES3) | shippable `bin/game` |
+| `device` | musl cross | real evdev | Core system libs or raylib framework (ES3 default, or GL43) | shippable `bin/game` |
 | `desktop` | host gcc | host shim | host system libs or desktop raylib framework | fast iteration in a window |
 | `emulator` | musl cross | real evdev | same as device | run the device build in QEMU |
 
@@ -94,7 +97,8 @@ PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
 1. isolated core pkg-config resolution (`playos`, `egl`, `glesv2`, `gl`, `vulkan`,
    `wayland-client`, `wayland-egl`, `alsa`, `wayland-protocols`), SDK-relative prefixes,
    `wayland-protocols` `pkgdatadir` containing `stable/xdg-shell/xdg-shell.xml`, and that
-   `playos.pc` pulls in no raylib;
+   `playos.pc` pulls in no raylib; the framework `raylib-playos` (ES3, `-lraylib`) and
+   `raylib-playos-gl43` (`-lraylib-gl43`, `-DGRAPHICS_API_OPENGL_43`) libs and pcs exist;
 2. `playos-samples/sdk-reference` for device (musl) and desktop (host) profiles;
 3. the Sprint 56 raw WSI samples: `gl-wsi-demo` and `vulkan-wsi-demo` device builds (musl,
    expected NEEDED libraries, no `libraylib`), plus a `gl-wsi-demo` desktop build using
@@ -170,13 +174,32 @@ PKG_CONFIG_LIBDIR="$PLAYOS_SDK/pkgconfig" PKG_CONFIG_PATH= \
 All core `.pc` files use `prefix=${pcfiledir}/..` so the SDK is relocatable. `playos.pc`
 is platform-only and has no raylib requirement.
 
-The raylib framework has its own `pkg-config` directory:
+The raylib framework has its own `pkg-config` directory with two variants:
+
+| Variant | pkg-config | Library | GL context | Shaders |
+|---|---|---|---|---|
+| ES3 (default) | `raylib-playos` | `libraylib.so.600` | EGL + OpenGL ES 3.0 | `#version 300 es` native; `#version 330` translated (S54) |
+| Desktop GL 4.3 | `raylib-playos-gl43` | `libraylib-gl43.so.600` | EGL + desktop OpenGL 4.3 core | native desktop GLSL (e.g. `#version 330`) |
 
 ```sh
 PKG_CONFIG_PATH="$PLAYOS_SDK/frameworks/raylib/pkgconfig" \
   pkg-config --cflags --libs raylib-playos
 # adds -I$SDK/frameworks/raylib/include -L$SDK/frameworks/raylib/lib -lraylib -lm
+
+PKG_CONFIG_PATH="$PLAYOS_SDK/frameworks/raylib/pkgconfig" \
+  pkg-config --cflags --libs raylib-playos-gl43
+# adds -I$SDK/frameworks/raylib/include -L$SDK/frameworks/raylib/lib \
+#       -lraylib-gl43 -lm -DGRAPHICS_API_OPENGL_43
 ```
+
+The default build scripts/samples still link ES3 via `RAYLIB_DIR` + `-lraylib`; a GL43
+project selects the variant with `raylib-playos-gl43.pc` (or CMake
+`find_library(RAYLIB_LIB raylib-gl43 HINTS "$PLAYOS_SDK/frameworks/raylib/lib")`). Both
+libraries are installed in the device image `/usr/lib`; the GL43 variant uses the PlayOS
+Wayland/EGL backend with `eglBindAPI(EGL_OPENGL_API)`, requests a 4.3 core context and loads
+GL through GLAD via `eglGetProcAddress` (it has no `libGL`/`libGLESv2` link dependency).
+Raylib's framework ceiling is OpenGL **4.3 core**; GL 4.6 and Vulkan remain available to
+raw graphics projects through the Core system stack.
 
 ### Raw graphics (no framework)
 
@@ -235,11 +258,12 @@ backend:
   geometry/tessellation/compute shaders, desktop-only extensions, fp64, or
   anything GLSL ES 3.00 lacks) are not emulated; they fail with the ES
   compiler's normal diagnostics, now pointing at the original shader lines.
-- The compatibility layer only affects the PlayOS ES3 raylib build. Desktop
-  profile builds use the host's native desktop GL context and compile desktop
-  GLSL 330 directly. Existing games keep `#define GLSL_VERSION 330` and their
-  upstream `glsl330/` shader files; manifests remain `graphics: "gles3"`.
-  There is no new public API, header, pkg-config entry or manifest field.
+- The compatibility layer only affects the PlayOS ES3 raylib build (`libraylib.so.600`).
+  The `raylib-playos-gl43` variant (`libraylib-gl43.so.600`) uses desktop GL and compiles
+  native desktop GLSL 330 directly (no translation). Desktop profile builds use the host's
+  native desktop GL context and compile desktop GLSL 330 directly. Existing games keep
+  `#define GLSL_VERSION 330` and their upstream `glsl330/` shader files; manifests remain
+  `graphics: "gles3"`. There is no new public API or manifest field.
 - Raw OpenGL GL46/Vulkan projects (no raylib) are unaffected: they compile their own
   native GLSL/SPIR-V against the API they select.
 

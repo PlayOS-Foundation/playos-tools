@@ -6,6 +6,7 @@
 #
 # Checks:
 #   1. isolated core pkg-config resolution + SDK-relative prefixes/pkgdatadir
+#      plus framework pkg-config (ES3 raylib-playos and GL43 raylib-playos-gl43)
 #   2. sdk-reference (or the given sample) device (musl) + desktop (host)
 #   3. Sprint 56 raw WSI samples: gl-wsi-demo and vulkan-wsi-demo device builds
 #      (musl, no libraylib NEEDED) and gl-wsi-demo desktop build (no SDK raylib)
@@ -46,6 +47,43 @@ if PKG_CONFIG_LIBDIR="$PC_ENV_LIBDIR" PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR= \
 fi
 [ ! -e "$SDK/pkgconfig/raylib-playos.pc" ] \
     || fail "raylib-playos.pc must live under frameworks/raylib/pkgconfig, not core"
+
+# Framework pkg-config: ES3 (default) and GL43 variants must both resolve.
+FRAMEWORK_PCDIR="$SDK/frameworks/raylib/pkgconfig"
+if [ -d "$FRAMEWORK_PCDIR" ]; then
+    for pc in raylib-playos raylib-playos-gl43; do
+        PKG_CONFIG_LIBDIR= PKG_CONFIG_PATH="$FRAMEWORK_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+            pkg-config --exists "$pc" || fail "pkg-config cannot resolve framework package '$pc'"
+    done
+    FW_PREFIX=$(PKG_CONFIG_LIBDIR= PKG_CONFIG_PATH="$FRAMEWORK_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --variable=prefix raylib-playos-gl43)
+    FW_PREFIX_REAL=$(cd "$FW_PREFIX" 2>/dev/null && pwd || true)
+    FW_ROOT_REAL=$(cd "$SDK/frameworks/raylib" && pwd)
+    [ "$FW_PREFIX_REAL" = "$FW_ROOT_REAL" ] \
+        || fail "raylib-playos-gl43.pc prefix resolves to '$FW_PREFIX'"
+    ES3_LIBS=$(PKG_CONFIG_LIBDIR= PKG_CONFIG_PATH="$FRAMEWORK_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --libs raylib-playos)
+    GL43_LIBS=$(PKG_CONFIG_LIBDIR= PKG_CONFIG_PATH="$FRAMEWORK_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --libs raylib-playos-gl43)
+    GL43_CFLAGS=$(PKG_CONFIG_LIBDIR= PKG_CONFIG_PATH="$FRAMEWORK_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --cflags raylib-playos-gl43)
+    printf '%s' "$ES3_LIBS" | grep -q -- '-lraylib' \
+        || fail "raylib-playos.pc libs missing -lraylib: $ES3_LIBS"
+    if printf '%s' "$ES3_LIBS" | grep -q -- '-lraylib-gl43'; then
+        fail "raylib-playos.pc must stay ES3 (-lraylib)"
+    fi
+    printf '%s' "$GL43_LIBS" | grep -q -- '-lraylib-gl43' \
+        || fail "raylib-playos-gl43.pc libs missing -lraylib-gl43: $GL43_LIBS"
+    printf '%s' "$GL43_CFLAGS" | grep -q -- '-DGRAPHICS_API_OPENGL_43' \
+        || fail "raylib-playos-gl43.pc cflags missing -DGRAPHICS_API_OPENGL_43: $GL43_CFLAGS"
+    [ -e "$SDK/frameworks/raylib/lib/libraylib-gl43.so" ] \
+        || fail "libraylib-gl43.so missing under SDK framework"
+    [ -e "$SDK/frameworks/raylib/lib/libraylib.so" ] \
+        || fail "libraylib.so missing under SDK framework"
+    echo "smoke: framework pkg-config ok"
+else
+    fail "SDK raylib framework missing: $SDK/frameworks/raylib"
+fi
 echo "smoke: pkg-config ok"
 
 # ── 2. reference sample, device + desktop ────────────────────────────────────
