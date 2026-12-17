@@ -428,7 +428,7 @@ FodyWeavers.xsd
 *.msm
 *.msp
 
-# ── PlayOS SDK artifacts (Sprint 15) ──────────────────────────────────────────
+# ── PlayOS SDK artifacts (Sprint 15, layered in Sprint 57) ────────────────────
 # scripts/export-sdk.sh populates these from a Buildroot output. They are large
 # (a few hundred MB), machine-specific and reproducible, so they must never be
 # committed - only the scaffolding next to them (cmake/, pkgconfig/, scripts/).
@@ -436,4 +436,15 @@ sdk/toolchain/
 sdk/lib/
 sdk/include/
 sdk/desktop/
+sdk/frameworks/
+sdk/share/
 sdk/*.tar.gz
+# Generated core pkg-config files (playos.pc is committed scaffolding).
+sdk/pkgconfig/egl.pc
+sdk/pkgconfig/glesv2.pc
+sdk/pkgconfig/gl.pc
+sdk/pkgconfig/vulkan.pc
+sdk/pkgconfig/wayland-client.pc
+sdk/pkgconfig/wayland-egl.pc
+sdk/pkgconfig/alsa.pc
+sdk/pkgconfig/wayland-protocols.pc

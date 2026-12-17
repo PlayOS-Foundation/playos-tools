@@ -1,35 +1,62 @@
 # PlayOS SDK
 
-The SDK lets third-party developers build PlayOS games without the Buildroot
-tree. It is the `playos-tools/sdk/` directory: the musl cross toolchain, the
-frozen `libplayos` public API (`PLAYOS_API_VERSION 1`), Raylib with the
-`PLATFORM_PLAYOS` backend, CMake toolchain support, `pkg-config` files, and the
-three build profiles.
+The SDK lets third-party developers build PlayOS games, demos and programs without the
+Buildroot tree. Since Sprint 57 it is layered:
+
+- **Platform Core** — the musl cross toolchain, the frozen `libplayos` public API
+  (`PLAYOS_API_VERSION 1`), the system graphics/audio development stack (Wayland, EGL,
+  GLES, desktop GL/GLVND, Vulkan, ALSA) with headers, link inputs and `pkg-config`, the
+  `wayland-protocols` XML, CMake support and the build scripts.
+- **Optional frameworks** — engines layered on top of Core. Raylib 6.0 with the
+  `PLATFORM_PLAYOS` backend lives under `frameworks/raylib/`; a project that does not use
+  raylib never sees it.
+
+The SDK is the `playos-tools/sdk/` directory; `PLAYOS_SDK` points at it.
 
 ## Layout
 
 ```text
-sdk/                          # <- PLAYOS_SDK points here
-  toolchain/                  # x86_64-buildroot-linux-musl cross toolchain
-  include/playos/*.h          # libplayos public headers
-  include/raylib.h            # Raylib header (PLATFORM_PLAYOS backend)
-  lib/                        # musl libplayos/libraylib (.so; .a when built)
-  desktop/                    # native host raylib + libplayos shim (desktop profile)
-  cmake/playos-toolchain.cmake
-  pkgconfig/playos.pc
-  pkgconfig/raylib-playos.pc
-  scripts/build-device.sh
-  scripts/build-desktop.sh
-  scripts/build-emulator.sh
+sdk/                                   # <- PLAYOS_SDK points here
+  toolchain/                           # generated: x86_64-buildroot-linux-musl toolchain
+  include/playos/*.h                   # core: libplayos public headers
+  include/{EGL,GLES2,GLES3,KHR,GL,alsa,vulkan}/  # core: graphics/audio headers
+  include/wayland-*.h                  # core: Wayland client/EGL headers
+  lib/                                 # core: libplayos + graphics/audio link inputs
+  pkgconfig/
+    playos.pc                          # committed: platform-only (no raylib requires)
+    egl.pc glesv2.pc gl.pc vulkan.pc   # generated from the Buildroot staging pcs
+    wayland-client.pc wayland-egl.pc
+    alsa.pc wayland-protocols.pc
+  share/wayland-protocols/             # generated: protocol XML (xdg-shell etc.)
+  cmake/playos-toolchain.cmake         # committed: cross-compilation toolchain file
+  scripts/build-device.sh              # committed: musl device build
+  scripts/build-desktop.sh             # committed: host desktop build
+  scripts/build-emulator.sh            # committed: device build + QEMU run
+  scripts/smoke.sh                     # committed: post-export verification
+  desktop/install/{include,lib}/       # generated: host libplayos shim (desktop profile)
+  frameworks/raylib/                   # generated: optional raylib framework
+    include/{raylib,raymath,rlgl}.h    #   device ES3 headers
+    lib/libraylib.so.600               #   device PLATFORM_PLAYOS library
+    pkgconfig/raylib-playos.pc
+    desktop/{include,lib}/             #   host raylib for the desktop profile
 ```
+
+Generated paths (`toolchain/`, `include/`, `lib/`, `desktop/`, `frameworks/`, `share/` and
+the generated core `.pc` files) are gitignored and recreated by `export-sdk.sh`; do not
+hand-edit them. Committed scaffolding (`cmake/`, `scripts/`, `pkgconfig/playos.pc`,
+`docs/`) survives every export.
 
 ## Build profiles
 
-| Profile | Toolchain | libplayos | libraylib | Use |
+| Profile | Toolchain | libplayos | Graphics | Use |
 |---|---|---|---|---|
-| `device` | musl cross | real evdev | PLATFORM_PLAYOS | shippable `bin/game` |
-| `desktop` | host gcc | host shim | desktop backend | fast iteration in a window |
-| `emulator` | musl cross | real evdev | PLATFORM_PLAYOS | run the device build in QEMU |
+| `device` | musl cross | real evdev | Core system libs or raylib framework (ES3) | shippable `bin/game` |
+| `desktop` | host gcc | host shim | host system libs or desktop raylib framework | fast iteration in a window |
+| `emulator` | musl cross | real evdev | same as device | run the device build in QEMU |
+
+The profile names are unchanged from Sprint 15. The graphics API and framework are chosen
+per project; a project without `raylib.h`/`-lraylib` builds and runs without the raylib
+framework.
 
 ## Generate the SDK
 
@@ -39,10 +66,22 @@ From `playos-refdistro` (after `make ally-build`):
 scripts/export-sdk.sh output/ally  # populate playos-tools/sdk/ from the build
 ```
 
-The export copies the musl toolchain and the device `libplayos`/`libraylib`, and
-also builds the `desktop` profile (host raylib from the same vendored source,
-plus the `PLAYOS_BACKEND=stub` shim) so both profiles come from one source of
-truth. Set `PLAYOS_SDK` to the `sdk/` directory itself.
+The export copies the musl toolchain, `libplayos`, the system graphics/audio headers,
+link inputs and pkg-config files, the `wayland-protocols` XML, the device raylib framework,
+and builds the host profile (host raylib framework from the same vendored source, plus the
+`PLAYOS_BACKEND=stub` libplayos shim). Set `PLAYOS_SDK` to the `sdk/` directory itself.
+
+Hardware/software prerequisites on the build host:
+
+- `pkg-config`
+- `wayland-scanner` (Debian/Ubuntu package `libwayland-bin`) and `wayland-protocols`
+- host desktop development packages: Mesa EGL/GLES/desktop GL (`libegl1-mesa-dev`,
+  `libgles2-mesa-dev`, `libgl-dev`, `libglvnd-dev`), Vulkan (`libvulkan-dev`),
+  Wayland (`libwayland-dev`), ALSA (`libasound2-dev`)
+- for the desktop raylib Wayland backend: `libdecor-0-dev`, `libxkbcommon-dev`,
+  `wayland-protocols`
+
+`playos-refdistro/scripts/setup-ubuntu.sh` installs these.
 
 ### Verify the SDK
 
@@ -50,8 +89,18 @@ truth. Set `PLAYOS_SDK` to the `sdk/` directory itself.
 PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
 ```
 
-Builds `playos-samples/sdk-reference` for the device and desktop profiles and
-checks the interpreters (musl on device, host glibc on desktop).
+`smoke.sh` checks:
+
+1. isolated core pkg-config resolution (`playos`, `egl`, `glesv2`, `gl`, `vulkan`,
+   `wayland-client`, `wayland-egl`, `alsa`, `wayland-protocols`), SDK-relative prefixes,
+   `wayland-protocols` `pkgdatadir` containing `stable/xdg-shell/xdg-shell.xml`, and that
+   `playos.pc` pulls in no raylib;
+2. `playos-samples/sdk-reference` for device (musl) and desktop (host) profiles;
+3. the Sprint 56 raw WSI samples: `gl-wsi-demo` and `vulkan-wsi-demo` device builds (musl,
+   expected NEEDED libraries, no `libraylib`), plus a `gl-wsi-demo` desktop build using
+   host graphics libraries.
+
+Override the sample root with `PLAYOS_SAMPLES_DIR=/path/to/playos-samples`.
 
 ## Build a game
 
@@ -61,12 +110,25 @@ export PLAYOS_SDK=/path/to/playos-tools/sdk
 # Device (musl) — shippable artifact
 sdk/scripts/build-device.sh my-game
 
+# Device build with extra CMake options (e.g. the raw GL demo's GL 4.6 mode)
+sdk/scripts/build-device.sh gl-wsi-demo build-gl46 -DPLAYOS_GL_API=gl46
+
 # Desktop (native window)
 sdk/scripts/build-desktop.sh my-game
 
 # Emulator (build the device profile, then boot it in QEMU)
 sdk/scripts/build-emulator.sh my-game
 ```
+
+`build-device.sh` and `build-desktop.sh` accept `<source-dir> [build-dir]
+[cmake-args...]`. Device builds automatically isolate `pkg-config` to the SDK
+(`PKG_CONFIG_LIBDIR=$SDK/pkgconfig`, framework pcs on `PKG_CONFIG_PATH`, no host leakage)
+and provide `WAYLAND_PROTOCOLS_DIR` and, when present, `RAYLIB_DIR` pointing at the raylib
+framework. Desktop builds never link musl SDK libraries; they use the host shim plus host
+graphics development libraries and the host raylib framework when present.
+
+`build-device.sh` reports the binary's ABI; device binaries must show the musl interpreter
+(`ld-musl-x86_64.so.1`).
 
 ### Emulator profile
 
@@ -94,16 +156,66 @@ design: `playos-spec/src/sdk-emulator-profile.md`.
 
 ## pkg-config
 
+Core packages: `playos`, `egl`, `glesv2`, `gl`, `vulkan`, `wayland-client`,
+`wayland-egl`, `alsa`, `wayland-protocols`.
+
+Use an isolated search path for device builds so host pcs cannot leak:
+
 ```sh
 export PLAYOS_SDK=/path/to/playos-tools/sdk
-export PKG_CONFIG_PATH=$PLAYOS_SDK/pkgconfig
-gcc $(pkg-config --cflags --libs playos) game.c -o game
+PKG_CONFIG_LIBDIR="$PLAYOS_SDK/pkgconfig" PKG_CONFIG_PATH= \
+  pkg-config --cflags --libs playos egl glesv2
 ```
+
+All core `.pc` files use `prefix=${pcfiledir}/..` so the SDK is relocatable. `playos.pc`
+is platform-only and has no raylib requirement.
+
+The raylib framework has its own `pkg-config` directory:
+
+```sh
+PKG_CONFIG_PATH="$PLAYOS_SDK/frameworks/raylib/pkgconfig" \
+  pkg-config --cflags --libs raylib-playos
+# adds -I$SDK/frameworks/raylib/include -L$SDK/frameworks/raylib/lib -lraylib -lm
+```
+
+### Raw graphics (no framework)
+
+Projects can use the system graphics stack directly using the SDK headers, `pkg-config`
+entries, and the core link inputs:
+
+- EGL + OpenGL ES 3 (`egl`, `glesv2`) or desktop GL 4.6 (`egl`, `gl` through GLVND)
+- Vulkan (`vulkan`)
+- Wayland client/EGL (`wayland-client`, `wayland-egl`)
+- ALSA (`alsa`) for audio
+
+Wayland protocol bindings are generated from the exported XML: use host `wayland-scanner`
+with `$PLAYOS_SDK/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml`. `pkg-config
+--variable=pkgdatadir wayland-protocols` resolves to the SDK copy. `build-device.sh`
+passes `-DWAYLAND_PROTOCOLS_DIR=$PLAYOS_SDK/share/wayland-protocols` to projects that
+accept that cache variable.
+
+`libplayos` remains the only mandatory platform ABI; games present fullscreen Wayland
+`xdg_toplevel` surfaces per the game-window contract.
+
+## Migration from the pre-Sprint-57 SDK layout
+
+| Old location | New location |
+|---|---|
+| `sdk/include/raylib.h`, `raymath.h`, `rlgl.h` | `sdk/frameworks/raylib/include/` |
+| `sdk/lib/libraylib.so*`, `libraylib.a` | `sdk/frameworks/raylib/lib/` |
+| `sdk/pkgconfig/raylib-playos.pc` | `sdk/frameworks/raylib/pkgconfig/raylib-playos.pc` |
+| `sdk/desktop/raylib/` | `sdk/frameworks/raylib/desktop/` |
+| `playos.pc` with `Requires.private: raylib-playos` | platform-only `playos.pc`, no raylib requirement |
+| `prefix=${pcfiledir}/../..` | `prefix=${pcfiledir}/..` |
+
+Custom build systems that hardcoded `sdk/include/raylib.h` or `-L$SDK/lib -lraylib`
+should point at the framework root (`sdk/frameworks/raylib`) or use
+`raylib-playos.pc`; `build-device.sh`/`build-desktop.sh` do this automatically.
 
 ## Shader compatibility
 
-PlayOS games built with the SDK run on the `PLATFORM_PLAYOS` raylib backend, which
-uses EGL + OpenGL ES 3.0. Desktop GLSL 330 shader source is accepted on that
+PlayOS games built with the raylib ES3 framework run on the `PLATFORM_PLAYOS` backend,
+which uses EGL + OpenGL ES 3.0. Desktop GLSL 330 shader source is accepted on that
 backend:
 
 - **Preferred:** native GLSL ES 3.00 shaders starting with `#version 300 es`
@@ -128,10 +240,15 @@ backend:
   GLSL 330 directly. Existing games keep `#define GLSL_VERSION 330` and their
   upstream `glsl330/` shader files; manifests remain `graphics: "gles3"`.
   There is no new public API, header, pkg-config entry or manifest field.
+- Raw OpenGL GL46/Vulkan projects (no raylib) are unaffected: they compile their own
+  native GLSL/SPIR-V against the API they select.
 
 ## Rules
 
 - Device binaries **must** be musl-linked — never use a glibc host compiler
   for the device profile.
 - The same `game.c` must build for all three profiles; do not fork source.
+- Tooling stays engine-agnostic: core pkg-config and scripts never assume raylib.
 - The public ABI is frozen at `PLAYOS_API_VERSION 1` — do not change headers.
+- Games use `libplayos` for platform services; do not touch `/run/playos`, DRM/KMS,
+  reserved buttons or raw evdev directly. Audio goes through ALSA / platform API.

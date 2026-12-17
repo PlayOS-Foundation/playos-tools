@@ -43,10 +43,38 @@ if [ ! -f "$SDK/toolchain/bin/x86_64-buildroot-linux-musl-gcc" ]; then
 fi
 
 # ── Build the device profile (musl) ───────────────────────────────────────
-cmake -S "$SRC" -B "$BUILD" \
-    -DCMAKE_TOOLCHAIN_FILE="$SDK/cmake/playos-toolchain.cmake" \
-    -DCMAKE_BUILD_TYPE=Release
-cmake --build "$BUILD"
+export PKG_CONFIG_LIBDIR="$SDK/pkgconfig"
+PKG_CONFIG_PATH=""
+for pc in "$SDK"/frameworks/*/pkgconfig; do
+    [ -d "$pc" ] && PKG_CONFIG_PATH="${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$pc"
+done
+export PKG_CONFIG_PATH
+unset PKG_CONFIG_SYSROOT_DIR 2>/dev/null || true
+
+configure_device() {
+    cmake -S "$SRC" -B "$BUILD" \
+        -DCMAKE_TOOLCHAIN_FILE="$SDK/cmake/playos-toolchain.cmake" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DPLAYOS_PLATFORM_API_DIR="$SDK" \
+        "$@"
+    cmake --build "$BUILD"
+}
+
+HAS_PROTOCOLS=0
+[ -f "$SDK/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml" ] && HAS_PROTOCOLS=1
+HAS_RAYLIB=0
+[ -d "$SDK/frameworks/raylib" ] && HAS_RAYLIB=1
+
+if [ "$HAS_PROTOCOLS" -eq 1 ] && [ "$HAS_RAYLIB" -eq 1 ]; then
+    configure_device "-DWAYLAND_PROTOCOLS_DIR=$SDK/share/wayland-protocols" \
+                     "-DRAYLIB_DIR=$SDK/frameworks/raylib"
+elif [ "$HAS_PROTOCOLS" -eq 1 ]; then
+    configure_device "-DWAYLAND_PROTOCOLS_DIR=$SDK/share/wayland-protocols"
+elif [ "$HAS_RAYLIB" -eq 1 ]; then
+    configure_device "-DRAYLIB_DIR=$SDK/frameworks/raylib"
+else
+    configure_device
+fi
 
 BIN="$BUILD/bin/game"
 [ -x "$BIN" ] || BIN="$BUILD/game"
