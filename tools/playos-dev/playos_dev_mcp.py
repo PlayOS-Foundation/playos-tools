@@ -13,8 +13,9 @@ import time
 import types
 
 from playos_dev import (Client, DevError, Transport, _make_ustar,
-                        build_update_bundle, deploy_all, discover_targets,
-                        execute_tests, find_target, load_targets,
+                        build_update_bundle, compare_reports, deploy_all,
+                        discover_targets, execute_tests, find_target,
+                        load_baseline, load_targets, request_profile,
                         resolve_suite, run_suite, select_targets, target_key)
 
 TOOLS = [
@@ -25,13 +26,14 @@ TOOLS = [
     ("dev_hotswap", "Mount previously pushed staging paths",
      {"binary": "staging path", "assets": "staging path (optional)", "restart": "bool"}),
     ("dev_screenshot", "Trigger a screenshot (profile-aware) and return its metadata", {}),
-    ("dev_logs", "Return the last N log lines (filters optional)",
-     {"source": "shell|compositor|init|devd|boot", "lines": "int",
-      "level": "string", "grep": "string", "since_boot": "bool"}),
+    ("dev_logs", "Return the last N log lines (filters optional; game:<id> supported)",
+     {"source": "shell|compositor|init|devd|boot|game:<id>", "game_id": "string",
+      "lines": "int", "level": "string", "grep": "string", "since_boot": "bool"}),
     ("dev_restart", "Restart the shell or overlay", {"service": "shell|overlay"}),
     ("dev_rollback", "Remove a service's bind mount and restart it",
      {"service": "shell|compositor|overlay"}),
-    ("dev_bench", "Sample shell FPS/frame time", {"duration_ms": "int"}),
+    ("dev_bench", "Measure real FPS/frame stats for a target (no fabricated fields)",
+     {"duration_ms": "int", "target": "shell|compositor|overlay|game[:id]"}),
     ("dev_update", "Upload and apply a dev-signed rootfs (and optional boot) bundle",
      {"bundle": "path (optional)", "from_squashfs": "path (optional)",
       "version": "string", "refdistro": "path", "boot": "path (optional)",
@@ -59,11 +61,22 @@ TOOLS = [
       "value": "int", "hold_ms": "int", "kind": "gamepad|keyboard"}),
     ("dev_test", "Run a suite on one, several or all registered targets",
      {"suite": "name or path", "report": "path (optional)", "target": "id (repeatable)",
-      "all": "bool", "jobs": "int", "fail_fast": "bool", "wait_lock": "int"}),
+      "all": "bool", "jobs": "int", "fail_fast": "bool", "wait_lock": "int",
+      "baseline": "path (optional)", "update_baseline": "path (optional)",
+      "baseline_target_class": "string (optional)",
+      "tolerance_pct": "number (optional)", "tolerance_temp": "number (optional)"}),
     ("dev_crashes", "Crash triage: dmesg, coredumps, log context", {}),
     ("dev_perf", "Frame percentiles, service CPU/RSS and GPU data", {}),
     ("dev_stream", "Capture a short screen stream to PNG frames",
      {"seconds": "int", "fps": "int", "out": "directory"}),
+    ("dev_profile", "Capture a cross-role performance report and return it",
+     {"seconds": "int (optional)", "label": "string (optional)",
+      "target": "shell|game|overlay (optional)"}),
+    ("dev_monitor", "Poll perf a few times and return the samples",
+     {"seconds": "int (optional)", "interval": "number (optional)"}),
+    ("dev_compare", "Compare a saved report against a baseline (host-only)",
+     {"run": "report path", "baseline": "baseline path",
+      "tolerance_pct": "number (optional)", "tolerance_temp": "number (optional)"}),
 ]
 
 
@@ -76,6 +89,8 @@ def _tool_list():
                 schema["properties"][key] = {"type": "boolean"}
             elif typ == "int":
                 schema["properties"][key] = {"type": "integer"}
+            elif typ.startswith("number"):
+                schema["properties"][key] = {"type": "number"}
             else:
                 schema["properties"][key] = {"type": "string"}
         out.append({"name": name, "description": desc, "inputSchema": schema})
@@ -127,10 +142,29 @@ def _call(args, name, arguments):
             token=args.token, token_file=args.token_file,
             jobs=int(arguments.get("jobs", 0) or 0),
             fail_fast=bool(arguments.get("fail_fast")),
-            wait_lock=float(arguments.get("wait_lock", 0) or 0))
+            wait_lock=float(arguments.get("wait_lock", 0) or 0),
+            baseline=arguments.get("baseline"),
+            update_baseline=arguments.get("update_baseline"),
+            tolerance_pct=arguments.get("tolerance_pct",
+                                        getattr(args, "tolerance_pct", 10.0)),
+            tolerance_temp=arguments.get("tolerance_temp",
+                                         getattr(args, "tolerance_temp", 5.0)),
+            baseline_target_class=arguments.get("baseline_target_class", ""))
         code, report = execute_tests(ns, suite, targets,
                                      arguments.get("report"))
         return {"ok": code == 0, "exit_code": code, "report": report}
+    if name == "dev_compare":
+        import json as _json
+        try:
+            with open(arguments["run"]) as f:
+                run_report = _json.load(f)
+            baseline = load_baseline(arguments["baseline"])
+        except (OSError, ValueError) as e:
+            raise DevError(str(e))
+        return compare_reports(
+            run_report, baseline,
+            float(arguments.get("tolerance_pct", 10.0)),
+            float(arguments.get("tolerance_temp", 5.0)))
 
     tr = cli = None
     try:
@@ -162,8 +196,15 @@ def _call(args, name, arguments):
         if name == "dev_screenshot":
             return cli.request("screenshot", {})
         if name == "dev_logs":
-            args = {"source": arguments.get("source", "shell"),
-                    "mode": "tail", "lines": arguments.get("lines", 50)}
+            source = arguments.get("source", "shell")
+            game_id = arguments.get("game_id")
+            if isinstance(source, str) and source.startswith("game:"):
+                game_id = source[5:]
+                source = "game"
+            args = {"source": source, "mode": "tail",
+                    "lines": arguments.get("lines", 50)}
+            if game_id:
+                args["game_id"] = game_id
             for key in ("level", "grep"):
                 if arguments.get(key):
                     args[key] = arguments[key]
@@ -201,9 +242,52 @@ def _call(args, name, arguments):
             return cli.screen_stream(arguments.get("seconds", 5),
                                      arguments.get("fps", 2),
                                      arguments.get("out", "output/tests/stream"))
+        if name == "dev_profile":
+            target = arguments.get("target")
+            targets = None
+            if target:
+                if target in ("shell", "game", "overlay"):
+                    targets = [target]
+                elif str(target).startswith("game:"):
+                    targets = ["game"]
+                else:
+                    raise DevError("invalid profile target")
+            r = request_profile(cli, arguments.get("seconds", 10), targets,
+                                arguments.get("label"))
+            import json as _json
+            if r.get("path"):
+                with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp:
+                    tmp_path = tmp.name
+                try:
+                    cli.download(r["path"], tmp_path)
+                    with open(tmp_path) as f:
+                        r = dict(r)
+                        r["report"] = _json.load(f)
+                finally:
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
+            return r
+        if name == "dev_monitor":
+            seconds = max(1, min(int(arguments.get("seconds", 3) or 3), 30))
+            interval = max(0.2, float(arguments.get("interval", 1.0) or 1.0))
+            samples = []
+            deadline = time.time() + seconds
+            try:
+                while True:
+                    samples.append(cli.request("perf", {}))
+                    if time.time() >= deadline:
+                        break
+                    time.sleep(interval)
+            except KeyboardInterrupt:
+                pass
+            return {"samples": samples}
         if name == "dev_bench":
-            return cli.request("bench", {
-                "duration_ms": arguments.get("duration_ms", 2000)})
+            req = {"duration_ms": arguments.get("duration_ms", 2000)}
+            if arguments.get("target"):
+                req["target"] = arguments["target"]
+            return cli.request("bench", req)
         if name == "dev_update":
             bundle = arguments.get("bundle")
             if arguments.get("from_squashfs") or not bundle:

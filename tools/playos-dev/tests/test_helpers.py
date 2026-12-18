@@ -1,5 +1,6 @@
 import base64
 import os
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -11,6 +12,20 @@ import playos_dev
 
 
 class HelpersTest(unittest.TestCase):
+    def test_sdk_perf_header_host_compile(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))))
+        src = os.path.join(root, "sdk", "perf", "test_playos_perf.c")
+        with tempfile.TemporaryDirectory() as d:
+            exe = os.path.join(d, "test_playos_perf")
+            cc = os.environ.get("CC", "cc")
+            subprocess.run(
+                [cc, "-std=c99", "-Wall", "-Wextra", "-Werror",
+                 "-DPLAYOS_PERF_WINDOW_MS=0", "-o", exe, src],
+                check=True, capture_output=True, text=True)
+            r = subprocess.run([exe], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+
     def test_sha256_file(self):
         with tempfile.NamedTemporaryFile(delete=False) as f:
             f.write(b"abc")

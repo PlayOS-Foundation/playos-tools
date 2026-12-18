@@ -1,0 +1,53 @@
+{
+  "schema": "playos-bench-baseline-v1",
+  "target_class": "ally-1080p",
+  "created_utc": "2026-12-18T09:45:07Z",
+  "image": {
+    "version": "dev",
+    "spec": "fbd3386efea92ea66148e72c935ad2a05cf7f49e",
+    "shell": "d7a7357dbc2bc2687457141c7f0b42a4091b182b"
+  },
+  "workloads": {
+    "shell-idle": {
+      "fps_avg": 8.11,
+      "fps_min": 7.407407407407407,
+      "fps_1pct_low": 7.41,
+      "fps_0_1pct_low": 7.41,
+      "frame_ms_avg": 123.33,
+      "frame_ms_p50": 124,
+      "frame_ms_p95": 128,
+      "frame_ms_p99": 135,
+      "frame_ms_max": 135,
+      "frames": 40,
+      "window_ms": 5001,
+      "cpu_percent": 3.03598197258198,
+      "max_gpu_temp_c": 36
+    },
+    "bunnymark": {
+      "fps_avg": 119.78,
+      "fps_min": 111.11111111111111,
+      "fps_1pct_low": 111.11,
+      "fps_0_1pct_low": 111.11,
+      "frame_ms_avg": 8.35,
+      "frame_ms_p50": 8,
+      "frame_ms_p95": 9,
+      "frame_ms_p99": 9,
+      "frame_ms_max": 9,
+      "frames": 599,
+      "window_ms": 5001,
+      "cpu_percent": 100.58173027117623,
+      "max_gpu_temp_c": 43
+    }
+  },
+  "context": {
+    "performance_profile": "balanced",
+    "power": {
+      "performance_profile": "balanced",
+      "status": "Full",
+      "capacity_percent": 100,
+      "power_now_uw": 0,
+      "current_now_ua": null,
+      "voltage_now_uv": 16768000
+    }
+  }
+}

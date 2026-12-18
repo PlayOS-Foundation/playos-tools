@@ -1,0 +1,44 @@
+{
+  "name": "bench-smoke",
+  "steps": [
+    {
+      "op": "profile",
+      "seconds": 5,
+      "label": "shell-idle",
+      "target": "shell",
+      "min_fps": 1
+    },
+    {
+      "op": "launch",
+      "id": "com.playos.sample-bunnymark"
+    },
+    {
+      "op": "wait",
+      "ms": 3000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bunnymark",
+      "running": true
+    },
+    {
+      "op": "profile",
+      "seconds": 5,
+      "label": "bunnymark",
+      "target": "game",
+      "min_fps": 1
+    },
+    {
+      "op": "terminate"
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bunnymark",
+      "running": false
+    }
+  ]
+}

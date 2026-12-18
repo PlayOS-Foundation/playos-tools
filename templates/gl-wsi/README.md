@@ -21,3 +21,12 @@ device payload with `bin/game`, `manifest.json`, `assets/icon.png`, and `resourc
 
 Prints `WINDOW: API=GLES3|GL46 ...`; A toggles tint, B/TERMINATE/SIGTERM exit cleanly. The
 device image provides GLES 3.2 and desktop GL 4.6 through EGL/GLVND; require no X11/GLX.
+
+## Optional frame telemetry
+
+The exported SDK ships a header-only helper, `$PLAYOS_SDK/include/playos_perf.h` (no libplayos
+ABI change). Add `-I$PLAYOS_SDK/include`, define `PLAYOS_PERF_IMPLEMENTATION` in one
+translation unit, and call `playos_perf_frame(frame_ms)` once per rendered frame. It is a
+no-op unless `PLAYOS_METRICS=1` (dev images set it for games) and writes one
+`PERF {json}` line to stderr per 5 s window; see `playos-tools/docs/sdk.md` and
+`playos-spec/src/performance-metrics.md`.

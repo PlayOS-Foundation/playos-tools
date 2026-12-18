@@ -154,7 +154,7 @@ class FakeClient:
 
 class SuiteTest(FarmTestBase):
     def test_missing_capability_is_skipped(self):
-        cli = FakeClient()
+        cli = FakeClient({"bench": {"fps_avg": 1.0}})
         suite = {"name": "s", "steps": [
             {"op": "bench", "requires": ["audio"], "min_fps": 0},
             {"op": "bench", "min_fps": 0},
@@ -167,7 +167,7 @@ class SuiteTest(FarmTestBase):
         self.assertEqual(report["steps"][1]["status"], "passed")
 
     def test_optional_failure_does_not_fail_target(self):
-        cli = FakeClient()
+        cli = FakeClient({"bench": {"fps_avg": 1.0}})
         suite = {"name": "s", "steps": [
             {"op": "nope", "optional": True},
             {"op": "bench", "min_fps": 0},
@@ -259,6 +259,209 @@ class AggregateTest(FarmTestBase):
             suite="smoke", all=True, target=None, host=None, port=7788,
             ssh_user="root", ssh_port=22, report=None)
         self.assertEqual(playos_dev.cmd_test(args), 2)
+
+
+
+class ProfilingTest(FarmTestBase):
+    def _suite_target(self):
+        return {"id": "t", "host": "h", "caps": {}, "labels": []}
+
+    def test_bench_threshold_missing_and_failure(self):
+        cli = FakeClient({"bench": {"fps_avg": 30.0}})
+        suite = {"name": "b", "steps": [
+            {"op": "bench", "max_frame_ms_p95": 20},
+        ]}
+        ok, report = playos_dev.run_suite(cli, suite, target=self._suite_target())
+        self.assertFalse(ok)
+        self.assertEqual(report["steps"][0]["reason"],
+                         "missing_metric:frame_ms_p95")
+        self.assertTrue(report["benchmarks"][0]["workload"].startswith("bench:"))
+
+        cli = FakeClient({"bench": {"fps_avg": 10.0}})
+        suite = {"name": "b", "steps": [{"op": "bench", "min_fps": 20}]}
+        ok, report = playos_dev.run_suite(cli, suite, target=self._suite_target())
+        self.assertFalse(ok)
+        self.assertEqual(report["steps"][0]["reason"], "threshold_failed:min_fps")
+
+    def test_profile_step_downloads_and_records_benchmark(self):
+        cli = FakeClient({"profile": {
+            "report_id": "p-1",
+            "path": "reports/p-1.json",
+            "csv_path": "reports/p-1.csv",
+            "duration_ms": 3000,
+            "summary": {
+                "shell": {"fps_avg": 30.0, "fps_1pct_low": 12.0,
+                          "frame_ms_p95": 20.0, "source": "metrics"},
+                "max_gpu_temp_c": 70.0, "cpu_percent": 40.0,
+            },
+        }})
+        suite = {"name": "prof", "steps": [
+            {"op": "profile", "seconds": 3, "label": "shell-idle",
+             "target": "shell", "min_fps": 20,
+             "max_frame_ms_p95": 25, "max_cpu_percent": 80},
+        ]}
+        ok, report = playos_dev.run_suite(cli, suite,
+                                          target=self._suite_target())
+        self.assertTrue(ok)
+        self.assertEqual(len(report["benchmarks"]), 1)
+        b = report["benchmarks"][0]
+        self.assertEqual(b["workload"], "shell-idle")
+        self.assertTrue(b["ok"])
+        self.assertEqual(b["metrics"]["fps_avg"], 30.0)
+        self.assertEqual(b["metrics"]["max_gpu_temp_c"], 70.0)
+        self.assertTrue(b["artifacts"])
+        self.assertTrue(os.path.exists(os.path.join(
+            os.path.dirname(report["report"]), "reports", "p-1.json")))
+        self.assertTrue(os.path.exists(os.path.join(
+            os.path.dirname(report["report"]), "reports", "p-1.csv")))
+
+    def test_profile_threshold_missing_metric(self):
+        cli = FakeClient({"profile": {
+            "report_id": "p-2", "path": "reports/p-2.json",
+            "summary": {"shell": {"fps_avg": 30.0, "source": "metrics"},
+                        "cpu_percent": 40.0},
+        }})
+        suite = {"name": "prof", "steps": [
+            {"op": "profile", "seconds": 2, "label": "s", "target": "shell",
+             "min_fps_1pct_low": 10},
+        ]}
+        ok, report = playos_dev.run_suite(cli, suite,
+                                          target=self._suite_target())
+        self.assertFalse(ok)
+        self.assertEqual(report["steps"][0]["reason"],
+                         "missing_metric:fps_1pct_low")
+
+    def test_baseline_compare_matrix(self):
+        baseline = {
+            "schema": playos_dev.BENCH_BASELINE_SCHEMA,
+            "workloads": {
+                "shell-idle": {"fps_avg": 60.0, "fps_1pct_low": 50.0,
+                               "frame_ms_p95": 17.0, "max_gpu_temp_c": 70.0},
+            },
+        }
+        good_metrics = {"fps_avg": 58.0, "fps_1pct_low": 48.0,
+                        "frame_ms_p95": 17.5, "max_gpu_temp_c": 72.0}
+
+        def report_for(metrics):
+            return {"id": "t", "ok": True, "status": "passed",
+                    "benchmarks": [{"workload": "shell-idle", "ok": True,
+                                    "metrics": dict(metrics)}]}
+
+        r = playos_dev.compare_reports(report_for(good_metrics), baseline)
+        self.assertTrue(r["ok"])
+        entry = r["targets"]["t"]["benchmarks"][0]
+        self.assertEqual(entry["baseline"]["status"], "passed")
+        self.assertEqual(entry["baseline"]["metrics"]["fps_avg"]["status"], "ok")
+
+        r = playos_dev.compare_reports(
+            report_for({**good_metrics, "fps_avg": 50.0}), baseline)
+        self.assertFalse(r["ok"])
+        entry = r["targets"]["t"]["benchmarks"][0]
+        self.assertEqual(entry["baseline"]["metrics"]["fps_avg"]["status"],
+                         "regressed")
+
+        r = playos_dev.compare_reports(
+            report_for({**good_metrics, "frame_ms_p95": 20.0}), baseline)
+        self.assertFalse(r["ok"])
+        entry = r["targets"]["t"]["benchmarks"][0]
+        self.assertEqual(entry["baseline"]["metrics"]["frame_ms_p95"]["status"],
+                         "regressed")
+
+        r = playos_dev.compare_reports(
+            report_for({**good_metrics, "max_gpu_temp_c": 76.0}), baseline)
+        self.assertFalse(r["ok"])
+        entry = r["targets"]["t"]["benchmarks"][0]
+        self.assertEqual(entry["baseline"]["metrics"]["max_gpu_temp_c"]["status"],
+                         "regressed")
+
+        missing = dict(good_metrics)
+        missing.pop("fps_1pct_low")
+        r = playos_dev.compare_reports(report_for(missing), baseline)
+        self.assertTrue(r["ok"])
+        entry = r["targets"]["t"]["benchmarks"][0]
+        self.assertEqual(entry["baseline"]["metrics"]["fps_1pct_low"]["status"],
+                         "skipped:missing_metric")
+
+    def test_compare_command_off_device(self):
+        baseline = {
+            "schema": playos_dev.BENCH_BASELINE_SCHEMA,
+            "workloads": {"w": {"fps_avg": 60.0}},
+        }
+        run = {"id": "t", "ok": True, "status": "passed",
+               "benchmarks": [{"workload": "w", "ok": True,
+                               "metrics": {"fps_avg": 59.0}}]}
+        with tempfile.TemporaryDirectory() as d:
+            rp = os.path.join(d, "run.json")
+            bp = os.path.join(d, "base.json")
+            with open(rp, "w") as f:
+                json.dump(run, f)
+            with open(bp, "w") as f:
+                json.dump(baseline, f)
+            self.assertEqual(playos_dev.main(
+                ["compare", "--run", rp, "--baseline", bp]), 0)
+            write_bad = json.loads(json.dumps(run))
+            write_bad["benchmarks"][0]["metrics"]["fps_avg"] = 20.0
+            with open(rp, "w") as f:
+                json.dump(write_bad, f)
+            self.assertEqual(playos_dev.main(
+                ["compare", "--run", rp, "--baseline", bp]), 1)
+
+    def test_make_baseline_and_update_baseline(self):
+        report = {"benchmarks": [
+            {"workload": "shell-idle", "ok": True,
+             "metrics": {"fps_avg": 8.0, "frame_ms_p95": 125.0,
+                         "max_gpu_temp_c": 45.0}},
+        ], "build": {"version": "dev"}}
+        data = playos_dev.make_baseline_from_report(report, "ally-1080p")
+        self.assertEqual(data["schema"], playos_dev.BENCH_BASELINE_SCHEMA)
+        self.assertEqual(data["target_class"], "ally-1080p")
+        self.assertEqual(data["workloads"]["shell-idle"]["fps_avg"], 8.0)
+
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "baseline.json")
+            original = playos_dev._run_target
+
+            def fake_run(target, suite, run_id, root, args):
+                return {"id": target["id"], "host": target["host"],
+                        "suite": suite["name"], "ok": True,
+                        "status": "passed", "steps": [], "artifacts": [],
+                        "benchmarks": report["benchmarks"],
+                        "build": {}, "labels": [], "caps": {},
+                        "started": "", "finished": "", "report": None}
+
+            playos_dev._run_target = fake_run
+            try:
+                args = types.SimpleNamespace(
+                    jobs=1, fail_fast=False, wait_lock=0,
+                    update_baseline=out, baseline_target_class="ally-1080p")
+                code, agg = playos_dev.execute_tests(
+                    args, {"name": "b", "steps": []},
+                    [{"id": "t", "host": "h"}])
+                self.assertEqual(code, 0)
+                self.assertTrue(os.path.exists(out))
+                with open(out) as f:
+                    self.assertEqual(
+                        json.load(f)["workloads"]["shell-idle"]["fps_avg"], 8.0)
+                with self.assertRaises(playos_dev.DevError):
+                    playos_dev.execute_tests(
+                        args, {"name": "b", "steps": []},
+                        [{"id": "a", "host": "h1"}, {"id": "b", "host": "h2"}])
+            finally:
+                playos_dev._run_target = original
+
+    def test_mcp_schemas_include_profiling_tools(self):
+        import playos_dev_mcp
+        tools = {t[0]: t for t in playos_dev_mcp.TOOLS}
+        for name in ("dev_profile", "dev_monitor", "dev_compare"):
+            self.assertIn(name, tools)
+        test_props = tools["dev_test"][2]
+        for key in ("baseline", "update_baseline", "tolerance_pct"):
+            self.assertIn(key, test_props)
+        listed = {t["name"]: t for t in playos_dev_mcp._tool_list()}
+        self.assertFalse(listed["dev_test"]["inputSchema"]["additionalProperties"])
+        self.assertEqual(
+            listed["dev_test"]["inputSchema"]["properties"]["tolerance_pct"]["type"],
+            "number")
 
 
 if __name__ == "__main__":

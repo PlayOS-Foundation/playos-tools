@@ -259,10 +259,13 @@ class Client:
                 return {"stream_id": sid, "frames": frames,
                         "dropped": r.get("data", {}).get("dropped", 0)}
 
-    def logs_follow(self, source, lines=50, level=None, grep=None, since_boot=False):
+    def logs_follow(self, source, lines=50, level=None, grep=None, since_boot=False,
+                    game_id=None):
         self.rid += 1
         rid = self.rid
         args = {"source": source, "mode": "follow", "lines": lines}
+        if game_id:
+            args["game_id"] = game_id
         if level:
             args["level"] = level
         if grep:
@@ -632,6 +635,260 @@ def redact(value):
     return value
 
 
+
+# Sprint 63: benchmark/baseline helpers -------------------------------------
+
+BENCH_BASELINE_SCHEMA = "playos-bench-baseline-v1"
+BENCH_METRIC_KEYS = (
+    "fps_avg", "fps_min", "fps_1pct_low", "fps_0_1pct_low",
+    "frame_ms_avg", "frame_ms_p50", "frame_ms_p95", "frame_ms_p99", "frame_ms_max",
+    "frames", "window_ms", "cpu_percent", "max_gpu_temp_c",
+)
+BENCH_FPS_KEYS = ("fps_avg", "fps_min", "fps_1pct_low", "fps_0_1pct_low")
+BENCH_LATENCY_KEYS = ("frame_ms_p95", "frame_ms_p99")
+BENCH_COMPARE_KEYS = ("fps_avg", "fps_1pct_low", "fps_0_1pct_low",
+                      "frame_ms_p95", "frame_ms_p99", "max_gpu_temp_c")
+DEFAULT_TOLERANCE_PCT = 10.0
+DEFAULT_TOLERANCE_TEMP = 5.0
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def evaluate_thresholds(metrics, thresholds):
+    """Return (passed, reason). Missing metrics fail when a threshold asked."""
+    if not thresholds:
+        return True, None
+    checks = (
+        ("min_fps", "fps_avg", lambda v, t: v >= t),
+        ("max_frame_ms_p95", "frame_ms_p95", lambda v, t: v <= t),
+        ("min_fps_1pct_low", "fps_1pct_low", lambda v, t: v >= t),
+        ("max_cpu_percent", "cpu_percent", lambda v, t: v <= t),
+        ("max_gpu_temp_c", "max_gpu_temp_c", lambda v, t: v <= t),
+    )
+    for tkey, mkey, cmp in checks:
+        if tkey not in thresholds or thresholds[tkey] is None:
+            continue
+        val = (metrics or {}).get(mkey)
+        if not _is_number(val):
+            return False, f"missing_metric:{mkey}"
+        if not cmp(val, float(thresholds[tkey])):
+            return False, f"threshold_failed:{tkey}"
+    return True, None
+
+
+def extract_bench_metrics(result):
+    out = {}
+    if not isinstance(result, dict):
+        return out
+    for key in BENCH_METRIC_KEYS:
+        v = result.get(key)
+        if _is_number(v):
+            out[key] = v
+    return out
+
+
+def apply_baseline_to_report(report, baseline, tolerance_pct=DEFAULT_TOLERANCE_PCT,
+                             tolerance_temp=DEFAULT_TOLERANCE_TEMP):
+    """Compare report['benchmarks'] with a baseline dict in place."""
+    if not isinstance(baseline, dict) or baseline.get("schema") != BENCH_BASELINE_SCHEMA:
+        raise DevError("baseline schema must be " + BENCH_BASELINE_SCHEMA)
+    workloads = baseline.get("workloads") or {}
+    tol = float(tolerance_pct)
+    temp_tol = float(tolerance_temp)
+    any_regressed = False
+    for entry in report.get("benchmarks") or []:
+        wl = entry.get("workload") or entry.get("id")
+        base_metrics = workloads.get(wl)
+        if not isinstance(base_metrics, dict):
+            entry["baseline"] = {"workload": wl,
+                                 "status": "skipped:missing_workload"}
+            continue
+        run_metrics = entry.get("metrics") or {}
+        comps = {}
+        regressed = False
+        for key in BENCH_COMPARE_KEYS:
+            bval = base_metrics.get(key)
+            rval = run_metrics.get(key)
+            if not _is_number(bval) or not _is_number(rval):
+                comps[key] = {"status": "skipped:missing_metric"}
+                continue
+            if key == "max_gpu_temp_c":
+                bad = rval > bval + temp_tol
+                comps[key] = {
+                    "base": bval, "run": rval,
+                    "delta": round(rval - bval, 2),
+                    "status": "regressed" if bad else "ok",
+                }
+            else:
+                delta = ((rval - bval) / abs(bval) * 100.0) if bval else 0.0
+                if key in BENCH_LATENCY_KEYS:
+                    bad = rval > bval * (1.0 + tol / 100.0)
+                else:
+                    bad = rval < bval * (1.0 - tol / 100.0)
+                comps[key] = {
+                    "base": bval, "run": rval,
+                    "delta_pct": round(delta, 2),
+                    "status": "regressed" if bad else "ok",
+                }
+            if bad:
+                regressed = True
+        entry["baseline"] = {
+            "workload": wl,
+            "status": "regressed" if regressed else "passed",
+            "metrics": comps,
+        }
+        if regressed:
+            entry["ok"] = False
+            entry["baseline"]["passed"] = False
+            any_regressed = True
+        else:
+            entry["baseline"]["passed"] = bool(entry.get("ok", True))
+    report.setdefault("baseline", {})
+    report["baseline"].update({
+        "ok": not any_regressed,
+        "tolerance_pct": tol,
+        "tolerance_temp": temp_tol,
+    })
+    if any_regressed:
+        report["ok"] = False
+        report["status"] = "failed"
+    return not any_regressed
+
+
+def load_baseline(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except OSError as e:
+        raise DevError(f"cannot read baseline {path}: {e}")
+    except ValueError as e:
+        raise DevError(f"invalid baseline JSON {path}: {e}")
+
+
+def make_baseline_from_report(report, target_class="", note=None):
+    workloads = {}
+    for entry in report.get("benchmarks") or []:
+        wl = entry.get("workload") or entry.get("id")
+        metrics = entry.get("metrics") or {}
+        out = {k: metrics[k] for k in BENCH_METRIC_KEYS
+               if k in metrics and _is_number(metrics[k])}
+        if wl and out:
+            workloads[wl] = out
+    context = {}
+    for entry in report.get("benchmarks") or []:
+        ctx = entry.get("context")
+        if isinstance(ctx, dict) and ctx:
+            context = ctx
+            break
+    data = {
+        "schema": BENCH_BASELINE_SCHEMA,
+        "target_class": target_class,
+        "created_utc": _iso_now(),
+        "image": report.get("build") or {},
+        "workloads": workloads,
+    }
+    if context:
+        data["context"] = context
+    if note:
+        data["note"] = note
+    return data
+
+
+def compare_reports(run_report, baseline, tolerance_pct=DEFAULT_TOLERANCE_PCT,
+                    tolerance_temp=DEFAULT_TOLERANCE_TEMP):
+    """Compare a single-target report or an aggregate report+baseline."""
+    if not isinstance(baseline, dict) or baseline.get("schema") != BENCH_BASELINE_SCHEMA:
+        raise DevError("baseline schema must be " + BENCH_BASELINE_SCHEMA)
+    if "benchmarks" in run_report:
+        copy = json.loads(json.dumps(run_report))
+        ok = apply_baseline_to_report(copy, baseline, tolerance_pct, tolerance_temp)
+        return {
+            "ok": ok,
+            "targets": {str(copy.get("id") or copy.get("target") or "device"):
+                        {"ok": bool(copy.get("ok")),
+                         "benchmarks": copy.get("benchmarks", [])}},
+            "baseline": {"ok": ok, "tolerance_pct": float(tolerance_pct),
+                         "tolerance_temp": float(tolerance_temp)},
+        }
+    targets = run_report.get("targets") or {}
+    out = {}
+    all_ok = True
+    for tid, rep in targets.items():
+        if not isinstance(rep, dict) or "benchmarks" not in rep:
+            continue
+        copy = json.loads(json.dumps(rep))
+        ok = apply_baseline_to_report(copy, baseline, tolerance_pct, tolerance_temp)
+        all_ok = all_ok and ok
+        out[tid] = {"ok": bool(copy.get("ok")),
+                    "benchmarks": copy.get("benchmarks", [])}
+    return {"ok": all_ok and bool(out),
+            "targets": out,
+            "baseline": {"ok": all_ok and bool(out),
+                         "tolerance_pct": float(tolerance_pct),
+                         "tolerance_temp": float(tolerance_temp)}}
+
+
+def request_profile(cli, seconds=10.0, targets=None, label=None):
+    seconds = max(1.0, min(float(seconds), 300.0))
+    args = {"duration_ms": int(seconds * 1000)}
+    if targets:
+        args["targets"] = list(targets)
+    if label:
+        args["label"] = label
+    sock = getattr(cli, "sock", None)
+    old_timeout = sock.gettimeout() if sock else None
+    if sock:
+        sock.settimeout(max(30.0, seconds + 20.0))
+    try:
+        return cli.request("profile", args)
+    finally:
+        if sock and old_timeout is not None:
+            sock.settimeout(old_timeout)
+
+
+def download_profile(cli, result, out_json=None, out_csv=None):
+    """Download report JSON/CSV to host paths; returns result with paths set."""
+    if out_json and result.get("path"):
+        os.makedirs(os.path.dirname(os.path.abspath(out_json)), exist_ok=True)
+        cli.download(result["path"], out_json)
+        result["downloaded_json"] = out_json
+    if out_csv and result.get("csv_path"):
+        os.makedirs(os.path.dirname(os.path.abspath(out_csv)), exist_ok=True)
+        cli.download(result["csv_path"], out_csv)
+        result["downloaded_csv"] = out_csv
+    return result
+
+
+def format_monitor_line(perf):
+    """Compact one-line summary for playos-dev monitor."""
+    def n(v, fmt="%.1f"):
+        return (fmt % v) if _is_number(v) else "-"
+    gpu = (perf or {}).get("gpu") or {}
+    power = (perf or {}).get("power") or {}
+    game = None
+    for g in (perf or {}).get("games") or []:
+        if g.get("running"):
+            game = g
+            break
+    shell_cpu = None
+    for svc in (perf or {}).get("services") or []:
+        if svc.get("name") == "shell":
+            shell_cpu = svc.get("cpu_percent")
+            break
+    gm = (game or {}).get("metrics") if isinstance(game, dict) else None
+    line = (
+        f"shell fps={n(perf.get('fps_avg'))} p95={n(perf.get('frame_ms_p95'))} "
+        f"cpu={n(shell_cpu)} | gpu={n(gpu.get('busy_percent'), '%.0f')}% "
+        f"{n(gpu.get('temp_c'), '%.0f')}C | {power.get('performance_profile', '-')}"
+    )
+    if game:
+        line += f" | game={game.get('id', '?')} fps={n((gm or {}).get('fps_avg'))}" \
+                f" p95={n((gm or {}).get('frame_ms_p95'))}"
+    return line
+
+
 def _timeout_call(cli, timeout_ms, fn):
     sock = getattr(cli, "sock", None)
     if sock is None:
@@ -712,7 +969,33 @@ def _step_name(op, step):
         return "screenshot:" + str(step.get("name") or "")
     if op in ("expect_game", "expect_display", "expect_log"):
         return op + ":" + str(step.get("id") or step.get("mode") or step.get("grep", ""))
+    if op in ("bench", "profile"):
+        return op + ":" + str(step.get("label") or step.get("name")
+                              or step.get("target") or "shell")
     return op
+
+
+def _profile_target_arg(target):
+    if not target:
+        return None
+    if target in ("shell", "game", "overlay"):
+        return target
+    if str(target).startswith("game:"):
+        return "game"
+    raise DevError(f"invalid profile target: {target}")
+
+
+def _profile_threshold_metrics(result, target):
+    summary = (result or {}).get("summary") or {}
+    role = _profile_target_arg(target) or "shell"
+    metrics = {}
+    role_metrics = summary.get(role)
+    if isinstance(role_metrics, dict):
+        metrics.update(role_metrics)
+    for key in ("cpu_percent", "max_gpu_temp_c"):
+        if key in summary:
+            metrics.setdefault(key, summary[key])
+    return metrics, role
 
 
 def _do_step(cli, step, outdir, state):
@@ -770,9 +1053,49 @@ def _do_step(cli, step, outdir, state):
         rel = os.path.relpath(dest, outdir)
         return (f"screenshot:{name}", True, {"path": rel}, rel)
     if op == "bench":
-        r = cli.request("bench", {"duration_ms": int(step.get("ms", 2000))})
-        passed = r.get("fps_avg", 0) >= step.get("min_fps", 0)
+        req = {"duration_ms": int(step.get("ms", 2000))}
+        if step.get("target"):
+            req["target"] = step["target"]
+        r = cli.request("bench", req)
+        passed, reason = evaluate_thresholds(r, step)
+        if reason:
+            r = dict(r)
+            r["threshold_reason"] = reason
         return ("bench", passed, r, None)
+    if op == "profile":
+        seconds = float(step.get("seconds", 10))
+        target = step.get("target") or "shell"
+        targets = [_profile_target_arg(target)]
+        label = step.get("label") or step.get("name") or ""
+        r = request_profile(cli, seconds, targets, label or None)
+        rid = r.get("report_id") or "report"
+        rel_json = os.path.join("reports", str(rid) + ".json")
+        dest_json = os.path.join(outdir, rel_json)
+        os.makedirs(os.path.dirname(dest_json), exist_ok=True)
+        if r.get("path"):
+            cli.download(r["path"], dest_json)
+        if r.get("csv_path"):
+            dest_csv = os.path.join(outdir, "reports", str(rid) + ".csv")
+            cli.download(r["csv_path"], dest_csv)
+        profile_context = None
+        if os.path.isfile(dest_json):
+            try:
+                with open(dest_json) as f:
+                    profile_context = (json.load(f) or {}).get("context")
+            except (OSError, ValueError):
+                profile_context = None
+        metrics, role = _profile_threshold_metrics(r, target)
+        thresholds = {k: step[k] for k in
+                      ("min_fps", "max_frame_ms_p95", "min_fps_1pct_low",
+                       "max_cpu_percent", "max_gpu_temp_c") if k in step}
+        passed, reason = evaluate_thresholds(metrics, thresholds)
+        detail = dict(r)
+        if reason:
+            detail["threshold_reason"] = reason
+        detail["_role"] = role
+        if isinstance(profile_context, dict):
+            detail["_profile_context"] = profile_context
+        return (f"profile:{label or role}", passed, detail, rel_json)
     return (f"unknown:{op}", False, {"error": "unknown step"}, None)
 
 
@@ -788,7 +1111,7 @@ def run_suite(cli, suite, report_path=None, target=None, target_dir=None):
     results = []
     artifacts = []
     ok = True
-    state = {"shot": 0}
+    state = {"shot": 0, "benchmarks": []}
 
     for step in suite.get("steps", []):
         op = step.get("op")
@@ -802,7 +1125,11 @@ def run_suite(cli, suite, report_path=None, target=None, target_dir=None):
             continue
 
         retries = int(step.get("retries", 0) or 0)
-        timeout_ms = int(step.get("timeout_ms", DEFAULT_STEP_TIMEOUT_MS))
+        default_timeout = DEFAULT_STEP_TIMEOUT_MS
+        if op == "profile":
+            default_timeout = max(DEFAULT_STEP_TIMEOUT_MS,
+                                  int(float(step.get("seconds", 10)) * 1000) + 20000)
+        timeout_ms = int(step.get("timeout_ms", default_timeout))
         attempts = 0
         passed = False
         detail = None
@@ -834,6 +1161,9 @@ def run_suite(cli, suite, report_path=None, target=None, target_dir=None):
             "ms": ms,
             "detail": redact(detail) if detail is not None else {},
         }
+        if not reason and not passed and isinstance(detail, dict) and \
+                detail.get("threshold_reason"):
+            reason = detail.get("threshold_reason")
         if reason and not passed:
             entry["reason"] = reason
         if step.get("optional") and not passed:
@@ -843,6 +1173,48 @@ def run_suite(cli, suite, report_path=None, target=None, target_dir=None):
         results.append(entry)
         if artifact:
             artifacts.append(artifact)
+        if op in ("bench", "profile") and isinstance(detail, dict):
+            if op == "bench":
+                workload = step.get("label") or step.get("name") or \
+                    "bench:" + str(step.get("target") or "shell")
+                metrics = extract_bench_metrics(detail)
+                bench_artifacts = []
+            else:
+                workload = step.get("label") or step.get("name") or \
+                    "profile:" + str(detail.get("_role") or "shell")
+                metrics, _role = _profile_threshold_metrics(
+                    detail, step.get("target") or "shell")
+                metrics = {k: v for k, v in metrics.items()
+                           if k in BENCH_METRIC_KEYS and _is_number(v)}
+                if "source" in ((detail.get("summary") or {}).get(
+                        _role) or {}):
+                    metrics["source"] = detail["summary"][_role]["source"]
+                bench_artifacts = ([artifact] if artifact else [])
+                if detail.get("report_id"):
+                    bench_artifacts.append(
+                        os.path.join("reports", str(detail["report_id"]) + ".csv"))
+            thresholds = {k: step[k] for k in
+                          ("min_fps", "max_frame_ms_p95", "min_fps_1pct_low",
+                           "max_cpu_percent", "max_gpu_temp_c") if k in step}
+            b_entry = {
+                "id": workload,
+                "workload": workload,
+                "op": op,
+                "target": step.get("target") or "shell",
+                "ok": passed,
+                "metrics": metrics,
+                "thresholds": thresholds,
+                "artifacts": bench_artifacts,
+            }
+            if detail.get("report_id"):
+                b_entry["report_id"] = detail["report_id"]
+            if op == "profile" and isinstance(detail.get("_profile_context"), dict):
+                pc = detail["_profile_context"]
+                b_entry["context"] = {
+                    "performance_profile": pc.get("performance_profile"),
+                    "power": pc.get("power"),
+                }
+            state["benchmarks"].append(b_entry)
         if fatal:
             break
 
@@ -867,6 +1239,7 @@ def run_suite(cli, suite, report_path=None, target=None, target_dir=None):
         "status": "passed" if ok else "failed",
         "steps": results,
         "artifacts": artifacts,
+        "benchmarks": state["benchmarks"],
     }
     path = report_path or os.path.join(outdir, "report.json")
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -907,7 +1280,39 @@ def _run_target(target, suite, run_id, root, args):
     tr = cli = None
     try:
         tr, cli = _target_client(target, args)
-        ok, report = run_suite(cli, suite, target=target, target_dir=tdir)
+        eff_target = dict(target)
+        try:
+            st = cli.request("status", {})
+            dev = st.get("device") or {}
+            bi = st.get("build_info") or {}
+            if dev.get("os_version") or bi:
+                eff_target["build"] = {
+                    "version": dev.get("os_version", ""),
+                    "spec": bi.get("spec", ""),
+                    "shell": bi.get("shell", ""),
+                }
+                if dev.get("model"):
+                    eff_target["model"] = dev.get("model")
+        except DevError:
+            pass
+        ok, report = run_suite(cli, suite, target=eff_target, target_dir=tdir)
+        baseline_path = getattr(args, "baseline", None)
+        if baseline_path:
+            try:
+                baseline = load_baseline(baseline_path)
+                tol = float(getattr(args, "tolerance_pct",
+                                    DEFAULT_TOLERANCE_PCT) or DEFAULT_TOLERANCE_PCT)
+                temp_tol = float(getattr(args, "tolerance_temp",
+                                         DEFAULT_TOLERANCE_TEMP)
+                                 or DEFAULT_TOLERANCE_TEMP)
+                apply_baseline_to_report(report, baseline, tol, temp_tol)
+                report.setdefault("baseline", {})["path"] = baseline_path
+                ok = bool(report.get("ok"))
+            except DevError as e:
+                report["baseline"] = {"path": baseline_path, "ok": False,
+                                      "error": str(e)}
+                report["ok"] = False
+                ok = False
         report["status"] = "passed" if ok else "failed"
         return report
     except (DevError, OSError, subprocess.CalledProcessError) as e:
@@ -952,6 +1357,20 @@ def execute_tests(args, suite, targets, report_path=None, quiet=False):
                 results[tid] = _error_report(t, suite, "skipped", "fail_fast")
 
     ordered = {tid: results[tid] for tid in sorted(results)}
+    update_baseline = getattr(args, "update_baseline", None)
+    baseline_written = None
+    if update_baseline:
+        if len(ordered) != 1:
+            raise DevError("--update-baseline requires exactly one target")
+        only = next(iter(ordered.values()))
+        target_class = getattr(args, "baseline_target_class", "") or \
+            (targets[0].get("model", "") if targets else "")
+        data = make_baseline_from_report(only, target_class=target_class)
+        os.makedirs(os.path.dirname(os.path.abspath(update_baseline)), exist_ok=True)
+        with open(update_baseline, "w") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
+        baseline_written = update_baseline
     ok = bool(ordered) and all(
         r.get("ok") or r.get("status") == "skipped" for r in ordered.values())
     aggregate = {
@@ -963,6 +1382,8 @@ def execute_tests(args, suite, targets, report_path=None, quiet=False):
         "jobs": jobs,
         "targets": ordered,
     }
+    if baseline_written:
+        aggregate["baseline_written"] = baseline_written
     root_report = os.path.join(root, "report.json")
     with open(root_report, "w") as f:
         json.dump(aggregate, f, indent=2)
@@ -1001,6 +1422,26 @@ def cmd_test(args):
     code, report = execute_tests(args, suite, targets, args.report)
     print(json.dumps(report, indent=2))
     return code
+
+
+def cmd_monitor(cli, interval=1.0):
+    """Host-side live perf view; Ctrl-C exits cleanly."""
+    interval = max(0.2, float(interval or 1.0))
+    consecutive_errors = 0
+    try:
+        while True:
+            try:
+                perf = cli.request("perf", {})
+                print(format_monitor_line(perf), flush=True)
+                consecutive_errors = 0
+            except (DevError, OSError, socket.timeout) as e:
+                consecutive_errors += 1
+                print(f"playos-dev: monitor error ({e})", file=sys.stderr)
+                if consecutive_errors >= 3:
+                    return 1
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        return 0
 
 
 def _fmt_last_seen(ts):
@@ -1170,7 +1611,9 @@ def main(argv=None):
     ps.add_argument("--tolerance", type=int, default=0)
 
     pl = sub.add_parser("logs")
-    pl.add_argument("source", choices=["shell", "compositor", "init", "devd", "boot"])
+    pl.add_argument("source",
+                    help="shell|compositor|init|devd|boot|game:<id>")
+    pl.add_argument("--game-id")
     pl.add_argument("-f", "--follow", action="store_true")
     pl.add_argument("--lines", type=int, default=50)
     pl.add_argument("--level")
@@ -1237,8 +1680,39 @@ def main(argv=None):
     pt.add_argument("--jobs", type=int, default=0)
     pt.add_argument("--fail-fast", action="store_true")
     pt.add_argument("--wait-lock", type=float, default=0)
+    pt.add_argument("--baseline")
+    pt.add_argument("--update-baseline")
+    pt.add_argument("--baseline-target-class", default="")
+    pt.add_argument("--tolerance-pct", type=float, default=DEFAULT_TOLERANCE_PCT)
+    pt.add_argument("--tolerance-temp", type=float, default=DEFAULT_TOLERANCE_TEMP)
     pb = sub.add_parser("bench")
     pb.add_argument("seconds", type=float, default=2.0, nargs="?")
+    pb.add_argument("--target", default="shell")
+
+    pprof = sub.add_parser("profile")
+    pprof.add_argument("--seconds", type=float, default=10.0)
+    pprof.add_argument("--label")
+    pprof.add_argument("--target", action="append",
+                       help="shell|game|overlay (repeatable; default all)")
+    pprof.add_argument("--out", help="download report JSON to this path")
+    pprof.add_argument("--csv", help="download report CSV to this path")
+
+    ptune = sub.add_parser("tune")
+    ptune.add_argument("--target", default="shell",
+                       help="shell|game|game:<id>|overlay")
+    ptune.add_argument("--seconds", type=float, default=10.0)
+    ptune.add_argument("--label")
+    ptune.add_argument("--out", help="download report JSON to this path")
+    ptune.add_argument("--csv", help="download report CSV to this path")
+
+    pmon = sub.add_parser("monitor")
+    pmon.add_argument("--interval", type=float, default=1.0)
+
+    pcmp = sub.add_parser("compare")
+    pcmp.add_argument("--run", required=True)
+    pcmp.add_argument("--baseline", required=True)
+    pcmp.add_argument("--tolerance-pct", type=float, default=DEFAULT_TOLERANCE_PCT)
+    pcmp.add_argument("--tolerance-temp", type=float, default=DEFAULT_TOLERANCE_TEMP)
 
     pu = sub.add_parser("update")
     pu.add_argument("bundle", nargs="?")
@@ -1281,6 +1755,23 @@ def main(argv=None):
                 print(f"{target_key(t)}  {t['host']}:{t['port']}  "
                       f"{t['model']}  {t['build'].get('version', '')}")
         return 0
+
+    # Host-only baseline compare: no device transport required.
+    if args.cmd == "compare":
+        try:
+            with open(args.run) as f:
+                run_report = json.load(f)
+            baseline = load_baseline(args.baseline)
+            r = compare_reports(run_report, baseline, args.tolerance_pct,
+                                args.tolerance_temp)
+        except (OSError, ValueError) as e:
+            print(f"playos-dev: {e}", file=sys.stderr)
+            return 1
+        except DevError as e:
+            print(f"playos-dev: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps(r, indent=2))
+        return 0 if r.get("ok") else 1
 
     # Dry-run is host-only: build/print without opening a transport.
     if args.cmd == "update" and args.dry_run:
@@ -1399,11 +1890,22 @@ def main(argv=None):
                 r.update(saved[0])
             r["saved_to"] = saved[0]["path"] if saved else None
         elif args.cmd == "logs":
+            source = args.source
+            game_id = None
+            if source.startswith("game:"):
+                game_id = source[5:]
+                source = "game"
+            elif source == "game":
+                game_id = args.game_id
+                if not game_id:
+                    raise DevError("logs game needs an id (game:<id>)")
             if args.follow:
-                cli.logs_follow(args.source, args.lines, args.level, args.grep,
-                                args.since_boot)
+                cli.logs_follow(source, args.lines, args.level, args.grep,
+                                args.since_boot, game_id=game_id)
                 return 0
-            largs = {"source": args.source, "mode": "tail", "lines": args.lines}
+            largs = {"source": source, "mode": "tail", "lines": args.lines}
+            if game_id:
+                largs["game_id"] = game_id
             if args.level:
                 largs["level"] = args.level
             if args.grep:
@@ -1492,7 +1994,21 @@ def main(argv=None):
                 seq = json.load(f)
             r = cli.request("input_seq", {"steps": seq.get("steps", seq)})
         elif args.cmd == "bench":
-            r = cli.request("bench", {"duration_ms": int(args.seconds * 1000)})
+            r = cli.request("bench", {"duration_ms": int(args.seconds * 1000),
+                                      "target": args.target})
+        elif args.cmd in ("profile", "tune"):
+            if args.cmd == "tune":
+                tl = [] if args.target in (None, "", "all") else \
+                    [_profile_target_arg(args.target)]
+                label = args.label or args.target
+            else:
+                tl = [_profile_target_arg(t) for t in (args.target or [])]
+                label = args.label or ""
+            r = request_profile(cli, args.seconds, tl, label or None)
+            if args.out or args.csv:
+                download_profile(cli, r, args.out, args.csv)
+        elif args.cmd == "monitor":
+            return cmd_monitor(cli, args.interval)
         elif args.cmd == "update":
             bundle = args.bundle
             version = args.version

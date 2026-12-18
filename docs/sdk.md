@@ -20,6 +20,7 @@ The SDK is the `playos-tools/sdk/` directory; `PLAYOS_SDK` points at it.
 sdk/                                   # <- PLAYOS_SDK points here
   toolchain/                           # generated: x86_64-buildroot-linux-musl toolchain
   include/playos/*.h                   # core: libplayos public headers
+  include/playos_perf.h                # committed helper: optional frame telemetry (Sprint 62)
   include/{EGL,GLES2,GLES3,KHR,GL,alsa,vulkan}/  # core: graphics/audio headers
   include/wayland-*.h                  # core: Wayland client/EGL headers
   lib/                                 # core: libplayos + graphics/audio link inputs
@@ -288,6 +289,36 @@ backend:
   `graphics: "gles3"`. There is no new public API or manifest field.
 - Raw OpenGL GL46/Vulkan projects (no raylib) are unaffected: they compile their own
   native GLSL/SPIR-V against the API they select.
+
+## Optional frame telemetry (`playos_perf.h`)
+
+The exported SDK includes a standalone header-only helper, `$SDK/include/playos_perf.h`, for
+opt-in frame-time telemetry (it has no `libplayos` dependency and does not change the Platform
+API/ABI). Define `PLAYOS_PERF_IMPLEMENTATION` in exactly one translation unit:
+
+```c
+#define PLAYOS_PERF_IMPLEMENTATION
+#include <playos_perf.h>
+
+/* Per rendered frame: */
+playos_perf_frame(frame_ms);
+/* Optional one-off marks included in the next record: */
+playos_perf_mark("shader_compile", shader_ms);
+```
+
+It is a no-op unless the environment variable `PLAYOS_METRICS=1` is set (dev images set it for
+game processes; developers can set it for desktop runs). When enabled it writes one
+`PERF {json}` line to stderr per 5 s window with fps, p50/p95/p99/max frame time and 1%/0.1%
+lows; init captures it into `/data/log/game-<id>-stderr.log`. The schema, formulas and golden
+vectors are specified in `playos-spec/src/performance-metrics.md`; `playos-samples/sdk-reference`
+shows the optional integration.
+
+- Device builds: add `-I${PLAYOS_SDK}/include` (the sample CMake does this automatically when
+  the helper is present).
+- Desktop builds: add the same `-I${PLAYOS_SDK}/include` explicitly (`PLAYOS_INCLUDE_DIR` points
+  at `$SDK/desktop/install/include`).
+- The header needs `clock_gettime(CLOCK_MONOTONIC)`; include it first or compile with
+  `-D_POSIX_C_SOURCE=199309L`.
 
 ## Rules
 
