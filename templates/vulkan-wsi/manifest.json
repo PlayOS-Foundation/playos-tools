@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-vulkan-wsi",
+  "name": "Vulkan WSI Template",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "vulkan",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "Raw Wayland + Vulkan 1.3 template (no raylib) with host-compiled SPIR-V shaders. A toggles tint, B exits.",
+  "icon": "assets/icon.png"
+}

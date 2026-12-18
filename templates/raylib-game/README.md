@@ -1,0 +1,29 @@
+# Raylib starter template
+
+Minimal PlayOS game using the SDK raylib framework + `libplayos`. One source builds for the
+device/emulator and desktop profiles.
+
+## Build
+
+```sh
+export PLAYOS_SDK=/path/to/playos-tools/sdk
+
+# Device (musl), default ES3 variant (libraylib.so.600, raylib-playos.pc)
+$PLAYOS_SDK/scripts/build-device.sh . build-device
+
+# Device GL 4.3 core variant (libraylib-gl43.so.600, raylib-playos-gl43.pc)
+$PLAYOS_SDK/scripts/build-device.sh . build-gl43 -DPLAYOS_RAYLIB_VARIANT=gl43
+
+# Desktop host window (SDK desktop libplayos shim + host raylib framework)
+$PLAYOS_SDK/scripts/build-desktop.sh . build-desktop
+```
+
+The device raylib selection uses SDK pkg-config (`raylib-playos` or
+`raylib-playos-gl43`); desktop uses the host framework via `RAYLIB_DIR`. Both device
+libraries are installed in the PlayOS image `/usr/lib`. Stage a device payload with
+`bin/game`, `manifest.json`, and `assets/icon.png` under `/data/games/<id>/`.
+
+## Behaviour
+
+Draws an animated window with `libplayos` lifecycle/input; A toggles the accent, B/TERMINATE/
+SIGTERM exit cleanly.

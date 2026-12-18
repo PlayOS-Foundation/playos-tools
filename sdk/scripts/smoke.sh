@@ -10,6 +10,7 @@
 #   2. sdk-reference (or the given sample) device (musl) + desktop (host)
 #   3. Sprint 56 raw WSI samples: gl-wsi-demo and vulkan-wsi-demo device builds
 #      (musl, no libraylib NEEDED) and gl-wsi-demo desktop build (no SDK raylib)
+#   4. starter templates via validate-templates.sh (gl-wsi/vulkan-wsi/raylib-game)
 set -eu
 
 SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
@@ -146,4 +147,10 @@ if readelf -d "$GL_DESK_BIN" | grep -q 'libraylib'; then
     fail "gl-wsi-demo desktop binary links SDK raylib"
 fi
 
-echo "smoke: ok ($DEV_BIN, $DESK_BIN, $GL_DEV_BIN, $VK_DEV_BIN, $GL_DESK_BIN)"
+# ── 4. starter templates ─────────────────────────────────────────────────────
+TEMPLATES_DIR="${PLAYOS_TEMPLATES_DIR:-$SDK/../templates}"
+[ -d "$TEMPLATES_DIR" ] || fail "templates directory missing: $TEMPLATES_DIR (set PLAYOS_TEMPLATES_DIR)"
+"$HERE/validate-templates.sh" "$TEMPLATES_DIR" "$WORK/templates"
+
+echo "smoke: ok ($DEV_BIN, $DESK_BIN, $GL_DEV_BIN, $VK_DEV_BIN, $GL_DESK_BIN, templates)"
+

@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-raylib-game",
+  "name": "Raylib Game Template",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "gles3",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "Raylib 6.0 starter template for PlayOS (ES3 default or PLAYOS_RAYLIB_VARIANT=gl43 desktop GL 4.3 core). B exits.",
+  "icon": "assets/icon.png"
+}

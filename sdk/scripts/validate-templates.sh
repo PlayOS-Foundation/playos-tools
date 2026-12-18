@@ -1,0 +1,170 @@
+#!/bin/sh
+# validate-templates.sh — build the shipped starter templates against the SDK.
+#
+# Usage:
+#   PLAYOS_SDK=/path/to/sdk scripts/validate-templates.sh [templates-dir] [work-dir]
+#
+# Templates dir defaults to $PLAYOS_TEMPLATES_DIR or $SDK/../templates.
+# Builds (never runs) the device/desktop variants and checks ABI + link inputs:
+#   gl-wsi       device GLES3, device GL46, desktop
+#   vulkan-wsi   device (host-compiled SPIR-V resources present)
+#   raylib-game  device ES3, device GL43, desktop
+set -eu
+
+SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+export PLAYOS_SDK="$SDK"
+TEMPLATES="${1:-${PLAYOS_TEMPLATES_DIR:-$SDK/../templates}}"
+WORK="${2:-$(mktemp -d)}"
+
+[ -d "$SDK" ] || { echo "templates FAIL: SDK not found: $SDK" >&2; exit 1; }
+[ -d "$TEMPLATES" ] || { echo "templates FAIL: templates directory not found: $TEMPLATES (set PLAYOS_TEMPLATES_DIR)" >&2; exit 1; }
+mkdir -p "$WORK"
+
+fail() { echo "templates FAIL: $*" >&2; exit 1; }
+ok() { echo "templates ok: $*"; }
+
+for tpl in gl-wsi vulkan-wsi raylib-game; do
+    [ -d "$TEMPLATES/$tpl" ] || fail "template missing: $TEMPLATES/$tpl"
+    [ -f "$TEMPLATES/$tpl/CMakeLists.txt" ] || fail "$tpl: CMakeLists.txt missing"
+    [ -f "$TEMPLATES/$tpl/src/main.c" ] || fail "$tpl: src/main.c missing"
+    [ -s "$TEMPLATES/$tpl/manifest.json" ] || fail "$tpl: manifest.json missing"
+    [ -f "$TEMPLATES/$tpl/README.md" ] || fail "$tpl: README.md missing"
+    [ -f "$TEMPLATES/$tpl/assets/icon.png" ] || fail "$tpl: assets/icon.png missing"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$TEMPLATES/$tpl/manifest.json" "$TEMPLATES/$tpl" <<'PY' || fail "$tpl: invalid manifest.json"
+import json, os, sys
+m = json.load(open(sys.argv[1]))
+root = sys.argv[2]
+for k in ("id", "name", "version", "executable", "api_version",
+          "graphics", "architecture", "controllers", "network", "description", "icon"):
+    if k not in m:
+        raise SystemExit(f"missing key: {k}")
+if m["executable"] != "bin/game" or m["api_version"] != 1:
+    raise SystemExit("executable must be bin/game and api_version 1")
+if not os.path.isfile(os.path.join(root, m["icon"])):
+    raise SystemExit(f"icon not found: {m['icon']}")
+PY
+    fi
+done
+for f in resources/quad_gles3.vs resources/quad_gles3.fs resources/quad_gl46.vs resources/quad_gl46.fs; do
+    [ -f "$TEMPLATES/gl-wsi/$f" ] || fail "gl-wsi: missing $f"
+done
+[ -f "$TEMPLATES/vulkan-wsi/shaders/tri.vert" ] || fail "vulkan-wsi: missing shaders/tri.vert"
+[ -f "$TEMPLATES/vulkan-wsi/shaders/tri.frag" ] || fail "vulkan-wsi: missing shaders/tri.frag"
+
+# Host shader compiler prerequisite check (clear message before CMake).
+if [ -n "${PLAYOS_SPIRV_COMPILER:-}" ]; then
+    [ -x "$PLAYOS_SPIRV_COMPILER" ] || fail "PLAYOS_SPIRV_COMPILER is not executable: $PLAYOS_SPIRV_COMPILER"
+elif ! command -v glslangValidator >/dev/null 2>&1; then
+    fail "glslangValidator not found (install glslang-tools; see playos-refdistro/scripts/setup-ubuntu.sh)"
+fi
+
+find_bin() {
+    d="$1"
+    b="$d/bin/game"
+    [ -x "$b" ] || b="$d/game"
+    [ -x "$b" ] || fail "no game binary under $d"
+    printf '%s' "$b"
+}
+
+check_musl() {
+    bin="$1"; label="$2"
+    file "$bin" | grep -q 'ld-musl' || fail "$label: not musl-linked: $bin"
+}
+check_host() {
+    bin="$1"; label="$2"
+    if file "$bin" | grep -q 'ld-musl'; then fail "$label: unexpectedly musl-linked: $bin"; fi
+    file "$bin" | grep -q 'GNU/Linux' || fail "$label: not a host ELF: $bin"
+}
+needed_has() {
+    bin="$1"; lib="$2"
+    readelf -d "$bin" 2>/dev/null | grep -q "\[$lib" || fail "missing NEEDED $lib in $bin"
+}
+needed_not() {
+    bin="$1"; pattern="$2"; label="$3"
+    if readelf -d "$bin" 2>/dev/null | grep -q "$pattern"; then
+        fail "$label: unexpected NEEDED matching '$pattern' in $bin"
+    fi
+}
+run_build() {
+    log="$1"; shift
+    if ! "$@" >"$log" 2>&1; then
+        echo "--- $log (tail) ---" >&2
+        tail -25 "$log" >&2 || true
+        fail "build failed: $*"
+    fi
+}
+check_spirv() {
+    f="$1"
+    [ -s "$f" ] || fail "SPIR-V output missing/empty: $f"
+    magic=$(od -An -tx1 -N4 "$f" | tr -d ' \n')
+    [ "$magic" = "03022307" ] || fail "bad SPIR-V magic ($magic) in $f"
+}
+
+# 1-3: gl-wsi
+SRC="$TEMPLATES/gl-wsi"
+run_build "$WORK/gl-gles3.log" "$HERE/build-device.sh" "$SRC" "$WORK/gl-gles3"
+BIN=$(find_bin "$WORK/gl-gles3")
+check_musl "$BIN" "gl-wsi gles3"
+needed_has "$BIN" "libEGL"
+needed_has "$BIN" "libGLESv2"
+needed_has "$BIN" "libwayland-client"
+needed_has "$BIN" "libplayos"
+needed_not "$BIN" "libraylib" "gl-wsi gles3"
+ok "gl-wsi device gles3"
+
+run_build "$WORK/gl-gl46.log" "$HERE/build-device.sh" "$SRC" "$WORK/gl-gl46" -DPLAYOS_GL_API=gl46
+BIN=$(find_bin "$WORK/gl-gl46")
+check_musl "$BIN" "gl-wsi gl46"
+needed_has "$BIN" "libGL.so"
+needed_has "$BIN" "libEGL"
+needed_has "$BIN" "libwayland-client"
+needed_has "$BIN" "libplayos"
+needed_not "$BIN" "libGLESv2" "gl-wsi gl46"
+needed_not "$BIN" "libraylib" "gl-wsi gl46"
+ok "gl-wsi device gl46"
+
+run_build "$WORK/gl-desktop.log" "$HERE/build-desktop.sh" "$SRC" "$WORK/gl-desktop"
+BIN=$(find_bin "$WORK/gl-desktop")
+check_host "$BIN" "gl-wsi desktop"
+needed_not "$BIN" "libraylib" "gl-wsi desktop"
+ok "gl-wsi desktop"
+
+# 4: vulkan-wsi
+SRC="$TEMPLATES/vulkan-wsi"
+run_build "$WORK/vk-device.log" "$HERE/build-device.sh" "$SRC" "$WORK/vk-device"
+BIN=$(find_bin "$WORK/vk-device")
+check_musl "$BIN" "vulkan-wsi device"
+needed_has "$BIN" "libvulkan"
+needed_has "$BIN" "libwayland-client"
+needed_has "$BIN" "libplayos"
+needed_not "$BIN" "libraylib" "vulkan-wsi device"
+check_spirv "$WORK/vk-device/resources/tri.vert.spv"
+check_spirv "$WORK/vk-device/resources/tri.frag.spv"
+ok "vulkan-wsi device (+SPIR-V)"
+
+# 5-7: raylib-game
+SRC="$TEMPLATES/raylib-game"
+run_build "$WORK/raylib-es3.log" "$HERE/build-device.sh" "$SRC" "$WORK/raylib-es3"
+BIN=$(find_bin "$WORK/raylib-es3")
+check_musl "$BIN" "raylib-game es3"
+needed_has "$BIN" "libraylib.so.600"
+needed_not "$BIN" "libraylib-gl43" "raylib-game es3"
+ok "raylib-game device es3"
+
+run_build "$WORK/raylib-gl43.log" "$HERE/build-device.sh" "$SRC" "$WORK/raylib-gl43" -DPLAYOS_RAYLIB_VARIANT=gl43
+BIN=$(find_bin "$WORK/raylib-gl43")
+check_musl "$BIN" "raylib-game gl43"
+needed_has "$BIN" "libraylib-gl43.so.600"
+needed_not "$BIN" "libraylib\.so" "raylib-game gl43"
+ok "raylib-game device gl43"
+
+run_build "$WORK/raylib-desktop.log" "$HERE/build-desktop.sh" "$SRC" "$WORK/raylib-desktop"
+BIN=$(find_bin "$WORK/raylib-desktop")
+check_host "$BIN" "raylib-game desktop"
+needed_has "$BIN" "libraylib.so"
+needed_not "$BIN" "libraylib-gl43" "raylib-game desktop"
+ok "raylib-game desktop"
+
+echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop)"

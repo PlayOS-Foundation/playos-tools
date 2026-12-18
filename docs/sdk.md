@@ -30,6 +30,7 @@ sdk/                                   # <- PLAYOS_SDK points here
     alsa.pc wayland-protocols.pc
   share/wayland-protocols/             # generated: protocol XML (xdg-shell etc.)
   cmake/playos-toolchain.cmake         # committed: cross-compilation toolchain file
+  cmake/PlayOSShaders.cmake            # committed: host GLSL -> SPIR-V helper
   scripts/build-device.sh              # committed: musl device build
   scripts/build-desktop.sh             # committed: host desktop build
   scripts/build-emulator.sh            # committed: device build + QEMU run
@@ -83,8 +84,12 @@ Hardware/software prerequisites on the build host:
   Wayland (`libwayland-dev`), ALSA (`libasound2-dev`)
 - for the desktop raylib Wayland backend: `libdecor-0-dev`, `libxkbcommon-dev`,
   `wayland-protocols`
+- `glslang-tools` (host `glslangValidator`) for the SPIR-V shader helper
+  (`sdk/cmake/PlayOSShaders.cmake`); no shader compiler is needed on the device
 
-`playos-refdistro/scripts/setup-ubuntu.sh` installs these.
+`playos-refdistro/scripts/setup-ubuntu.sh` installs these. Graphics API ceilings, the
+capability matrix, template inventory and framework-porting guidance are in
+[graphics.md](graphics.md).
 
 ### Verify the SDK
 
@@ -102,9 +107,26 @@ PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
 2. `playos-samples/sdk-reference` for device (musl) and desktop (host) profiles;
 3. the Sprint 56 raw WSI samples: `gl-wsi-demo` and `vulkan-wsi-demo` device builds (musl,
    expected NEEDED libraries, no `libraylib`), plus a `gl-wsi-demo` desktop build using
-   host graphics libraries.
+   host graphics libraries;
+4. the starter templates via `sdk/scripts/validate-templates.sh` (`gl-wsi` gles3/gl46/desktop,
+   `vulkan-wsi` device + generated SPIR-V, `raylib-game` es3/gl43/desktop).
 
-Override the sample root with `PLAYOS_SAMPLES_DIR=/path/to/playos-samples`.
+Override the sample root with `PLAYOS_SAMPLES_DIR=/path/to/playos-samples` and the templates
+root with `PLAYOS_TEMPLATES_DIR=/path/to/playos-tools/templates`.
+
+### Starter templates and shader helper
+
+Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game}`. Build
+them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`, `-DPLAYOS_RAYLIB_VARIANT=gl43`),
+compile Vulkan GLSL through `sdk/cmake/PlayOSShaders.cmake` on the host, and validate all
+templates with:
+
+```sh
+"$PLAYOS_SDK/scripts/validate-templates.sh"
+```
+
+See [graphics.md](graphics.md) for the full capability matrix, template table and
+framework-porting guide (SDL/GLFW/Godot/custom engines).
 
 ## Build a game
 

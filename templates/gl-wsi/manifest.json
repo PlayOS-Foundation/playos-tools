@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-gl-wsi",
+  "name": "GL WSI Template",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "gles3",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "Raw Wayland + EGL template (no raylib): GLES3 default or PLAYOS_GL_API=gl46 desktop GL 4.6 core. A toggles tint, B exits.",
+  "icon": "assets/icon.png"
+}
