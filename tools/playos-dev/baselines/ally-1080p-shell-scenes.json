@@ -1,0 +1,153 @@
+{
+  "schema": "playos-bench-baseline-v1",
+  "target_class": "ally-1080p",
+  "created_utc": "2026-12-19T13:06:23Z",
+  "image": {
+    "version": "0.3.10",
+    "spec": "8d9266982c720b501462e4ee0406cfdb1c1648c5",
+    "shell": "8c0b4fa75f56523f4f71206dea3b55b67e35915e"
+  },
+  "workloads": {
+    "shell-scene-users": {
+      "fps_avg": 1,
+      "fps_min": 0.9881422924901185,
+      "fps_1pct_low": 0.99,
+      "fps_0_1pct_low": 0.99,
+      "frame_ms_avg": 1001.8,
+      "frame_ms_p50": 1001,
+      "frame_ms_p95": 1012,
+      "frame_ms_p99": 1012,
+      "frame_ms_max": 1012,
+      "frames": 5,
+      "window_ms": 5009,
+      "cpu_percent": 0.997794895232995,
+      "max_gpu_temp_c": 35
+    },
+    "shell-scene-home": {
+      "fps_avg": 1,
+      "fps_min": 0.9940357852882704,
+      "fps_1pct_low": 0.99,
+      "fps_0_1pct_low": 0.99,
+      "frame_ms_avg": 1002,
+      "frame_ms_p50": 1001,
+      "frame_ms_p95": 1006,
+      "frame_ms_p99": 1006,
+      "frame_ms_max": 1006,
+      "frames": 5,
+      "window_ms": 5007,
+      "cpu_percent": 2.04893155272971,
+      "max_gpu_temp_c": 34
+    },
+    "shell-scene-library": {
+      "fps_avg": 1,
+      "fps_min": 0.984251968503937,
+      "fps_1pct_low": 0.98,
+      "fps_0_1pct_low": 0.98,
+      "frame_ms_avg": 1001.8,
+      "frame_ms_p50": 1001,
+      "frame_ms_p95": 1016,
+      "frame_ms_p99": 1016,
+      "frame_ms_max": 1016,
+      "frames": 5,
+      "window_ms": 5005,
+      "cpu_percent": 0.996141938288505,
+      "max_gpu_temp_c": 35
+    },
+    "shell-scene-settings": {
+      "fps_avg": 1,
+      "fps_min": 0.99601593625498,
+      "fps_1pct_low": 1,
+      "fps_0_1pct_low": 1,
+      "frame_ms_avg": 1000.6,
+      "frame_ms_p50": 1002,
+      "frame_ms_p95": 1004,
+      "frame_ms_p99": 1004,
+      "frame_ms_max": 1004,
+      "frames": 5,
+      "window_ms": 5012,
+      "cpu_percent": 1.0244639564827964,
+      "max_gpu_temp_c": 36
+    }
+  },
+  "scenes": {
+    "shell-scene-users": {
+      "users": {
+        "source": "metrics",
+        "scene": "users",
+        "fps_avg": 1,
+        "fps_min": 0.9881422924901185,
+        "fps_1pct_low": 0.99,
+        "fps_0_1pct_low": 0.99,
+        "frame_ms_avg": 1001.8,
+        "frame_ms_p50": 1001,
+        "frame_ms_p95": 1012,
+        "frame_ms_p99": 1012,
+        "frame_ms_max": 1012,
+        "frames": 5,
+        "window_ms": 5009
+      }
+    },
+    "shell-scene-home": {
+      "home": {
+        "source": "metrics",
+        "scene": "home",
+        "fps_avg": 1,
+        "fps_min": 0.9940357852882704,
+        "fps_1pct_low": 0.99,
+        "fps_0_1pct_low": 0.99,
+        "frame_ms_avg": 1002,
+        "frame_ms_p50": 1001,
+        "frame_ms_p95": 1006,
+        "frame_ms_p99": 1006,
+        "frame_ms_max": 1006,
+        "frames": 5,
+        "window_ms": 5007
+      }
+    },
+    "shell-scene-library": {
+      "library": {
+        "source": "metrics",
+        "scene": "library",
+        "fps_avg": 1,
+        "fps_min": 0.984251968503937,
+        "fps_1pct_low": 0.98,
+        "fps_0_1pct_low": 0.98,
+        "frame_ms_avg": 1001.8,
+        "frame_ms_p50": 1001,
+        "frame_ms_p95": 1016,
+        "frame_ms_p99": 1016,
+        "frame_ms_max": 1016,
+        "frames": 5,
+        "window_ms": 5005
+      }
+    },
+    "shell-scene-settings": {
+      "settings": {
+        "source": "metrics",
+        "scene": "settings",
+        "fps_avg": 1,
+        "fps_min": 0.99601593625498,
+        "fps_1pct_low": 1,
+        "fps_0_1pct_low": 1,
+        "frame_ms_avg": 1000.6,
+        "frame_ms_p50": 1002,
+        "frame_ms_p95": 1004,
+        "frame_ms_p99": 1004,
+        "frame_ms_max": 1004,
+        "frames": 5,
+        "window_ms": 5012
+      }
+    }
+  },
+  "context": {
+    "performance_profile": "balanced",
+    "power": {
+      "performance_profile": "balanced",
+      "status": "Full",
+      "capacity_percent": 100,
+      "power_now_uw": 0,
+      "current_now_ua": null,
+      "voltage_now_uv": 16899000
+    }
+  }
+}

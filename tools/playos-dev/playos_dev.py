@@ -782,6 +782,12 @@ def make_baseline_from_report(report, target_class="", note=None):
         if isinstance(ctx, dict) and ctx:
             context = ctx
             break
+    scenes = {}
+    for entry in report.get("benchmarks") or []:
+        wl = entry.get("workload") or entry.get("id")
+        sc = entry.get("scenes")
+        if wl and isinstance(sc, dict) and sc:
+            scenes[wl] = sc
     data = {
         "schema": BENCH_BASELINE_SCHEMA,
         "target_class": target_class,
@@ -789,6 +795,8 @@ def make_baseline_from_report(report, target_class="", note=None):
         "image": report.get("build") or {},
         "workloads": workloads,
     }
+    if scenes:
+        data["scenes"] = scenes
     if context:
         data["context"] = context
     if note:
@@ -878,8 +886,11 @@ def format_monitor_line(perf):
             shell_cpu = svc.get("cpu_percent")
             break
     gm = (game or {}).get("metrics") if isinstance(game, dict) else None
+    scene = (perf or {}).get("scene")
+    scene_part = f" scene={scene}" if isinstance(scene, str) and scene else ""
     line = (
-        f"shell fps={n(perf.get('fps_avg'))} p95={n(perf.get('frame_ms_p95'))} "
+        f"shell fps={n(perf.get('fps_avg'))}{scene_part} "
+        f"p95={n(perf.get('frame_ms_p95'))} "
         f"cpu={n(shell_cpu)} | gpu={n(gpu.get('busy_percent'), '%.0f')}% "
         f"{n(gpu.get('temp_c'), '%.0f')}C | {power.get('performance_profile', '-')}"
     )
@@ -1089,6 +1100,12 @@ def _do_step(cli, step, outdir, state):
                       ("min_fps", "max_frame_ms_p95", "min_fps_1pct_low",
                        "max_cpu_percent", "max_gpu_temp_c") if k in step}
         passed, reason = evaluate_thresholds(metrics, thresholds)
+        expect_scene = step.get("expect_scene")
+        if expect_scene and passed:
+            scenes = ((r or {}).get("summary") or {}).get("scenes")
+            if not isinstance(scenes, dict) or expect_scene not in scenes:
+                passed = False
+                reason = f"missing_scene:{expect_scene}"
         detail = dict(r)
         if reason:
             detail["threshold_reason"] = reason
@@ -1208,6 +1225,11 @@ def run_suite(cli, suite, report_path=None, target=None, target_dir=None):
             }
             if detail.get("report_id"):
                 b_entry["report_id"] = detail["report_id"]
+            if op == "profile":
+                scenes = ((detail.get("summary") or {}).get("scenes")
+                          if isinstance(detail.get("summary"), dict) else None)
+                if isinstance(scenes, dict) and scenes:
+                    b_entry["scenes"] = scenes
             if op == "profile" and isinstance(detail.get("_profile_context"), dict):
                 pc = detail["_profile_context"]
                 b_entry["context"] = {

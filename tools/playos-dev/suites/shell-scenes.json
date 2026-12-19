@@ -1,0 +1,152 @@
+{
+  "name": "shell-scenes",
+  "steps": [
+    {
+      "op": "attach"
+    },
+    {
+      "op": "restart_shell",
+      "settle_ms": 1500
+    },
+    {
+      "op": "wait",
+      "ms": 6500
+    },
+    {
+      "op": "profile",
+      "seconds": 8,
+      "label": "shell-scene-users",
+      "target": "shell",
+      "expect_scene": "users",
+      "min_fps": 0.5
+    },
+    {
+      "op": "seq",
+      "settle_ms": 800,
+      "steps": [
+        {
+          "op": "button",
+          "code": "SOUTH",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 6500
+    },
+    {
+      "op": "profile",
+      "seconds": 8,
+      "label": "shell-scene-home",
+      "target": "shell",
+      "expect_scene": "home",
+      "min_fps": 0.5
+    },
+    {
+      "op": "seq",
+      "settle_ms": 800,
+      "steps": [
+        {
+          "op": "button",
+          "code": "DPAD_LEFT",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "DPAD_LEFT",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "SOUTH",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 6500
+    },
+    {
+      "op": "profile",
+      "seconds": 8,
+      "label": "shell-scene-library",
+      "target": "shell",
+      "expect_scene": "library",
+      "min_fps": 0.5
+    },
+    {
+      "op": "seq",
+      "settle_ms": 600,
+      "steps": [
+        {
+          "op": "button",
+          "code": "EAST",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "seq",
+      "settle_ms": 800,
+      "steps": [
+        {
+          "op": "button",
+          "code": "DPAD_UP",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "DPAD_RIGHT",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "DPAD_RIGHT",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "DPAD_RIGHT",
+          "hold_ms": 90
+        },
+        {
+          "op": "button",
+          "code": "SOUTH",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 6500
+    },
+    {
+      "op": "profile",
+      "seconds": 8,
+      "label": "shell-scene-settings",
+      "target": "shell",
+      "expect_scene": "settings",
+      "min_fps": 0.5
+    },
+    {
+      "op": "seq",
+      "settle_ms": 600,
+      "steps": [
+        {
+          "op": "button",
+          "code": "EAST",
+          "hold_ms": 90
+        }
+      ]
+    },
+    {
+      "op": "destroy"
+    },
+    {
+      "op": "restart_shell",
+      "settle_ms": 1500
+    }
+  ]
+}

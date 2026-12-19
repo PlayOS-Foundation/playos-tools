@@ -291,13 +291,16 @@ class ProfilingTest(FarmTestBase):
             "duration_ms": 3000,
             "summary": {
                 "shell": {"fps_avg": 30.0, "fps_1pct_low": 12.0,
-                          "frame_ms_p95": 20.0, "source": "metrics"},
+                          "frame_ms_p95": 20.0, "source": "metrics",
+                          "scene": "home"},
+                "scenes": {"home": {"fps_avg": 30.0, "source": "metrics",
+                                    "scene": "home"}},
                 "max_gpu_temp_c": 70.0, "cpu_percent": 40.0,
             },
         }})
         suite = {"name": "prof", "steps": [
             {"op": "profile", "seconds": 3, "label": "shell-idle",
-             "target": "shell", "min_fps": 20,
+             "target": "shell", "min_fps": 20, "expect_scene": "home",
              "max_frame_ms_p95": 25, "max_cpu_percent": 80},
         ]}
         ok, report = playos_dev.run_suite(cli, suite,
@@ -309,11 +312,29 @@ class ProfilingTest(FarmTestBase):
         self.assertTrue(b["ok"])
         self.assertEqual(b["metrics"]["fps_avg"], 30.0)
         self.assertEqual(b["metrics"]["max_gpu_temp_c"], 70.0)
+        self.assertEqual(b["scenes"]["home"]["fps_avg"], 30.0)
         self.assertTrue(b["artifacts"])
         self.assertTrue(os.path.exists(os.path.join(
             os.path.dirname(report["report"]), "reports", "p-1.json")))
         self.assertTrue(os.path.exists(os.path.join(
             os.path.dirname(report["report"]), "reports", "p-1.csv")))
+
+    def test_profile_expect_scene_missing(self):
+        cli = FakeClient({"profile": {
+            "report_id": "p-scene",
+            "summary": {"shell": {"fps_avg": 30.0, "source": "metrics"},
+                        "scenes": {"home": {"fps_avg": 30.0}},
+                        "cpu_percent": 40.0},
+        }})
+        suite = {"name": "prof", "steps": [
+            {"op": "profile", "seconds": 3, "label": "s", "target": "shell",
+             "expect_scene": "library"},
+        ]}
+        ok, report = playos_dev.run_suite(cli, suite,
+                                          target=self._suite_target())
+        self.assertFalse(ok)
+        self.assertEqual(report["steps"][0]["reason"],
+                         "missing_scene:library")
 
     def test_profile_threshold_missing_metric(self):
         cli = FakeClient({"profile": {
@@ -410,12 +431,14 @@ class ProfilingTest(FarmTestBase):
         report = {"benchmarks": [
             {"workload": "shell-idle", "ok": True,
              "metrics": {"fps_avg": 8.0, "frame_ms_p95": 125.0,
-                         "max_gpu_temp_c": 45.0}},
+                         "max_gpu_temp_c": 45.0},
+             "scenes": {"home": {"fps_avg": 8.0, "scene": "home"}}},
         ], "build": {"version": "dev"}}
         data = playos_dev.make_baseline_from_report(report, "ally-1080p")
         self.assertEqual(data["schema"], playos_dev.BENCH_BASELINE_SCHEMA)
         self.assertEqual(data["target_class"], "ally-1080p")
         self.assertEqual(data["workloads"]["shell-idle"]["fps_avg"], 8.0)
+        self.assertEqual(data["scenes"]["shell-idle"]["home"]["fps_avg"], 8.0)
 
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "baseline.json")
@@ -440,8 +463,11 @@ class ProfilingTest(FarmTestBase):
                 self.assertEqual(code, 0)
                 self.assertTrue(os.path.exists(out))
                 with open(out) as f:
+                    saved = json.load(f)
                     self.assertEqual(
-                        json.load(f)["workloads"]["shell-idle"]["fps_avg"], 8.0)
+                        saved["workloads"]["shell-idle"]["fps_avg"], 8.0)
+                    self.assertEqual(
+                        saved["scenes"]["shell-idle"]["home"]["fps_avg"], 8.0)
                 with self.assertRaises(playos_dev.DevError):
                     playos_dev.execute_tests(
                         args, {"name": "b", "steps": []},

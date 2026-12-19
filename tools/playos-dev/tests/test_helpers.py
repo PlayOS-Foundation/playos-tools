@@ -26,6 +26,35 @@ class HelpersTest(unittest.TestCase):
             r = subprocess.run([exe], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
 
+    def test_monitor_line_scene(self):
+        perf = {
+            "fps_avg": 30.0, "frame_ms_p95": 20.0,
+            "gpu": {"busy_percent": 10, "temp_c": 42},
+            "power": {"performance_profile": "balanced"},
+            "services": [{"name": "shell", "cpu_percent": 5.0}],
+        }
+        line = playos_dev.format_monitor_line(perf)
+        self.assertNotIn("scene=", line)
+        self.assertIn("shell fps=30.0 p95=20.0 cpu=5.0", line)
+        perf["scene"] = "home"
+        line = playos_dev.format_monitor_line(perf)
+        self.assertIn("shell fps=30.0 scene=home p95=20.0 cpu=5.0", line)
+
+    def test_shell_scenes_suite_schema(self):
+        import json
+        path = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "suites", "shell-scenes.json")
+        with open(path) as f:
+            suite = json.load(f)
+        self.assertEqual(suite["name"], "shell-scenes")
+        profiles = [st for st in suite["steps"] if st.get("op") == "profile"]
+        expected = ["users", "home", "library", "settings"]
+        self.assertEqual([p["expect_scene"] for p in profiles], expected)
+        self.assertTrue(all(p["seconds"] >= 7 for p in profiles))
+        self.assertEqual(suite["steps"][0]["op"], "attach")
+        self.assertEqual(suite["steps"][-2]["op"], "destroy")
+        self.assertEqual(suite["steps"][-1]["op"], "restart_shell")
+
     def test_sha256_file(self):
         with tempfile.NamedTemporaryFile(delete=False) as f:
             f.write(b"abc")
