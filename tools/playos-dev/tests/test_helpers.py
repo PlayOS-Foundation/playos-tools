@@ -55,6 +55,47 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(suite["steps"][-2]["op"], "destroy")
         self.assertEqual(suite["steps"][-1]["op"], "restart_shell")
 
+    def test_bench_full_suite_and_baseline_schema(self):
+        import json
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(base, "suites", "bench-full.json")) as f:
+            suite = json.load(f)
+        self.assertEqual(suite["name"], "bench-full")
+        profiles = [st for st in suite["steps"] if st.get("op") == "profile"]
+        self.assertEqual(
+            [p["label"] for p in profiles],
+            ["shell-idle", "shell-interaction", "bunnymark", "bullet-hell",
+             "cel-shading", "gl-wsi-demo", "vulkan-wsi-demo"])
+        self.assertTrue(all(p.get("seconds", 0) >= 10 for p in profiles))
+
+        launches = {st["id"] for st in suite["steps"]
+                    if st.get("op") == "launch"}
+        self.assertEqual(launches, {
+            "com.playos.sample-bunnymark",
+            "com.playos.sample-bullet-hell",
+            "com.playos.sample-cel-shading",
+            "com.playos.sample-gl-wsi",
+            "com.playos.sample-vulkan-wsi",
+        })
+        input_steps = [st for st in suite["steps"]
+                       if st.get("op") in ("attach", "seq")
+                       or st.get("label") == "shell-interaction"]
+        self.assertTrue(input_steps)
+        self.assertTrue(all("input" in (st.get("requires") or [])
+                            for st in input_steps))
+        self.assertEqual(suite["steps"][-1]["op"], "expect_game")
+        self.assertTrue(any(st.get("op") == "destroy"
+                            for st in suite["steps"]))
+
+        with open(os.path.join(base, "baselines", "ally-1080p.json")) as f:
+            baseline = json.load(f)
+        self.assertEqual(baseline["schema"], "playos-bench-baseline-v1")
+        self.assertEqual(baseline["target_class"], "ally-1080p")
+        self.assertTrue({"shell-idle", "bunnymark"}.issubset(
+            set(baseline["workloads"])))
+        self.assertTrue(set(baseline["workloads"]).issuperset(
+            {p["label"] for p in profiles}))
+
     def test_sha256_file(self):
         with tempfile.NamedTemporaryFile(delete=False) as f:
             f.write(b"abc")

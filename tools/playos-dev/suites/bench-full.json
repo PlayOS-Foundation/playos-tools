@@ -1,0 +1,231 @@
+{
+  "name": "bench-full",
+  "steps": [
+    {
+      "op": "wait",
+      "ms": 3000
+    },
+    {
+      "op": "profile",
+      "seconds": 15,
+      "label": "shell-idle",
+      "target": "shell",
+      "min_fps": 1
+    },
+    {
+      "op": "attach",
+      "requires": ["input"]
+    },
+    {
+      "op": "restart_shell",
+      "settle_ms": 1500,
+      "requires": ["input"]
+    },
+    {
+      "op": "wait",
+      "ms": 6500
+    },
+    {
+      "op": "seq",
+      "settle_ms": 800,
+      "requires": ["input"],
+      "steps": [
+        {"op": "button", "code": "SOUTH", "hold_ms": 90}
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 6500
+    },
+    {
+      "op": "seq",
+      "settle_ms": 800,
+      "requires": ["input"],
+      "steps": [
+        {"op": "button", "code": "DPAD_RIGHT", "hold_ms": 90},
+        {"op": "wait", "ms": 400},
+        {"op": "button", "code": "DPAD_DOWN", "hold_ms": 90},
+        {"op": "wait", "ms": 400}
+      ]
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "profile",
+      "seconds": 10,
+      "label": "shell-interaction",
+      "target": "shell",
+      "requires": ["input"],
+      "min_fps": 1
+    },
+    {
+      "op": "destroy"
+    },
+    {
+      "op": "restart_shell",
+      "settle_ms": 1500
+    },
+    {
+      "op": "launch",
+      "id": "com.playos.sample-bunnymark"
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bunnymark",
+      "running": true
+    },
+    {
+      "op": "wait",
+      "ms": 4000
+    },
+    {
+      "op": "profile",
+      "seconds": 15,
+      "label": "bunnymark",
+      "target": "game",
+      "min_fps": 1
+    },
+    {
+      "op": "terminate"
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bunnymark",
+      "running": false
+    },
+    {
+      "op": "launch",
+      "id": "com.playos.sample-bullet-hell"
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bullet-hell",
+      "running": true
+    },
+    {
+      "op": "wait",
+      "ms": 4000
+    },
+    {
+      "op": "profile",
+      "seconds": 15,
+      "label": "bullet-hell",
+      "target": "game",
+      "min_fps": 1
+    },
+    {
+      "op": "terminate"
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-bullet-hell",
+      "running": false
+    },
+    {
+      "op": "launch",
+      "id": "com.playos.sample-cel-shading"
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-cel-shading",
+      "running": true
+    },
+    {
+      "op": "wait",
+      "ms": 4000
+    },
+    {
+      "op": "profile",
+      "seconds": 15,
+      "label": "cel-shading",
+      "target": "game",
+      "min_fps": 1
+    },
+    {
+      "op": "terminate"
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-cel-shading",
+      "running": false
+    },
+    {
+      "op": "launch",
+      "id": "com.playos.sample-gl-wsi"
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-gl-wsi",
+      "running": true
+    },
+    {
+      "op": "wait",
+      "ms": 4000
+    },
+    {
+      "op": "profile",
+      "seconds": 15,
+      "label": "gl-wsi-demo",
+      "target": "game",
+      "min_fps": 1
+    },
+    {
+      "op": "terminate"
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-gl-wsi",
+      "running": false
+    },
+    {
+      "op": "launch",
+      "id": "com.playos.sample-vulkan-wsi"
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-vulkan-wsi",
+      "running": true
+    },
+    {
+      "op": "wait",
+      "ms": 4000
+    },
+    {
+      "op": "profile",
+      "seconds": 15,
+      "label": "vulkan-wsi-demo",
+      "target": "game",
+      "min_fps": 1
+    },
+    {
+      "op": "terminate"
+    },
+    {
+      "op": "wait",
+      "ms": 1000
+    },
+    {
+      "op": "expect_game",
+      "id": "com.playos.sample-vulkan-wsi",
+      "running": false
+    }
+  ]
+}

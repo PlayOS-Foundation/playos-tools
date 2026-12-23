@@ -1,53 +1,164 @@
 {
   "schema": "playos-bench-baseline-v1",
   "target_class": "ally-1080p",
-  "created_utc": "2026-12-18T09:45:07Z",
+  "created_utc": "2026-12-23T10:27:15Z",
   "image": {
-    "version": "dev",
-    "spec": "fbd3386efea92ea66148e72c935ad2a05cf7f49e",
-    "shell": "d7a7357dbc2bc2687457141c7f0b42a4091b182b"
+    "version": "0.3.22",
+    "spec": "46eccec4a8f020289fc73155276ac93fb9e5ea81",
+    "shell": "eb5372852710e602ddaf3bf6efc0779d2e971dbb"
   },
   "workloads": {
     "shell-idle": {
-      "fps_avg": 8.11,
-      "fps_min": 7.407407407407407,
-      "fps_1pct_low": 7.41,
-      "fps_0_1pct_low": 7.41,
-      "frame_ms_avg": 123.33,
-      "frame_ms_p50": 124,
-      "frame_ms_p95": 128,
-      "frame_ms_p99": 135,
-      "frame_ms_max": 135,
-      "frames": 40,
-      "window_ms": 5001,
-      "cpu_percent": 3.03598197258198,
+      "fps_avg": 1,
+      "fps_min": 0.983284169124877,
+      "fps_1pct_low": 0.98,
+      "fps_0_1pct_low": 0.98,
+      "frame_ms_avg": 1002.6,
+      "frame_ms_p50": 1000,
+      "frame_ms_p95": 1017,
+      "frame_ms_p99": 1017,
+      "frame_ms_max": 1017,
+      "frames": 5,
+      "window_ms": 5009,
+      "cpu_percent": 1.991409981354722,
       "max_gpu_temp_c": 36
+    },
+    "shell-interaction": {
+      "fps_avg": 1,
+      "fps_min": 0.987166831194472,
+      "fps_1pct_low": 0.99,
+      "fps_0_1pct_low": 0.99,
+      "frame_ms_avg": 1000.2,
+      "frame_ms_p50": 1000,
+      "frame_ms_p95": 1013,
+      "frame_ms_p99": 1013,
+      "frame_ms_max": 1013,
+      "frames": 5,
+      "window_ms": 5001,
+      "cpu_percent": 0.995574291962898,
+      "max_gpu_temp_c": 35
     },
     "bunnymark": {
       "fps_avg": 119.78,
-      "fps_min": 111.11111111111111,
-      "fps_1pct_low": 111.11,
-      "fps_0_1pct_low": 111.11,
+      "fps_min": 100,
+      "fps_1pct_low": 109.09,
+      "fps_0_1pct_low": 100,
       "frame_ms_avg": 8.35,
       "frame_ms_p50": 8,
       "frame_ms_p95": 9,
       "frame_ms_p99": 9,
-      "frame_ms_max": 9,
+      "frame_ms_max": 10,
       "frames": 599,
       "window_ms": 5001,
-      "cpu_percent": 100.58173027117623,
-      "max_gpu_temp_c": 43
+      "cpu_percent": 9.95856657711055,
+      "max_gpu_temp_c": 36
+    },
+    "bullet-hell": {
+      "fps_avg": 55.56,
+      "fps_min": 50,
+      "fps_1pct_low": 50,
+      "fps_0_1pct_low": 50,
+      "frame_ms_avg": 18,
+      "frame_ms_p50": 17,
+      "frame_ms_p95": 20,
+      "frame_ms_p99": 20,
+      "frame_ms_max": 20,
+      "frames": 278,
+      "window_ms": 5003,
+      "cpu_percent": 6.971202415949334,
+      "max_gpu_temp_c": 36
+    },
+    "cel-shading": {
+      "fps_avg": 55.57,
+      "fps_min": 47.61904761904762,
+      "fps_1pct_low": 47.62,
+      "fps_0_1pct_low": 47.62,
+      "frame_ms_avg": 18,
+      "frame_ms_p50": 17,
+      "frame_ms_p95": 21,
+      "frame_ms_p99": 21,
+      "frame_ms_max": 21,
+      "frames": 278,
+      "window_ms": 5002,
+      "cpu_percent": 9.491604309508556,
+      "max_gpu_temp_c": 36
+    },
+    "gl-wsi-demo": {
+      "fps_avg": 54.45,
+      "fps_min": 47.61904761904762,
+      "fps_1pct_low": 47.62,
+      "fps_0_1pct_low": 47.62,
+      "frame_ms_avg": 18.36,
+      "frame_ms_p50": 20,
+      "frame_ms_p95": 20,
+      "frame_ms_p99": 21,
+      "frame_ms_max": 21,
+      "frames": 272,
+      "window_ms": 5002,
+      "cpu_percent": 5.273502041071118,
+      "max_gpu_temp_c": 36
+    },
+    "vulkan-wsi-demo": {
+      "fps_avg": 53.79,
+      "fps_min": 47.61904761904762,
+      "fps_1pct_low": 47.62,
+      "fps_0_1pct_low": 47.62,
+      "frame_ms_avg": 18.59,
+      "frame_ms_p50": 20,
+      "frame_ms_p95": 20,
+      "frame_ms_p99": 21,
+      "frame_ms_max": 21,
+      "frames": 269,
+      "window_ms": 5001,
+      "cpu_percent": 3.984365394020828,
+      "max_gpu_temp_c": 35
+    }
+  },
+  "scenes": {
+    "shell-idle": {
+      "network": {
+        "source": "metrics",
+        "scene": "network",
+        "fps_avg": 1,
+        "fps_min": 0.983284169124877,
+        "fps_1pct_low": 0.98,
+        "fps_0_1pct_low": 0.98,
+        "frame_ms_avg": 1002.6,
+        "frame_ms_p50": 1000,
+        "frame_ms_p95": 1017,
+        "frame_ms_p99": 1017,
+        "frame_ms_max": 1017,
+        "frames": 5,
+        "window_ms": 5009
+      }
+    },
+    "shell-interaction": {
+      "home": {
+        "source": "metrics",
+        "scene": "home",
+        "fps_avg": 1,
+        "fps_min": 0.987166831194472,
+        "fps_1pct_low": 0.99,
+        "fps_0_1pct_low": 0.99,
+        "frame_ms_avg": 1000.2,
+        "frame_ms_p50": 1000,
+        "frame_ms_p95": 1013,
+        "frame_ms_p99": 1013,
+        "frame_ms_max": 1013,
+        "frames": 5,
+        "window_ms": 5001
+      }
     }
   },
   "context": {
     "performance_profile": "balanced",
     "power": {
       "performance_profile": "balanced",
-      "status": "Full",
+      "status": "Not charging",
       "capacity_percent": 100,
       "power_now_uw": 0,
       "current_now_ua": null,
-      "voltage_now_uv": 16768000
+      "voltage_now_uv": 16784000
     }
   }
 }

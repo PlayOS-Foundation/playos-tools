@@ -16,6 +16,9 @@
  * The record schema and formulas are specified in
  * playos-spec/src/performance-metrics.md.
  *
+ * Mirrored at playos-refdistro/br2-external/package/playos-samples/playos_perf.h
+ * for the direct Buildroot sample build; keep the two copies identical.
+ *
  * SPDX-License-Identifier: MIT
  */
 #ifndef PLAYOS_PERF_H
