@@ -1566,6 +1566,37 @@ def wait_for_reboot(args, timeout=180.0):
     raise DevError(f"device did not come back within {timeout:.0f}s: {last}")
 
 
+def format_device_profile(r):
+    """Human-readable read-only device profile/capability diagnostics."""
+    res = r.get("result", r)
+    out = []
+    out.append(f"Profile: {res.get('id', '-')} "
+               f"(schema {res.get('schema_version', 0)}, "
+               f"sha256 {str(res.get('hash', ''))[:16]}…)")
+    out.append(f"Profile file: {res.get('profile_file', '-')}")
+    if not res.get("valid", False):
+        out.append("Status: generic fallback (profile missing or invalid)")
+    else:
+        out.append("Status: ok")
+    out.append(f"Display defaults: {res.get('display_width')}x"
+               f"{res.get('display_height')}@"
+               f"{res.get('display_refresh_rate')}")
+    out.append("Capabilities:")
+    for c in res.get("capabilities", []):
+        state = "on" if c.get("effective") else "off"
+        out.append(f"  {c.get('id', '-')}={state} "
+                   f"(profile={'yes' if c.get('supported') else 'no'} "
+                   f"probe={'yes' if c.get('probed') else 'no'})")
+    mism = res.get("mismatches", [])
+    if mism:
+        out.append("Mismatches:")
+        for m in mism:
+            out.append(f"  {m.get('id', '-')}: {m.get('kind', '-')}")
+    else:
+        out.append("Mismatches: none")
+    return "\n".join(out)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="playos-dev")
     p.add_argument("--host", help="Ally IP (default: SSH tunnel target)")
@@ -1750,6 +1781,9 @@ def main(argv=None):
     pu.add_argument("--dry-run", action="store_true")
     pu.add_argument("--reboot", action="store_true")
 
+    pdv = sub.add_parser("device-profile", aliases=["device_profile"])
+    pdv.add_argument("--raw", action="store_true", help=argparse.SUPPRESS)
+
     sub.add_parser("mcp")
 
     args = p.parse_args(argv)
@@ -1820,6 +1854,8 @@ def main(argv=None):
         tr, cli = _connect(args)
         if args.cmd == "doctor":
             r = cli.request("doctor")
+        elif args.cmd in ("device-profile", "device_profile"):
+            r = cli.request("device_profile")
         elif args.cmd == "status":
             r = cli.request("status")
         elif args.cmd == "push":
@@ -2067,6 +2103,8 @@ def main(argv=None):
             if args.cmd == "logs":
                 for line in r.get("lines", []):
                     print(line)
+            elif args.cmd in ("device-profile", "device_profile"):
+                print(format_device_profile(r))
             elif args.cmd == "update" and not args.json:
                 if r.get("dry_run"):
                     print(f"would upload {r['bundle']} ({r['size']} bytes)")
