@@ -1,0 +1,219 @@
+--- a/meson.build
++++ b/meson.build
+@@ -194,6 +194,7 @@
+ dep_freetype    = dependency('freetype2',                           required : true)
+ dep_png         = dependency('libpng', 'libpng16', version : '>=1.5',   required : get_option('use_libpng'))
+ dep_sdl3        = dependency('sdl3',           version : '>=3.2.0', fallback : ['sdl3-cmake-wrapper', 'sdl3_dep'])
++dep_playos_sdl  = dependency('playos-sdl',      version : '>=0.1.0', required : true)
+ dep_webp        = dependency('libwebpdecoder', 'libwebp', version : '>=0.5',   required : true)
+ dep_zlib        = dependency('zlib',                                required : true)
+ dep_zstd        = dependency('libzstd',        version : '>=1.4.0', fallback : ['libzstd', 'libzstd_dep'])
+@@ -222,6 +223,7 @@
+     dep_m,
+     dep_png,
+     dep_sdl3,
++    dep_playos_sdl,
+     dep_webp,
+     dep_zlib,
+     dep_zstd,
+--- a/src/main.c
++++ b/src/main.c
+@@ -42,6 +42,8 @@
+ #include "video.h"
+ #include "watchdog.h"
+ 
++#include <playos_sdl/playos_sdl.h>
++
+ #include <locale.h>
+ #include <zlib.h>
+ 
+@@ -54,6 +56,37 @@
+ 	return true;
+ }
+ 
++static const char *playos_lifecycle_name(PlayOSLifecycleEvent ev) {
++	switch(ev) {
++		case PLAYOS_LIFECYCLE_FOREGROUND: return "FOREGROUND";
++		case PLAYOS_LIFECYCLE_BACKGROUND: return "BACKGROUND";
++		case PLAYOS_LIFECYCLE_SUSPEND:    return "SUSPEND";
++		case PLAYOS_LIFECYCLE_RESUME:     return "RESUME";
++		case PLAYOS_LIFECYCLE_TERMINATE:  return "TERMINATE";
++		default:                          return "UNKNOWN";
++	}
++}
++
++static void playos_lifecycle_cb(PlayOSLifecycleEvent ev, void *userdata) {
++	(void)userdata;
++	log_info("PlayOS lifecycle: %s", playos_lifecycle_name(ev));
++
++	switch(ev) {
++		case PLAYOS_LIFECYCLE_BACKGROUND:
++		case PLAYOS_LIFECYCLE_SUSPEND:
++			audio_set_suspended(true);
++			break;
++
++		case PLAYOS_LIFECYCLE_FOREGROUND:
++		case PLAYOS_LIFECYCLE_RESUME:
++			audio_set_suspended(false);
++			break;
++
++		default:
++			break;
++	}
++}
++
+ attr_unused
+ static void taisei_shutdown(void) {
+ 	log_info("Shutting down");
+@@ -81,6 +114,7 @@
+ 	r_models_shutdown();
+ 	r_sprite_batch_shutdown();
+ 	video_shutdown();
++	playos_sdl_shutdown();
+ 	gamepad_shutdown();
+ 	stageinfo_shutdown();
+ 	config_shutdown();
+@@ -370,6 +404,12 @@
+ 
+ 	config_load();
+ 
++	if(!ctx->headless) {
++		if(playos_sdl_preinit("org.taisei-project.taisei") != 0) {
++			log_warn("playos_sdl_preinit failed");
++		}
++	}
++
+ 	init_sdl();
+ 	taskmgr_global_init();
+ 	gamemode_init();
+@@ -406,6 +446,15 @@
+ 	res_post_init();
+ 	menu_preload(&ctx->rg);
+ 	gamepad_init();
++
++	if(!ctx->headless) {
++		if(playos_sdl_init() != 0) {
++			log_warn("playos_sdl_init failed: %s", SDL_GetError());
++		} else {
++			playos_sdl_set_lifecycle_callback(playos_lifecycle_cb, NULL);
++		}
++	}
++
+ 	progress_load();
+ 
+ 	if(ctx->cli.unlock_all) {
+--- a/src/eventloop/executor_synchro.c
++++ b/src/eventloop/executor_synchro.c
+@@ -11,6 +11,8 @@
+ #include "global.h"
+ #include "util/env.h"
+ 
++#include <playos_sdl/playos_sdl.h>
++
+ #define SLEEP_DEBUG 0
+ 
+ #if SLEEP_DEBUG
+@@ -49,6 +51,13 @@
+ 
+ begin_main_loop:
+ 	while(frame != NULL) {
++		if(playos_sdl_update() == 0 && playos_sdl_is_backgrounded()) {
++			if(!playos_sdl_terminate_requested()) {
++				SDL_DelayNS(20u * 1000000u);
++				continue;
++			}
++			taisei_quit();
++		}
+ 
+ #ifdef DEBUG
+ 		if(uncapped_rendering_env) {
+--- a/src/audio/backend.h
++++ b/src/audio/backend.h
+@@ -38,6 +38,7 @@
+ 	BGM *(*bgm_current)(void);
+ 	bool (*bgm_looping)(void);
+ 	bool (*output_works)(void);
++	void (*set_suspended)(bool suspended);
+ 	bool (*shutdown)(void);
+ 	AudioBackendChannel (*sfx_play)(SFXImpl *sfx, AudioChannelGroup group, AudioBackendChannel chan, bool loop);
+ 	bool (*chan_stop)(AudioBackendChannel chan, double fadeout);
+--- a/src/audio/audio.h
++++ b/src/audio/audio.h
+@@ -35,6 +35,7 @@
+ 
+ void audio_init(void);
+ void audio_shutdown(void);
++void audio_set_suspended(bool suspended);
+ bool audio_output_works(void);
+ 
+ bool audio_bgm_play(BGM *bgm, bool loop, double position, double fadein);
+--- a/src/audio/audio.c
++++ b/src/audio/audio.c
+@@ -140,6 +140,12 @@
+ 	return B.output_works();
+ }
+ 
++void audio_set_suspended(bool suspended) {
++	if(B.set_suspended) {
++		B.set_suspended(suspended);
++	}
++}
++
+ bool audio_sfx_set_enabled(bool enabled) {
+ 	bool old = audio.sfx_enabled;
+ 	audio.sfx_enabled = enabled;
+--- a/src/audio/sdl/audio_sdl.c
++++ b/src/audio/sdl/audio_sdl.c
+@@ -323,6 +323,26 @@
+ 	return !SDL_AudioDevicePaused(dev);
+ }
+ 
++static void audio_sdl_set_suspended(bool suspended) {
++	if(!audio.sink) {
++		return;
++	}
++
++	SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(audio.sink);
++
++	if(!dev) {
++		return;
++	}
++
++	if(suspended) {
++		SDL_PauseAudioDevice(dev);
++	} else {
++		SDL_ResumeAudioDevice(dev);
++	}
++
++	log_info("Audio %s", suspended ? "suspended" : "resumed");
++}
++
+ static const char *const *audio_sdl_get_supported_exts(uint *numexts) {
+ 	return mixer_get_supported_exts(numexts);
+ }
+@@ -502,6 +522,7 @@
+ 		.group_stop = audio_sdl_group_stop,
+ 		.init = audio_sdl_init,
+ 		.output_works = audio_sdl_output_works,
++		.set_suspended = audio_sdl_set_suspended,
+ 		.sfx_load = audio_sdl_sfx_load,
+ 		.sfx_play = audio_sdl_sfx_play,
+ 		.sfx_unload = audio_sdl_sfx_unload,
+--- a/src/audio/null/audio_null.c
++++ b/src/audio/null/audio_null.c
+@@ -28,6 +28,7 @@
+ static bool audio_null_bgm_resume(void) { return false; }
+ static bool audio_null_bgm_stop(double fadeout) { return false; }
+ static bool audio_null_output_works(void) { return false; }
++static void audio_null_set_suspended(bool suspended) { (void)suspended; }
+ static bool audio_null_shutdown(void) { return true; }
+ static AudioBackendChannel audio_null_sfx_play(SFXImpl *impl, AudioChannelGroup group, AudioBackendChannel ch, bool loop) { return AUDIO_BACKEND_CHANNEL_INVALID; }
+ static bool audio_null_chan_stop(AudioBackendChannel chan, double fadeout) { return false; }
+@@ -78,6 +79,7 @@
+ 		.group_stop = audio_null_group_stop,
+ 		.init = audio_null_init,
+ 		.output_works = audio_null_output_works,
++		.set_suspended = audio_null_set_suspended,
+ 		.sfx_load = audio_null_sfx_load,
+ 		.sfx_play = audio_null_sfx_play,
+ 		.sfx_unload = audio_null_sfx_unload,

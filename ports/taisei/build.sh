@@ -329,6 +329,7 @@ librt.so
 libgcc_s.so.1
 libstdc++.so.6
 libSDL3.so.0
+libplayos.so.0
 libfreetype.so.6
 libpng16.so.16
 libwebp.so.7
@@ -359,6 +360,8 @@ done
     || fail "taisei must link exactly one libSDL3.so.0"
 needed_of "$bundle/taisei" | grep -qx 'libSDL3.so.0' \
     || fail "taisei does not link the image libSDL3.so.0"
+needed_of "$bundle/taisei" | grep -qx 'libplayos.so.0' \
+    || fail "taisei does not link the image libplayos.so.0"
 if [ "$(needed_of "$bundle/bin/game" | grep -v '^libc.so$' | wc -l)" -ne 0 ]; then
     fail "bin/game must only need libc.so"
 fi

@@ -94,6 +94,33 @@ The wrapper is built with the SDK musl toolchain (`ld-musl-x86_64.so.1`,
 It also creates `<save>/xkb` (the image ships no `/usr/share/X11/xkb`) and
 keeps the same PID for lifecycle/signals.
 
+## PlayOS integration (S108)
+
+`patches/0002-playos-sdl-bridge-and-lifecycle.patch` links `playos-sdl` and wires
+Taisei into the PlayOS lifecycle/input contract:
+
+- `playos_sdl_preinit("org.taisei-project.taisei")` before `init_sdl`;
+  `playos_sdl_init()` after `gamepad_init()` (`SDL_INIT_GAMEPAD` already done);
+  `playos_sdl_update()` once per frame at the top of `eventloop_run`;
+  `playos_sdl_shutdown()` before `gamepad_shutdown()`.
+- Lifecycle callback logs `PlayOS lifecycle: FOREGROUND/BACKGROUND/SUSPEND/
+  RESUME/TERMINATE`; BACKGROUND/SUSPEND pause the SDL audio device and stop
+  advancing logic/render until FOREGROUND/RESUME; TERMINATE exits 0 after
+  saving config/progress; SIGTERM goes through the bridge's signal handler.
+- Gameplay and menus are controller-only via the bridge virtual gamepad;
+  reserved SYSTEM/QUICK_MENU never reach Taisei.
+- Fullscreen is the S107 output-sized surface (`Created a new window:
+  1920x1080 (fullscreen)`); the compositor does not advertise xdg fullscreen
+  state, so `video_is_fullscreen()` treats an output-sized window as fullscreen.
+
+Validated on the Ally (S104 dev image, slot b, 0.3.30): 1080p title/menu and
+gameplay screenshots, controller-only menu -> difficulty -> character ->
+gameplay, pause, overlay BACKGROUND/RESUME with audio suspend/resume and process
+SIGSTOP, MODE input stripped, 59.98 fps (p50/p95/p99 17 ms), boot-to-first-frame
+~1.0 s, TERMINATE/SIGTERM exit code 0 in ~0.4 s, and two-profile storage
+(`default`/`u5`) with persistence. The generic procedure is in
+`playos-tools/docs/sdl3-porting.md`.
+
 ## Static validation
 
 `build.sh` verifies before finishing:

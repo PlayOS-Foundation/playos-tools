@@ -442,9 +442,11 @@ Ported upstream games built entirely with the SDK live under `ports/<game>/`.
 Each port keeps pins and packaging in git, fetches upstream into
 `~/.cache/playos-taisei` (or its own cache), and emits a bundle under the
 gitignored `ports/<game>/out/`. The first port is `ports/taisei/` (Taisei
-Project v1.4.6, SDL3 `gl33`, relocatable + packaged assets, static-musl
-`bin/game` wrapper); see its `README.md` for build usage, host prerequisites
-and validation.
+Project v1.4.6, SDL3 `gl33`, relocatable + packaged assets, `playos_sdl`
+input/lifecycle integration, static-musl `bin/game` wrapper); see its `README.md`
+for build usage and validation. The generic procedure — build/pin, bridge
+wiring, fullscreen PlayOS quirk, storage mapping, sandbox audit and verification —
+is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
 
 ## Rules
 

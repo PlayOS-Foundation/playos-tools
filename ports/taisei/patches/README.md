@@ -12,3 +12,11 @@ kept small, musl/GCC-15 or PlayOS-sandbox specific.
   present on Wayland, request `SDL_WINDOW_RESIZABLE` so SDL accepts the
   output-sized configure, and treat an output-sized window as fullscreen
   (`video_is_fullscreen()` / the startup window log).
+
+- `0002-playos-sdl-bridge-and-lifecycle.patch`: link `playos-sdl` and wire the
+  bridge into Taisei (`playos_sdl_preinit` before SDL init, `playos_sdl_init`
+  after `gamepad_init`, `playos_sdl_update` at the top of `eventloop_run`,
+  lifecycle callback, `playos_sdl_shutdown` before gamepad teardown). Adds a
+  background/SUSPEND pause path in the event loop and `audio_set_suspended()`
+  across the SDL/null audio backends (SDL device pause/resume). `meson.build`
+  resolves `playos-sdl` from the SDK framework.

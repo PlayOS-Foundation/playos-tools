@@ -19,6 +19,10 @@ TAISEI_SUBMODULE_KOISHI=f899ac2f96051ffbc6cf9aa250f52832f0dfef9b
 # the xdg fullscreen state; accept the configure size and treat output-sized
 # windows as fullscreen (fullscreen=1 default otherwise stayed 800x600 windowed).
 TAISEI_PATCH_0001=v1.4.6-playos-wayland-fullscreen
+# 0002: link playos-sdl; preinit/init/update/shutdown the bridge, lifecycle
+# callback with BACKGROUND/SUSPEND audio suspend + logic pause, and audio
+# backend set_suspended support (S108).
+TAISEI_PATCH_0002=v1.4.6-playos-sdl-bridge-and-lifecycle
 
 # Pinned Meson wrap revisions at the tag (subprojects/*.wrap). The port does
 # NOT fetch wraps: every dependency resolves from the PlayOS SDK framework
