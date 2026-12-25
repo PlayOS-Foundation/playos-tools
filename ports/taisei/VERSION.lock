@@ -49,8 +49,11 @@ TAISEI_WRAP_SPIRV_TOOLS=meson-2024.3
 #   found" in subprojects/mimalloc-cmake-wrapper/meson.build:53), so the
 #   port selects Taisei's supported libc allocator and never fetches mimalloc.
 #
-# b_lto=false: the SDK toolchain ar cannot handle LTO objects ("ar: plugin
-#   needed to handle lto object"), which drops symbols at link time.
+# b_lto=false: kept from the validated S107 build. SDK exports at that time
+#   lacked the ar LTO plugin ("ar: plugin needed to handle lto object" dropped
+#   symbols at link time); export-sdk.sh now links liblto_plugin.so into
+#   toolchain/lib/bfd-plugins and smoke.sh asserts it. Removing this is an
+#   optional follow-up that needs a fresh build + Ally revalidation.
 #
 # default_library=shared + koishi:default_library=static: Taisei's project
 #   default_options set default_library=static, which makes Meson resolve

@@ -10,6 +10,8 @@
 #      plus framework pkg-config (ES3 raylib-playos and GL43 raylib-playos-gl43)
 #      and the SDL3 framework closure (sdl3 + deps + cglm + playos-sdl) +
 #      compile/link smoke
+#   1b. toolchain LTO: bfd-plugins plugin present, ar archives LTO objects
+#      without "plugin needed", gcc links the LTO archive (musl)
 #   2. sdk-reference (or the given sample) device (musl) + desktop (host)
 #   3. Sprint 56 raw WSI samples: gl-wsi-demo and vulkan-wsi-demo device builds
 #      (musl, no libraylib NEEDED) and gl-wsi-demo desktop build (no SDK raylib)
@@ -173,6 +175,25 @@ SDL_LIBS=$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_C
 file "$WORK/sdl3-framework-smoke" | grep -q 'ld-musl' \
     || fail "SDL3 framework compile/link smoke is not musl-linked"
 echo "smoke: SDL3 framework pkg-config + compile/link ok"
+
+# ── 1b. toolchain LTO plugin ──────────────────────────────────────────────────
+LTO_W="$WORK/lto"
+mkdir -p "$LTO_W"
+[ -e "$SDK/toolchain/lib/bfd-plugins/liblto_plugin.so" ] \
+    || fail "SDK LTO plugin missing at toolchain/lib/bfd-plugins/liblto_plugin.so"
+printf 'int playos_lto_probe(void) { return 0; }\n' > "$LTO_W/probe.c"
+printf 'int playos_lto_probe(void); int main(void) { return playos_lto_probe(); }\n' > "$LTO_W/main.c"
+"$SDK/toolchain/bin/x86_64-buildroot-linux-musl-gcc" -flto -c "$LTO_W/probe.c" -o "$LTO_W/probe.o" \
+    || fail "LTO probe compile failed"
+"$SDK/toolchain/bin/x86_64-buildroot-linux-musl-ar" rcs "$LTO_W/libprobe.a" "$LTO_W/probe.o" \
+    2>"$LTO_W/ar.err" || fail "ar failed to archive an LTO object"
+if grep -q "plugin needed" "$LTO_W/ar.err"; then
+    fail "SDK ar did not load the LTO plugin: $(cat "$LTO_W/ar.err")"
+fi
+"$SDK/toolchain/bin/x86_64-buildroot-linux-musl-gcc" -flto "$LTO_W/main.c" "$LTO_W/libprobe.a" \
+    -o "$LTO_W/probe" || fail "gcc failed to link an LTO archive"
+file "$LTO_W/probe" | grep -q 'ld-musl' || fail "LTO probe is not musl-linked"
+echo "smoke: toolchain LTO ar plugin ok"
 
 # ── 2. reference sample, device + desktop ────────────────────────────────────
 "$HERE/build-device.sh" "$SAMPLE" "$WORK/device"

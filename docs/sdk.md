@@ -198,6 +198,14 @@ development libraries and the host raylib framework when present.
 `build-device.sh` reports the binary's ABI; device binaries must show the musl interpreter
 (`ld-musl-x86_64.so.1`).
 
+### Link-time optimization
+
+The exported toolchain supports LTO: `toolchain/lib/bfd-plugins/liblto_plugin.so` is linked
+(relative to the SDK root) to the GCC plugin, so `x86_64-buildroot-linux-musl-ar` archives
+`-flto` objects with their symbol table and the linker resolves them. `sdk/scripts/smoke.sh`
+asserts an LTO compile/archive/link; without that bfd-plugins entry `ar` prints
+`plugin needed to handle lto object` and LTO symbols go missing at link time.
+
 ### Emulator profile
 
 The emulator runs the *device* (musl) build inside the minimal PlayOS QEMU

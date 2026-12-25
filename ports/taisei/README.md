@@ -48,8 +48,11 @@ Override the output directory with `PLAYOS_TAISEI_OUT`.
 
 - `-Dallocator=libc`: the pinned mimalloc wrap fails to cross-configure with
   the SDK toolchain.
-- `-Db_lto=false`: the SDK `ar` lacks the LTO plugin (objects are dropped at
-  link time).
+- `-Db_lto=false`: kept from the validated S107 build. Older SDK exports lacked
+  the `ar` LTO plugin (LTO archives lost symbols at link time); `export-sdk.sh`
+  now links `liblto_plugin.so` into `toolchain/lib/bfd-plugins` and `smoke.sh`
+  asserts it. Removing this flag is an optional follow-up requiring a fresh
+  build and Ally revalidation.
 - `-Ddefault_library=shared -Dkoishi:default_library=static`: Taisei's project
   default `default_library=static` makes Meson pick the SDK toolchain
   sysroot's `libSDL3.a` instead of the framework's `libSDL3.so`; the override
