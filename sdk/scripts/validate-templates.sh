@@ -48,6 +48,13 @@ if not os.path.isfile(os.path.join(root, m["icon"])):
 PY
     fi
 done
+# S112: validate manifest definitions (leaderboards/achievements) with the shared helper.
+for tpl in gl-wsi vulkan-wsi raylib-game sdl3-game; do
+    if command -v python3 >/dev/null 2>&1; then
+        python3 "$HERE/validate-manifest.py" "$TEMPLATES/$tpl/manifest.json" \
+            "$TEMPLATES/$tpl" >/dev/null || fail "$tpl: manifest validation failed"
+    fi
+done
 # sdl3-game: Meson starter (explicitly no CMakeLists.txt; S105)
 SDL_TPL="$TEMPLATES/sdl3-game"
 [ -d "$SDL_TPL" ] || fail "template missing: $SDL_TPL"

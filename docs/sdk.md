@@ -16,6 +16,12 @@ Buildroot tree. Since Sprint 57 it is layered:
 
 The SDK is the `playos-tools/sdk/` directory; `PLAYOS_SDK` points at it.
 
+## Cloud services
+
+Leaderboards and achievements (PlayOSUniverse P4/P5) are documented in
+[cloud-services.md](cloud-services.md): manifest definitions, local-first
+`playos_cloud.h` calls, offline queue files and the trusted-shell helpers.
+
 ## Layout
 
 ```text

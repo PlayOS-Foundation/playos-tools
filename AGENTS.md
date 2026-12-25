@@ -24,3 +24,10 @@ repository implements the tooling.
 
 - CLIs, templates, and build/deploy helpers live here.
 - Package/manifest/schema definitions live in `playos-spec`.
+
+## Cloud manifest validation (S112)
+
+`sdk/scripts/validate-manifest.py <manifest.json> [game-root]` validates the v1 manifest
+plus optional `leaderboards`/`achievements` arrays; `sdk/scripts/validate-templates.sh`
+runs it for every shipped template. Cloud SDK usage is documented in
+`docs/cloud-services.md`.
