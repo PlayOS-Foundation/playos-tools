@@ -1,0 +1,80 @@
+# Taisei Project upstream pin and SDK port build choices (Sprint 107).
+# Sourced by build.sh; keep values shell-assignment lines.
+
+# Upstream publishes no source tarball; build.sh fetches the git tag with its
+# submodules into the cache dir and verifies every commit below.
+TAISEI_TAG=v1.4.6
+TAISEI_COMMIT=5bfc9b842fe6d9bb8d1610f76f442ba07c72c4cf
+TAISEI_REPO=https://github.com/taisei-project/taisei.git
+TAISEI_VERSION=1.4.6
+
+# Submodules at TAISEI_COMMIT. subprojects/basis_universal and
+# subprojects/koishi are symlinks into external/; subprojects/glad is in-tree.
+TAISEI_SUBMODULE_BASIS_UNIVERSAL=380ef9389b38ec42506d5728dd05e94ac2f3c301
+TAISEI_SUBMODULE_GAMECONTROLLERDB=7988b5e84c31616200ee2ffd2347386c6b3165a8
+TAISEI_SUBMODULE_KOISHI=f899ac2f96051ffbc6cf9aa250f52832f0dfef9b
+
+# Local patches applied by build.sh in lexical order (against TAISEI_COMMIT).
+# 0001: PlayOS compositor sizes xdg_toplevels to the output without advertising
+# the xdg fullscreen state; accept the configure size and treat output-sized
+# windows as fullscreen (fullscreen=1 default otherwise stayed 800x600 windowed).
+TAISEI_PATCH_0001=v1.4.6-playos-wayland-fullscreen
+
+# Pinned Meson wrap revisions at the tag (subprojects/*.wrap). The port does
+# NOT fetch wraps: every dependency resolves from the PlayOS SDK framework
+# and pkg-config, and the build runs Meson with --wrap-mode=nofallback.
+# Recorded for provenance only.
+TAISEI_WRAP_SDL3=taisei-3.4.12
+TAISEI_WRAP_CGLM=taisei-0.9.6
+TAISEI_WRAP_FREETYPE=taisei-2.14.3
+TAISEI_WRAP_LIBPNG=meson-1.6.58
+TAISEI_WRAP_LIBUNIBREAK=taisei-6.1
+TAISEI_WRAP_LIBWEBP=meson-1.6.0
+TAISEI_WRAP_LIBZSTD=meson-1.5.7
+TAISEI_WRAP_OGG=meson-1.3.6
+TAISEI_WRAP_OPUS=taisei-1.6.1
+TAISEI_WRAP_OPUSFILE=meson-0.12
+TAISEI_WRAP_ZLIB=meson-1.3.2
+TAISEI_WRAP_MIMALLOC=taisei-3.3.2
+TAISEI_WRAP_GLSLANG=meson-15.0.0
+TAISEI_WRAP_SHADERC=meson-2024.3
+TAISEI_WRAP_SPIRV_CROSS=meson-1.3.296.0
+TAISEI_WRAP_SPIRV_HEADERS=meson-sdk-1.3.290.0
+TAISEI_WRAP_SPIRV_TOOLS=meson-2024.3
+
+# Build choices (all bundle-local; no PlayOS distribution/SDK runtime change).
+#
+# allocator=libc: the mimalloc wrap (taisei-3.3.2) fails to cross-configure
+#   with the SDK toolchain ("CMake binary for host machine is cached as not
+#   found" in subprojects/mimalloc-cmake-wrapper/meson.build:53), so the
+#   port selects Taisei's supported libc allocator and never fetches mimalloc.
+#
+# b_lto=false: the SDK toolchain ar cannot handle LTO objects ("ar: plugin
+#   needed to handle lto object"), which drops symbols at link time.
+#
+# default_library=shared + koishi:default_library=static: Taisei's project
+#   default_options set default_library=static, which makes Meson resolve
+#   pkg-config dependencies to static archives found in the SDK toolchain
+#   sysroot (/usr/lib/libSDL3.a) instead of the SDK framework's shared
+#   libSDL3.so. Overriding to shared at setup time resolves the framework
+#   shared closure; Taisei's own libraries are explicit static_library() and
+#   subproject koishi is explicitly pinned back to static (it is not
+#   installed).
+#
+# pkg-config: build.sh selects a host pkg-config that does not inject a
+#   sysroot (Buildroot's output/<target>/host/bin/pkg-config wrapper prefixes
+#   SDK paths with its own sysroot); the cross file gets that absolute path.
+
+# SDK framework dependency versions asserted by build.sh (from playos-refdistro
+# export-sdk.sh at the S104/S105 image).
+SDK_SDL3_VERSION=3.4.20
+SDK_CGLM_VERSION=0.9.7
+SDK_OPUSFILE_VERSION=0.12
+
+# Host tools used for the recorded S107 build (minimums are checked by
+# build.sh: Meson >= 1.10, Python with compression.zstd/backports.zstd).
+HOST_MESON=1.12.1
+HOST_PYTHON=3.15.3
+HOST_NINJA=1.13.2
+HOST_PKG_CONFIG=1.8.1
+SDK_GCC=15.3.0

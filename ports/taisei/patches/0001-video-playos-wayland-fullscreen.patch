@@ -1,0 +1,66 @@
+--- a/src/video.c
++++ b/src/video.c
+@@ -492,6 +492,18 @@
+ 	}
+ }
+ 
++/*
++ * The PlayOS compositor sizes every xdg_toplevel to the output on its initial
++ * configure but does not advertise the xdg fullscreen state, so SDL never
++ * sets SDL_WINDOW_FULLSCREEN. Detect PlayOS so we can accept the compositor
++ * size and treat an output-sized surface as fullscreen.
++ */
++static bool video_is_playos_wayland(void) {
++	const char *driver = SDL_GetCurrentVideoDriver();
++	return driver != NULL && !strcmp(driver, "wayland")
++		&& env_get("PLAYOS_GAME_ID", NULL) != NULL;
++}
++
+ static void video_new_window_internal(uint display, uint w, uint h, uint32_t flags, bool fallback) {
+ 	if(video.window) {
+ 		r_unclaim_window(video.window);
+@@ -554,6 +566,11 @@
+ 
+ 	if(fs) {
+ 		flags |= SDL_WINDOW_FULLSCREEN;
++		if(video_is_playos_wayland()) {
++			/* Let SDL accept the output-sized configure from the PlayOS
++			 * compositor, which does not report xdg fullscreen state. */
++			flags |= SDL_WINDOW_RESIZABLE;
++		}
+ 	} else if(resizable) {
+ 		flags |= SDL_WINDOW_RESIZABLE;
+ 	}
+@@ -564,7 +581,7 @@
+ 	log_info("Created a new window: %ix%i (%s), on display #%i %s",
+ 		video.current.width,
+ 		video.current.height,
+-		modeflagsstr(SDL_GetWindowFlags(video.window)),
++		video_is_fullscreen() ? "fullscreen" : modeflagsstr(SDL_GetWindowFlags(video.window)),
+ 		display,
+ 		video_display_name(display)
+ 	);
+@@ -790,7 +807,22 @@
+ }
+ 
+ bool video_is_fullscreen(void) {
+-	return SDL_GetWindowFlags(video.window) & SDL_WINDOW_FULLSCREEN;
++	if(SDL_GetWindowFlags(video.window) & SDL_WINDOW_FULLSCREEN) {
++		return true;
++	}
++
++	if(video.window != NULL && video_is_playos_wayland()) {
++		SDL_DisplayID display = SDL_GetDisplayForWindow(video.window);
++		SDL_Rect bounds;
++		int w = 0, h = 0;
++
++		if(display != 0 && SDL_GetDisplayBounds(display, &bounds)
++				&& SDL_GetWindowSize(video.window, &w, &h)) {
++			return w == bounds.w && h == bounds.h;
++		}
++	}
++
++	return false;
+ }
+ 
+ static void video_init_sdl(void) {

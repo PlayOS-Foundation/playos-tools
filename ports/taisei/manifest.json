@@ -1,0 +1,13 @@
+{
+  "id": "org.taisei-project.taisei",
+  "name": "Taisei Project",
+  "version": "1.4.6",
+  "executable": "bin/game",
+  "api_version": 1,
+  "architecture": "x86_64",
+  "graphics": "gl33",
+  "controllers": true,
+  "network": false,
+  "description": "Taisei Project: an open-source Touhou Project fangame (vertical bullet hell).",
+  "icon": "assets/icon.png"
+}
