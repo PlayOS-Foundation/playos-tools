@@ -229,7 +229,6 @@ meson setup "$meson_dir" "$build_src" \
     -Dpackage_data=enabled \
     -Dbuildtype=release \
     -Dstrip=true \
-    -Db_lto=false \
     -Dallocator=libc \
     -Ddefault_library=shared \
     -Dkoishi:default_library=static
