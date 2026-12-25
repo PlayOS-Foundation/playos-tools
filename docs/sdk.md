@@ -49,11 +49,12 @@ sdk/                                   # <- PLAYOS_SDK points here
     pkgconfig/raylib-playos.pc         #   ES3: -lraylib
     pkgconfig/raylib-playos-gl43.pc    #   GL43: -lraylib-gl43, -DGRAPHICS_API_OPENGL_43
     desktop/{include,lib}/             #   host raylib for the desktop profile
-  frameworks/sdl3/                     # generated: optional SDL3 3.4.20 framework (S105)
-    include/SDL3/, freetype2/, libpng16/, webp/, opus/, ogg/, cglm/, *.h
+  frameworks/sdl3/                     # generated: optional SDL3 3.4.20 framework (S105/S106)
+    include/SDL3/, freetype2/, libpng16/, webp/, opus/, ogg/, cglm/, playos_sdl/, *.h
     lib/libSDL3.so.0 + closure libs    #   shared libs matching the image sonames
+    lib/libplayos_sdl.a                #   static PlayOS-SDL3 bridge (input/lifecycle/hints)
     pkgconfig/{sdl3,freetype2,libpng16,libpng,libwebp,libsharpyuv,
-               libzstd,opus,opusfile,ogg,libunibreak,zlib,cglm}.pc
+               libzstd,opus,opusfile,ogg,libunibreak,zlib,cglm,playos-sdl}.pc
     licenses/cglm/LICENSE
 ```
 
@@ -125,8 +126,10 @@ PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
    `playos.pc` pulls in no raylib/SDL; the framework `raylib-playos` (ES3, `-lraylib`) and
    `raylib-playos-gl43` (`-lraylib-gl43`, `-DGRAPHICS_API_OPENGL_43`) libs and pcs exist;
    the SDL3 closure pcs (`sdl3`, `freetype2`, `libpng16`/`libpng`, `libwebp`, `libsharpyuv`,
-   `libzstd`, `opus`, `opusfile`, `ogg`, `libunibreak`, `zlib`, `cglm`) resolve with a
-   framework-relative prefix and a header compile/link smoke succeeds;
+   `libzstd`, `opus`, `opusfile`, `ogg`, `libunibreak`, `zlib`, `cglm`) plus the static
+   `playos-sdl` bridge (`libplayos_sdl.a`, header, `playos-sdl.pc`) resolve with a
+   framework-relative prefix, and a header compile/link smoke succeeds; the S106 pure-logic
+   bridge host tests run (no SDL3/libplayos link);
 2. `playos-samples/sdk-reference` for device (musl) and desktop (host) profiles;
 3. the Sprint 56 raw WSI samples: `gl-wsi-demo` and `vulkan-wsi-demo` device builds (musl,
    expected NEEDED libraries, no `libraylib`), plus a `gl-wsi-demo` desktop build using
@@ -247,11 +250,60 @@ PKG_CONFIG_SYSROOT_DIR= \
 ```
 
 Packages: `sdl3`, `freetype2`, `libpng16` (+ `libpng`), `libwebp`, `libsharpyuv`, `libzstd`,
-`opus`, `opusfile`, `ogg`, `libunibreak`, `zlib`, `cglm`. Framework pcs use
+`opus`, `opusfile`, `ogg`, `libunibreak`, `zlib`, `cglm`, `playos-sdl`. Framework pcs use
 `prefix=${pcfiledir}/..` (resolving to `sdk/frameworks/sdl3`); `Requires.private` is stripped
 and all library paths are SDK-relative. SDL3 is built for PlayOS (Wayland + EGL desktop
 GL/GLES + ALSA; X11/KMSDRM/PulseAudio/PipeWire/libdecor/libudev/Vulkan off, virtual joystick
-on); the libplayos input/lifecycle bridge is `playos_sdl` (Sprint 106).
+on).
+
+### PlayOS-SDL3 bridge (`playos_sdl`, Sprint 106)
+
+`playos-sdl` is an optional **static** helper (`lib/libplayos_sdl.a`,
+`include/playos_sdl/playos_sdl.h`, `pkgconfig/playos-sdl.pc` with `Requires: sdl3 playos`);
+`pkg-config --libs playos-sdl` yields `-lplayos_sdl -lSDL3 -lplayos` and the archive is
+linked into the game binary (not a NEEDED entry). It does not change `libplayos` or
+`PLAYOS_API_VERSION`.
+
+```c
+#include <playos_sdl/playos_sdl.h>
+
+playos_sdl_preinit("com.example.my-game");           /* before SDL_Init */
+SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);         /* GAMEPAD implies JOYSTICK */
+playos_sdl_init();                                   /* attach virtual pad + signals */
+playos_sdl_set_lifecycle_callback(cb, userdata);
+while (running) {
+    while (SDL_PollEvent(&ev)) { /* ... */ }
+    playos_sdl_update();                             /* poll lifecycle + push input */
+    if (playos_sdl_terminate_requested()) break;
+    /* render; pause audio while playos_sdl_is_backgrounded() */
+}
+playos_sdl_shutdown();
+```
+
+- `playos_sdl_preinit` sets `SDL_HINT_VIDEO_DRIVER=wayland`, `SDL_HINT_AUDIO_DRIVER=alsa`,
+  `SDL_HINT_APP_ID`, `SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR=0`,
+  `SDL_HINT_JOYSTICK_LINUX_CLASSIC=1` (scan `/dev/input/js*` only; PlayOS kernels have
+  `CONFIG_INPUT_JOYDEV` unset), `SDL_HINT_JOYSTICK_HIDAPI=0`, `SDL_HINT_HIDAPI_UDEV=0`,
+  and `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1` (PlayOS games do not receive Wayland
+  keyboard focus; without this SDL ignores joystick events). It sets `XDG_DATA_HOME`,
+  `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and a `HOME` fallback from the per-profile save/cache
+  paths and creates `<XDG_CONFIG_HOME>/xkb` so libxkbcommon builds a context on images
+  without `/usr/share/X11/xkb`.
+- `SDL_Init` must include `SDL_INIT_GAMEPAD` (or at least `SDL_INIT_JOYSTICK` for raw
+  joystick use); without the joystick subsystem `SDL_UpdateJoysticks()` is a no-op, and
+  `SDL_Gamepad` state/events require `SDL_INIT_GAMEPAD` (gamepad event watcher).
+- The virtual pad is `SDL_JOYSTICK_TYPE_GAMEPAD` with 14 buttons (GUIDE/reserved omitted)
+  and 6 axes; sticks −1..1 map to −32768..32767 and triggers 0..1 map to **−32768..32767**
+  (rest `SDL_JOYSTICK_AXIS_MIN`; the built-in mapping rescales triggers to gamepad
+  0..32767). `SDL_Gamepad` works through the built-in mapping; `SDL_GetGamepadButton()` /
+  `SDL_EVENT_GAMEPAD_*` report state after `playos_sdl_update()`.
+- Lifecycle: `playos_sdl_update()` polls `playos_lifecycle_poll()` (and SIGTERM/SIGINT),
+  calls the optional callback, queues events for `playos_sdl_lifecycle_poll()`, and pushes
+  `SDL_EVENT_QUIT` on TERMINATE. Missing lifecycle fd is foreground-only.
+- For `gl33`, set `SDL_GL_*` attributes to 3.3 core and create the context directly
+  (`SDL_GL_CreateContext`). Do not combine a 3.3 context request with
+  `SDL_CreateRenderer("opengl")`: SDL's GL renderer requests 2.1 and recreates the window
+  (dropping the original xdg_toplevel and game foreground).
 
 The raylib framework has its own `pkg-config` directory with two variants:
 

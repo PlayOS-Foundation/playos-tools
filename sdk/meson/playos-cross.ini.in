@@ -11,7 +11,7 @@ cpp = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-g++'
 ar = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-ar'
 ranlib = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-ranlib'
 strip = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-strip'
-pkgconfig = 'pkg-config'
+pkg-config = 'pkg-config'
 
 [host_machine]
 system = 'linux'

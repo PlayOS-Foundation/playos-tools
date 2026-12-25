@@ -5,9 +5,11 @@
 #   PLAYOS_SDK=/path/to/sdk scripts/smoke.sh [sample-dir] [work-dir]
 #
 # Checks:
+#   0. playos_sdl pure-logic host tests (no SDL3/libplayos link)
 #   1. isolated core pkg-config resolution + SDK-relative prefixes/pkgdatadir
 #      plus framework pkg-config (ES3 raylib-playos and GL43 raylib-playos-gl43)
-#      and the SDL3 framework closure (sdl3 + deps + cglm) + compile/link smoke
+#      and the SDL3 framework closure (sdl3 + deps + cglm + playos-sdl) +
+#      compile/link smoke
 #   2. sdk-reference (or the given sample) device (musl) + desktop (host)
 #   3. Sprint 56 raw WSI samples: gl-wsi-demo and vulkan-wsi-demo device builds
 #      (musl, no libraylib NEEDED) and gl-wsi-demo desktop build (no SDK raylib)
@@ -24,6 +26,9 @@ WORK="${2:-$(mktemp -d)}"
 mkdir -p "$WORK"
 
 fail() { echo "smoke FAIL: $*" >&2; exit 1; }
+
+# ── 0. playos_sdl pure-logic host tests (no SDL3/libplayos link) ──────────────
+"$HERE/test-playos-sdl.sh" "$WORK/hosttest"
 
 # ── 1. pkg-config isolation checks ────────────────────────────────────────────
 PC_ENV_LIBDIR="$SDK/pkgconfig"
@@ -93,7 +98,7 @@ SDL_FW="$SDK/frameworks/sdl3"
 SDL_PCDIR="$SDL_FW/pkgconfig"
 [ -d "$SDL_PCDIR" ] || fail "SDK SDL3 framework missing: $SDL_FW"
 SDL_FW_REAL=$(cd "$SDL_FW" && pwd)
-SDL_PCS="sdl3 freetype2 libpng16 libpng libwebp libsharpyuv libzstd opus opusfile ogg libunibreak zlib cglm"
+SDL_PCS="sdl3 freetype2 libpng16 libpng libwebp libsharpyuv libzstd opus opusfile ogg libunibreak zlib cglm playos-sdl"
 for pc in $SDL_PCS; do
     PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
         pkg-config --exists "$pc" || fail "pkg-config cannot resolve SDL framework package '$pc'"
@@ -103,7 +108,7 @@ for pc in $SDL_PCS; do
         *"/usr"*) fail "$pc.pc leaks a host /usr path: $CFG" ;;
     esac
 done
-for pc in sdl3 cglm freetype2 libunibreak; do
+for pc in sdl3 cglm freetype2 libunibreak playos-sdl; do
     FW_PREFIX=$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
         pkg-config --variable=prefix "$pc")
     FW_PREFIX_REAL=$(cd "$FW_PREFIX" 2>/dev/null && pwd || true)
@@ -117,6 +122,15 @@ done
 [ ! -e "$SDK/pkgconfig/sdl3.pc" ] \
     || fail "sdl3.pc must live under frameworks/sdl3/pkgconfig, not core"
 [ ! -e "$SDL_FW/lib/libSDL3.a" ] || fail "static libSDL3.a must not be exported"
+[ -f "$SDL_FW/lib/libplayos_sdl.a" ] || fail "static libplayos_sdl.a missing from SDL framework"
+[ -f "$SDL_FW/include/playos_sdl/playos_sdl.h" ] || fail "playos_sdl/playos_sdl.h missing"
+[ ! -e "$SDL_FW/lib/libplayos_sdl.so" ] || fail "playos_sdl must be static (no .so)"
+PLAYOS_SDL_LIBS=$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" \
+    PKG_CONFIG_SYSROOT_DIR= pkg-config --libs playos-sdl)
+case "$PLAYOS_SDL_LIBS" in
+    *"-lplayos_sdl"*"-lSDL3"*"-lplayos"*) ;;
+    *) fail "playos-sdl.pc libs order is not -lplayos_sdl -lSDL3 -lplayos: $PLAYOS_SDL_LIBS" ;;
+esac
 if PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR= \
     pkg-config --libs playos | grep -qi 'sdl'; then
     fail "playos.pc still pulls in SDL"

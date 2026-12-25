@@ -1,8 +1,11 @@
 # SDL3 starter template
 
-Minimal PlayOS game built with the SDK SDL3 framework (`pkg-config sdl3`) and version 2/3
-Meson support. It opens a fullscreen Wayland/EGL desktop-GL window, uses `libplayos` for
-lifecycle and controller input, and exits on B or TERMINATE.
+Minimal PlayOS game built with the SDK SDL3 framework (`pkg-config sdl3`), the
+PlayOS–SDL3 bridge (`playos-sdl`: `libplayos` controller state → SDL virtual
+gamepad, lifecycle/SIGTERM, Wayland/ALSA/classic-joystick hints and per-profile
+XDG paths) and Meson cross-build support. It opens a fullscreen Wayland/EGL
+desktop-GL window, keeps an ALSA stream open (paused on background), reads the
+virtual gamepad through `SDL_Gamepad`, and exits on B or TERMINATE.
 
 ## Build
 
@@ -16,18 +19,41 @@ $PLAYOS_SDK/scripts/build-device.sh . build-device
 $PLAYOS_SDK/scripts/build-emulator.sh . build-emulator --timeout 60
 ```
 
-`build-device.sh` detects `meson.build` when there is no `CMakeLists.txt` and resolves
-`$PLAYOS_SDK/meson/playos-cross.ini.in` into `<build>/.playos-cross.ini` with absolute SDK
-paths (no Meson `sys_root`; the toolchain wrapper already carries the sysroot). The binary is
-written to `<build>/game`; stage it as `bin/game` with `manifest.json` and `assets/icon.png`
-under `/data/games/<id>/`.
+`build-device.sh` detects `meson.build` when there is no `CMakeLists.txt` and
+resolves `$PLAYOS_SDK/meson/playos-cross.ini.in` into `<build>/.playos-cross.ini`
+with absolute SDK paths (no Meson `sys_root`; the toolchain wrapper already
+carries the sysroot). The binary is written to `<build>/game`; stage it as
+`bin/game` with `manifest.json` and `assets/icon.png` under
+`/data/games/com.example.template-sdl3-game/`.
 
-Host requirements: Meson >= 1.0 (system `/usr/bin/meson` 1.3.2 works for this starter) plus
-`ninja`, `pkg-config`, and the SDK musl toolchain. Real games may need newer Meson; see
-[`docs/sdk.md`](../../docs/sdk.md).
+Host requirements: Meson >= 1.0 (system `/usr/bin/meson` 1.3.2 works for this
+starter) plus `ninja`, `pkg-config`, and the SDK musl toolchain. Real games may
+need newer Meson; see [`docs/sdk.md`](../../docs/sdk.md).
+
+## Bridge contract
+
+- Call `playos_sdl_preinit(app_id)` **before** `SDL_Init`: sets hints (Wayland
+  video, ALSA audio, app id, `SDL_HINT_JOYSTICK_LINUX_CLASSIC=1`, HIDAPI off,
+  `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1` because PlayOS games do not get
+  keyboard focus) and XDG/HOME from `PLAYOS_SAVE_PATH`/`PLAYOS_CACHE_PATH`. It
+  also creates `<XDG_CONFIG_HOME>/xkb` so libxkbcommon gets a context on images
+  without `/usr/share/X11/xkb`.
+- Call `SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)` (GAMEPAD implies JOYSTICK
+  and installs the gamepad event watcher/state; JOYSTICK alone never updates
+  `SDL_Gamepad` buttons).
+- Call `playos_sdl_init()` after `SDL_Init`; it attaches the virtual gamepad
+  (14 buttons, 6 axes; raw triggers rest at `SDL_JOYSTICK_AXIS_MIN`), installs
+  SIGTERM/SIGINT handlers, and then call `playos_sdl_update()` once per frame.
+- Handle lifecycle via the callback or `playos_sdl_lifecycle_poll()`; pause
+  audio on BACKGROUND/SUSPEND, resume on FOREGROUND/RESUME, exit on TERMINATE.
+- `playos_sdl_shutdown()` detaches the virtual gamepad.
+- The starter uses a real SDL GL 3.3 core context (`SDL_GL_CreateContext`) for
+  `gl33`. Do not combine explicit 3.3 `SDL_GL_*` attributes with
+  `SDL_CreateRenderer("opengl")`: SDL's GL renderer asks for 2.1 and recreates
+  the window, dropping the original xdg_toplevel (and game foreground).
 
 ## Behaviour
 
-The window is cleared with an accent colour; A toggles the accent, B/TERMINATE/SIGTERM exit
-cleanly. The manifest uses the placeholder id `com.example.template-sdl3-game` and graphics
-hint `gl33`; icons live under `assets/icon.png`.
+A coloured bar marks the screen; A toggles the accent, B/TERMINATE/SIGTERM exit
+cleanly. The manifest uses id `com.example.template-sdl3-game`, graphics hint
+`gl33`, and icon `assets/icon.png`.

@@ -9,7 +9,7 @@
 #   gl-wsi       device GLES3, device GL46, desktop
 #   vulkan-wsi   device (host-compiled SPIR-V resources present)
 #   raylib-game  device ES3, device GL43, desktop
-#   sdl3-game    device (Meson + SDK SDL3 framework; no CMakeLists.txt)
+#   sdl3-game    device (Meson + SDK SDL3 framework + playos-sdl bridge; no CMakeLists.txt)
 set -eu
 
 SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
@@ -203,6 +203,18 @@ needed_has "$BIN" "libplayos"
 needed_not "$BIN" "libraylib" "sdl3-game device"
 needed_not "$BIN" "libX11|libxcb|libGLX" "sdl3-game device"
 needed_not "$BIN" "libpulse|libpipewire|libudev" "sdl3-game device"
+# playos_sdl is a static archive: symbols in the binary, never a NEEDED entry.
+nm "$BIN" 2>/dev/null | grep -q ' T playos_sdl_init$' \
+    || fail "sdl3-game: playos_sdl_init symbol missing (bridge not linked)"
+nm "$BIN" 2>/dev/null | grep -q ' T playos_sdl_update$' \
+    || fail "sdl3-game: playos_sdl_update symbol missing (bridge not linked)"
+if readelf -d "$BIN" 2>/dev/null | grep -q 'libplayos_sdl'; then
+    fail "sdl3-game: libplayos_sdl must be static (not a NEEDED library)"
+fi
+grep -q 'playos_sdl_preinit' "$SRC/src/main.c" \
+    || fail "sdl3-game: starter does not call playos_sdl_preinit()"
+grep -q 'SDL_INIT_GAMEPAD' "$SRC/src/main.c" \
+    || fail "sdl3-game: starter must initialize SDL_INIT_GAMEPAD (SDL_Gamepad state/events)"
 [ -f "$WORK/sdl3-device/.playos-cross.ini" ] \
     || fail "sdl3-game: generated Meson cross file missing"
 if grep -q '^\[properties\]' "$WORK/sdl3-device/.playos-cross.ini" \
