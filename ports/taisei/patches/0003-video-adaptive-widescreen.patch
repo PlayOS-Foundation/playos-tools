@@ -1,0 +1,87 @@
+--- a/src/video.h
++++ b/src/video.h
+@@ -15,14 +15,21 @@
+ #include <SDL3/SDL.h>
+ 
+ #define WINDOW_TITLE _("Taisei Project")
+-#define VIDEO_ASPECT_RATIO ((double)SCREEN_W/SCREEN_H)
+ 
+ enum {
+ 	// virtual screen coordinates
+-	SCREEN_W = 800,
++	SCREEN_W_DEFAULT = 800,
+ 	SCREEN_H = 600,
+ };
+ 
++/*
++ * The virtual screen width adapts to the output aspect ratio (PlayOS port)
++ * so a widescreen window fills the display instead of being pillarboxed.
++ */
++extern int screen_w;
++#define SCREEN_W screen_w
++#define VIDEO_ASPECT_RATIO ((double)SCREEN_W/SCREEN_H)
++
+ #define SCREEN_SIZE { SCREEN_W, SCREEN_H }
+ 
+ typedef struct VideoInitParams {
+--- a/src/video.c
++++ b/src/video.c
+@@ -32,6 +32,8 @@
+ 	FRAMEDUMP_SRC_VIEWPORT,
+ } FramedumpSource;
+ 
++int screen_w = SCREEN_W_DEFAULT;
++
+ static struct {
+ 	VideoModeArray fs_modes;
+ 	VideoModeArray win_modes;
+@@ -295,6 +297,15 @@
+ 		h = w / VIDEO_ASPECT_RATIO;
+ 	}
+ 
++	// screen_w is an integer approximation of the output aspect ratio;
++	// snap sub-pixel rounding so the viewport covers the full framebuffer.
++	if(fabsf(w - framebuffer_size.w) < 1.0f) {
++		w = framebuffer_size.w;
++	}
++	if(fabsf(h - framebuffer_size.h) < 1.0f) {
++		h = framebuffer_size.h;
++	}
++
+ 	return (FloatExtent) { w, h };
+ }
+ 
+@@ -466,6 +477,25 @@
+ 	}
+ }
+ 
++static void video_update_virtual_screen_size(void) {
++	IntExtent fb = video_get_screen_framebuffer_size();
++
++	if(fb.w <= 0 || fb.h <= 0) {
++		return;
++	}
++
++	int w = (int)ceil((double)fb.w * SCREEN_H / fb.h);
++
++	if(w < SCREEN_W_DEFAULT) {
++		w = SCREEN_W_DEFAULT;
++	}
++
++	if(w != screen_w) {
++		log_debug("Virtual screen width: %i --> %i (framebuffer %ix%i)", screen_w, w, fb.w, fb.h);
++		screen_w = w;
++	}
++}
++
+ static void video_update_mode_settings(void) {
+ 	if(video_is_fullscreen()) {
+ 		SDL_HideCursor();
+@@ -474,6 +504,7 @@
+ 	}
+ 
+ 	SDL_GetWindowSize(video.window, &video.current.width, &video.current.height);
++	video_update_virtual_screen_size();
+ 
+ 	video_update_vsync();
+ 	video_update_scaling_factor();

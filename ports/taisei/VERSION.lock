@@ -23,6 +23,10 @@ TAISEI_PATCH_0001=v1.4.6-playos-wayland-fullscreen
 # callback with BACKGROUND/SUSPEND audio suspend + logic pause, and audio
 # backend set_suspended support (S108).
 TAISEI_PATCH_0002=v1.4.6-playos-sdl-bridge-and-lifecycle
+# 0003: adapt the virtual screen width to the output aspect ratio so 16:9
+# PlayOS outputs fill the display (was pillarboxed 4:3 at 1440x1080 in a
+# 1920x1080 surface); snap the viewport to the full framebuffer on rounding.
+TAISEI_PATCH_0003=v1.4.6-playos-adaptive-widescreen
 
 # Pinned Meson wrap revisions at the tag (subprojects/*.wrap). The port does
 # NOT fetch wraps: every dependency resolves from the PlayOS SDK framework

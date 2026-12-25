@@ -74,6 +74,11 @@ Integration points in a typical SDL game:
   advertise the xdg fullscreen state (see `ports/taisei/patches/0001-...`). Request
   `SDL_WINDOW_RESIZABLE` on `PLAYOS_GAME_ID` + Wayland so SDL accepts the output-sized
   configure, and treat an output-sized window as fullscreen.
+- An output-sized window is not the whole job: games with a fixed 4:3 virtual screen
+  (Taisei's `800x600`) still letterbox themselves to 1440x1080 with 240px side bars inside a
+  1920x1080 surface. Adapt the virtual screen width to the framebuffer aspect at runtime
+  (Taisei `screen_w` patch 0003) or port a widescreen layout; verify title/menu, gameplay
+  (playfield + HUD) and pause screenshots, not just the window log line.
 - The wrapper `bin/game` remains responsible for mapping the PlayOS env to the game's own
   paths (`TAISEI_STORAGE_PATH`, `TAISEI_CACHE_PATH`, `TAISEI_RES_PATH`, etc.), setting the
   renderer/audio/video env defaults, and `execv`ing the real binary in the same PID. Do not
@@ -147,12 +152,18 @@ recipe: stream to `/data/games/<id>.new`, atomically swap into `/data/games/<id>
   `audio_set_suspended()` across the audio backend (`SDL_PauseAudioDevice`/`ResumeAudioDevice`);
   registers a lifecycle callback and calls `playos_sdl_shutdown` before `gamepad_init`
   teardown.
+- Patch 0003 (`0003-video-adaptive-widescreen.patch`): replaces compile-time `SCREEN_W`
+  with a runtime `screen_w` derived from the framebuffer aspect (`ceil(SCREEN_H * w / h)`,
+  minimum 800) and snaps the viewport to the full framebuffer when rounding is sub-pixel.
+  16:9 outputs get a ~1067x600 virtual screen and fill 1920x1080; outputs narrower than 4:3
+  keep the original 800x600 letterboxing.
 - Build flags: `-Dallocator=libc` (mimalloc cross-configure fails), LTO enabled (uses the
   SDK `bfd-plugins` LTO plugin), `-Ddefault_library=shared -Dkoishi:default_library=static`
   (so SDK `libSDL3.so` is used instead of sysroot `libSDL3.a`), gl33 only, relocatable +
   package_data, release/strip.
-- Verified on the Ally (S104 dev image, slot b, 0.3.30): 1080p title/menu and gameplay
-  screenshots, controller-only menu -> difficulty -> character -> gameplay, pause menu,
+- Verified on the Ally (S104 dev image, slot b, 0.3.30): 1080p full-frame title/difficulty/
+  character-select/gameplay/pause screenshots (no side bars after patch 0003),
+  controller-only menu -> difficulty -> character -> gameplay, pause menu,
   overlay BACKGROUND/RESUME with audio suspend/resume and process SIGSTOP, MODE stripped
   from game input, 59.98 fps (p50/p95/p99 17 ms), boot-to-`GameSurfaceReady` ~1.0 s,
   `games terminate` exit code 0 in ~0.4 s (SIGTERM ~0.4 s), two-profile storage
@@ -163,6 +174,9 @@ recipe: stream to `/data/games/<id>.new`, atomically swap into `/data/games/<id>
 
 - Buildroot `host/bin/pkg-config` injects a sysroot; use the host pkg-config path in the
   cross file (otherwise `cglm/types.h: No such file` with doubled SDK paths).
+- Add the Buildroot host `bin` directory to `PATH` as an **absolute** path when running a
+  port build; a relative `PATH` entry makes Meson store a relative `python3` and configure
+  fails to execute subproject scripts (koishi `checkfile.py`).
 - Taisei-like projects with `default_library=static` resolve the toolchain sysroot's
   `libSDL3.a`; configure fresh with `-Ddefault_library=shared`.
 - SDK `ar` LTO support requires `toolchain/lib/bfd-plugins/liblto_plugin.so` from the

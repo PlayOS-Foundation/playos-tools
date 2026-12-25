@@ -20,3 +20,13 @@ kept small, musl/GCC-15 or PlayOS-sandbox specific.
   background/SUSPEND pause path in the event loop and `audio_set_suspended()`
   across the SDL/null audio backends (SDL device pause/resume). `meson.build`
   resolves `playos-sdl` from the SDK framework.
+
+- `0003-video-adaptive-widescreen.patch`: Taisei's virtual screen is a fixed
+  4:3 `800x600`, so on a 1920x1080 PlayOS surface the game was pillarboxed to
+  1440x1080 with 240px bars on both sides. Replace the compile-time
+  `SCREEN_W` with a runtime `screen_w` derived from the actual framebuffer
+  aspect (`ceil(SCREEN_H * fb.w / fb.h)`, minimum 800) in
+  `video_update_mode_settings()`, so 16:9 outputs use a ~1067x600 virtual
+  screen and fill the whole surface. The viewport is snapped to the full
+  framebuffer when the integer aspect differs by less than a pixel; outputs
+  narrower than 4:3 keep the original 800x600 letterboxing.

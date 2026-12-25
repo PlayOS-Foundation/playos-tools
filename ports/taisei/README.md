@@ -64,10 +64,12 @@ Override the output directory with `PLAYOS_TAISEI_OUT`.
   SDK pkg-config (no wraps are downloaded).
 - Source patches in `patches/*.patch` are applied in lexical order to a copy of
   the cached source; the copy gets a `.VERSION` override so the version stays
-  `1.4.6` instead of `v1.4.6-dirty`. The single v1.4.6 patch adapts fullscreen
-  detection to the PlayOS compositor, which sizes every xdg_toplevel to the
-  output without advertising the xdg fullscreen state (otherwise SDL keeps the
-  800x600 windowed size).
+  `1.4.6` instead of `v1.4.6-dirty`. Patch 0001 adapts fullscreen detection to
+  the PlayOS compositor, which sizes every xdg_toplevel to the output without
+  advertising the xdg fullscreen state (otherwise SDL keeps the 800x600 windowed
+  size). Patch 0002 links the PlayOS SDL bridge and lifecycle. Patch 0003 makes
+  the virtual screen width follow the output aspect ratio so 16:9 outputs fill the
+  display instead of being pillarboxed at 4:3 (see `patches/README.md`).
 
 ## Runtime wrapper (`bin/game`)
 
@@ -113,12 +115,13 @@ Taisei into the PlayOS lifecycle/input contract:
   1920x1080 (fullscreen)`); the compositor does not advertise xdg fullscreen
   state, so `video_is_fullscreen()` treats an output-sized window as fullscreen.
 
-Validated on the Ally (S104 dev image, slot b, 0.3.30): 1080p title/menu and
-gameplay screenshots, controller-only menu -> difficulty -> character ->
-gameplay, pause, overlay BACKGROUND/RESUME with audio suspend/resume and process
-SIGSTOP, MODE input stripped, 59.98 fps (p50/p95/p99 17 ms), boot-to-first-frame
-~1.0 s, TERMINATE/SIGTERM exit code 0 in ~0.4 s, and two-profile storage
-(`default`/`u5`) with persistence. The generic procedure is in
+Validated on the Ally (S104 dev image, slot b, 0.3.30): 1080p full-frame
+title/difficulty/character-select/gameplay/pause screenshots with no side bars
+after patch 0003 (virtual screen 1067x600 on a 1920x1080 output), controller-only
+menu -> difficulty -> character -> gameplay, pause, overlay BACKGROUND/RESUME
+with audio suspend/resume and process SIGSTOP, MODE input stripped, 59.98 fps
+(p50/p95/p99 17 ms), boot-to-first-frame ~1.0 s, TERMINATE/SIGTERM exit code 0 in
+~0.4 s, and two-profile storage (`default`/`u5`) with persistence. The generic procedure is in
 `playos-tools/docs/sdl3-porting.md`.
 
 ## Static validation
