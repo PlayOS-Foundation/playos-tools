@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-sdl3-game",
+  "name": "SDL3 Game Template",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "gl33",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "Minimal SDL3 starter template for PlayOS built with Meson and the SDK SDL3 framework. A toggles the colour, B/TERMINATE exits.",
+  "icon": "assets/icon.png"
+}

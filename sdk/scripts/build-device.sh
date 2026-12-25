@@ -2,10 +2,16 @@
 # build-device.sh — build a PlayOS game for the device profile (musl).
 #
 # Usage:
-#   PLAYOS_SDK=/path/to/sdk ./build-device.sh <source-dir> [build-dir] [cmake-args...]
+#   PLAYOS_SDK=/path/to/sdk ./build-device.sh <source-dir> [build-dir] [build-args...]
+#
+# Build system: CMake if <source-dir>/CMakeLists.txt exists, else Meson if
+# <source-dir>/meson.build exists (Sprint 105; cross file generated from
+# $SDK/meson/playos-cross.ini.in). CMake-only -D flags are never passed to Meson.
 set -eu
 
 SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/lib-meson-device.sh"
 SRC="${1:?usage: build-device.sh <source-dir> [build-dir] [cmake-args...]}"
 shift
 BUILD="${1:-build-device}"
@@ -26,19 +32,24 @@ done
 export PKG_CONFIG_PATH
 unset PKG_CONFIG_SYSROOT_DIR 2>/dev/null || true
 
-if [ -f "$SDK/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml" ]; then
-    set -- "$@" "-DWAYLAND_PROTOCOLS_DIR=$SDK/share/wayland-protocols"
-fi
-if [ -d "$SDK/frameworks/raylib" ]; then
-    set -- "$@" "-DRAYLIB_DIR=$SDK/frameworks/raylib"
-fi
+if [ ! -f "$SRC/CMakeLists.txt" ] && [ -f "$SRC/meson.build" ]; then
+    # Meson project (S105): cross file template resolved into the build dir.
+    playos_meson_device_build "$SDK" "$SRC" "$BUILD" "$@"
+else
+    if [ -f "$SDK/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml" ]; then
+        set -- "$@" "-DWAYLAND_PROTOCOLS_DIR=$SDK/share/wayland-protocols"
+    fi
+    if [ -d "$SDK/frameworks/raylib" ]; then
+        set -- "$@" "-DRAYLIB_DIR=$SDK/frameworks/raylib"
+    fi
 
-cmake -S "$SRC" -B "$BUILD" \
-    -DCMAKE_TOOLCHAIN_FILE="$SDK/cmake/playos-toolchain.cmake" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DPLAYOS_PLATFORM_API_DIR="$SDK" \
-    "$@"
-cmake --build "$BUILD"
+    cmake -S "$SRC" -B "$BUILD" \
+        -DCMAKE_TOOLCHAIN_FILE="$SDK/cmake/playos-toolchain.cmake" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DPLAYOS_PLATFORM_API_DIR="$SDK" \
+        "$@"
+    cmake --build "$BUILD"
+fi
 
 echo "==> Device build: $BUILD"
 # Samples put the binary in bin/ (RUNTIME_OUTPUT_DIRECTORY); older ones in the

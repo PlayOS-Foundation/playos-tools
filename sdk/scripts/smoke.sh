@@ -7,10 +7,11 @@
 # Checks:
 #   1. isolated core pkg-config resolution + SDK-relative prefixes/pkgdatadir
 #      plus framework pkg-config (ES3 raylib-playos and GL43 raylib-playos-gl43)
+#      and the SDL3 framework closure (sdl3 + deps + cglm) + compile/link smoke
 #   2. sdk-reference (or the given sample) device (musl) + desktop (host)
 #   3. Sprint 56 raw WSI samples: gl-wsi-demo and vulkan-wsi-demo device builds
 #      (musl, no libraylib NEEDED) and gl-wsi-demo desktop build (no SDK raylib)
-#   4. starter templates via validate-templates.sh (gl-wsi/vulkan-wsi/raylib-game)
+#   4. starter templates via validate-templates.sh (gl-wsi/vulkan-wsi/raylib-game/sdl3-game)
 set -eu
 
 SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
@@ -87,6 +88,78 @@ else
 fi
 echo "smoke: pkg-config ok"
 
+# SDL3 framework (S105): full closure pcs, framework prefix, no host paths.
+SDL_FW="$SDK/frameworks/sdl3"
+SDL_PCDIR="$SDL_FW/pkgconfig"
+[ -d "$SDL_PCDIR" ] || fail "SDK SDL3 framework missing: $SDL_FW"
+SDL_FW_REAL=$(cd "$SDL_FW" && pwd)
+SDL_PCS="sdl3 freetype2 libpng16 libpng libwebp libsharpyuv libzstd opus opusfile ogg libunibreak zlib cglm"
+for pc in $SDL_PCS; do
+    PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --exists "$pc" || fail "pkg-config cannot resolve SDL framework package '$pc'"
+    CFG=$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --cflags --libs "$pc")
+    case "$CFG" in
+        *"/usr"*) fail "$pc.pc leaks a host /usr path: $CFG" ;;
+    esac
+done
+for pc in sdl3 cglm freetype2 libunibreak; do
+    FW_PREFIX=$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --variable=prefix "$pc")
+    FW_PREFIX_REAL=$(cd "$FW_PREFIX" 2>/dev/null && pwd || true)
+    [ "$FW_PREFIX_REAL" = "$SDL_FW_REAL" ] \
+        || fail "$pc.pc prefix resolves to '$FW_PREFIX' (expected '$SDL_FW_REAL')"
+done
+[ "$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+    pkg-config --modversion sdl3)" = "3.4.20" ] || fail "sdl3.pc version is not 3.4.20"
+[ "$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+    pkg-config --modversion cglm)" = "0.9.7" ] || fail "cglm.pc version is not 0.9.7"
+[ ! -e "$SDK/pkgconfig/sdl3.pc" ] \
+    || fail "sdl3.pc must live under frameworks/sdl3/pkgconfig, not core"
+[ ! -e "$SDL_FW/lib/libSDL3.a" ] || fail "static libSDL3.a must not be exported"
+if PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR= \
+    pkg-config --libs playos | grep -qi 'sdl'; then
+    fail "playos.pc still pulls in SDL"
+fi
+cat > "$WORK/sdl3-framework-smoke.c" <<'EOF'
+#include <SDL3/SDL.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include <png.h>
+#include <webp/decode.h>
+#include <zstd.h>
+#include <opusfile.h>
+#include <linebreak.h>
+#include <zlib.h>
+#include <cglm/cglm.h>
+int main(void)
+{
+    FT_Library ft;
+    const char *zv = zlibVersion();
+    mat4 m;
+    if (!zv || !*zv) return 1;
+    if (FT_Init_FreeType(&ft) != 0) return 1;
+    FT_Done_FreeType(ft);
+    if (png_access_version_number() == 0) return 1;
+    if (WebPGetDecoderVersion() == 0) return 1;
+    if (ZSTD_versionNumber() == 0) return 1;
+    if (SDL_GetVersion() <= 0) return 1;
+    glm_mat4_identity(m);
+    (void)m;
+    return 0;
+}
+EOF
+SDL_CFLAGS=$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+    pkg-config --cflags sdl3 freetype2 libpng16 libwebp libzstd opusfile libunibreak zlib cglm)
+SDL_LIBS=$(PKG_CONFIG_LIBDIR="$SDK/pkgconfig" PKG_CONFIG_PATH="$SDL_PCDIR" PKG_CONFIG_SYSROOT_DIR= \
+    pkg-config --libs sdl3 freetype2 libpng16 libwebp libzstd opusfile libunibreak zlib cglm)
+# shellcheck disable=SC2086
+"$SDK/toolchain/bin/x86_64-buildroot-linux-musl-gcc" \
+    -o "$WORK/sdl3-framework-smoke" "$WORK/sdl3-framework-smoke.c" $SDL_CFLAGS $SDL_LIBS
+file "$WORK/sdl3-framework-smoke" | grep -q 'ld-musl' \
+    || fail "SDL3 framework compile/link smoke is not musl-linked"
+echo "smoke: SDL3 framework pkg-config + compile/link ok"
+
 # ── 2. reference sample, device + desktop ────────────────────────────────────
 "$HERE/build-device.sh" "$SAMPLE" "$WORK/device"
 "$HERE/build-desktop.sh" "$SAMPLE" "$WORK/desktop"
@@ -152,5 +225,5 @@ TEMPLATES_DIR="${PLAYOS_TEMPLATES_DIR:-$SDK/../templates}"
 [ -d "$TEMPLATES_DIR" ] || fail "templates directory missing: $TEMPLATES_DIR (set PLAYOS_TEMPLATES_DIR)"
 "$HERE/validate-templates.sh" "$TEMPLATES_DIR" "$WORK/templates"
 
-echo "smoke: ok ($DEV_BIN, $DESK_BIN, $GL_DEV_BIN, $VK_DEV_BIN, $GL_DESK_BIN, templates)"
+echo "smoke: ok ($DEV_BIN, $DESK_BIN, $GL_DEV_BIN, $VK_DEV_BIN, $GL_DESK_BIN, sdl3-framework-smoke, templates)"
 

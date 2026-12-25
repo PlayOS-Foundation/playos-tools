@@ -9,6 +9,7 @@
 #   gl-wsi       device GLES3, device GL46, desktop
 #   vulkan-wsi   device (host-compiled SPIR-V resources present)
 #   raylib-game  device ES3, device GL43, desktop
+#   sdl3-game    device (Meson + SDK SDL3 framework; no CMakeLists.txt)
 set -eu
 
 SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
@@ -47,6 +48,31 @@ if not os.path.isfile(os.path.join(root, m["icon"])):
 PY
     fi
 done
+# sdl3-game: Meson starter (explicitly no CMakeLists.txt; S105)
+SDL_TPL="$TEMPLATES/sdl3-game"
+[ -d "$SDL_TPL" ] || fail "template missing: $SDL_TPL"
+for f in meson.build src/main.c manifest.json README.md assets/icon.png; do
+    [ -f "$SDL_TPL/$f" ] || fail "sdl3-game: $f missing"
+done
+[ ! -f "$SDL_TPL/CMakeLists.txt" ] || fail "sdl3-game: must be a Meson project (no CMakeLists.txt)"
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "$SDL_TPL/manifest.json" "$SDL_TPL" <<'PY' || fail "sdl3-game: invalid manifest.json"
+import json, os, sys
+m = json.load(open(sys.argv[1]))
+root = sys.argv[2]
+for k in ("id", "name", "version", "executable", "api_version",
+          "graphics", "architecture", "controllers", "network", "description", "icon"):
+    if k not in m:
+        raise SystemExit(f"missing key: {k}")
+if m["executable"] != "bin/game" or m["api_version"] != 1:
+    raise SystemExit("executable must be bin/game and api_version 1")
+if m["id"] != "com.example.template-sdl3-game" or m["graphics"] != "gl33":
+    raise SystemExit("expected id com.example.template-sdl3-game and graphics gl33")
+if not os.path.isfile(os.path.join(root, m["icon"])):
+    raise SystemExit(f"icon not found: {m['icon']}")
+PY
+fi
+
 for f in resources/quad_gles3.vs resources/quad_gles3.fs resources/quad_gl46.vs resources/quad_gl46.fs; do
     [ -f "$TEMPLATES/gl-wsi/$f" ] || fail "gl-wsi: missing $f"
 done
@@ -167,4 +193,25 @@ needed_has "$BIN" "libraylib.so"
 needed_not "$BIN" "libraylib-gl43" "raylib-game desktop"
 ok "raylib-game desktop"
 
-echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop)"
+# 8: sdl3-game (Meson + SDK SDL3 framework)
+SRC="$SDL_TPL"
+run_build "$WORK/sdl3-device.log" "$HERE/build-device.sh" "$SRC" "$WORK/sdl3-device"
+BIN=$(find_bin "$WORK/sdl3-device")
+check_musl "$BIN" "sdl3-game device"
+needed_has "$BIN" "libSDL3.so.0"
+needed_has "$BIN" "libplayos"
+needed_not "$BIN" "libraylib" "sdl3-game device"
+needed_not "$BIN" "libX11|libxcb|libGLX" "sdl3-game device"
+needed_not "$BIN" "libpulse|libpipewire|libudev" "sdl3-game device"
+[ -f "$WORK/sdl3-device/.playos-cross.ini" ] \
+    || fail "sdl3-game: generated Meson cross file missing"
+if grep -q '^\[properties\]' "$WORK/sdl3-device/.playos-cross.ini" \
+   && grep -q 'sys_root' "$WORK/sdl3-device/.playos-cross.ini"; then
+    fail "sdl3-game: cross file must not set sys_root"
+fi
+grep -q "$SDK/toolchain/bin/x86_64-buildroot-linux-musl-gcc" \
+    "$WORK/sdl3-device/.playos-cross.ini" \
+    || fail "sdl3-game: cross file does not point at the SDK musl toolchain"
+ok "sdl3-game device (Meson)"
+
+echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, sdl3-game device)"

@@ -9,8 +9,10 @@ Buildroot tree. Since Sprint 57 it is layered:
   `wayland-protocols` XML, CMake support and the build scripts.
 - **Optional frameworks** — engines layered on top of Core. Raylib 6.0 with the
   `PLATFORM_PLAYOS` backend lives under `frameworks/raylib/`, shipped in two variants:
-  GLES 3.0 (default) and desktop OpenGL 4.3 core. A project that does not use raylib
-  never sees it.
+  GLES 3.0 (default) and desktop OpenGL 4.3 core. The SDL3 3.4.20 framework lives under
+  `frameworks/sdl3/` with its runtime dependency closure (FreeType, libpng, libwebp,
+  libsharpyuv, zstd, opus/opusfile/ogg, libunibreak, zlib) and header-only cglm 0.9.7.
+  A project that does not use raylib or SDL3 never sees those frameworks.
 
 The SDK is the `playos-tools/sdk/` directory; `PLAYOS_SDK` points at it.
 
@@ -32,9 +34,12 @@ sdk/                                   # <- PLAYOS_SDK points here
   share/wayland-protocols/             # generated: protocol XML (xdg-shell etc.)
   cmake/playos-toolchain.cmake         # committed: cross-compilation toolchain file
   cmake/PlayOSShaders.cmake            # committed: host GLSL -> SPIR-V helper
-  scripts/build-device.sh              # committed: musl device build
-  scripts/build-desktop.sh             # committed: host desktop build
+  meson/playos-cross.ini.in            # committed: Meson cross-file template (S105)
+  frameworks-src/cglm/                 # committed: pinned cglm v0.9.7 headers + LICENSE
+  scripts/build-device.sh              # committed: musl device build (CMake or Meson)
+  scripts/build-desktop.sh             # committed: host desktop build (CMake)
   scripts/build-emulator.sh            # committed: device build + QEMU run
+  scripts/lib-meson-device.sh          # committed: shared Meson device build helper
   scripts/smoke.sh                     # committed: post-export verification
   desktop/install/{include,lib}/       # generated: host libplayos shim (desktop profile)
   frameworks/raylib/                   # generated: optional raylib framework
@@ -44,18 +49,24 @@ sdk/                                   # <- PLAYOS_SDK points here
     pkgconfig/raylib-playos.pc         #   ES3: -lraylib
     pkgconfig/raylib-playos-gl43.pc    #   GL43: -lraylib-gl43, -DGRAPHICS_API_OPENGL_43
     desktop/{include,lib}/             #   host raylib for the desktop profile
+  frameworks/sdl3/                     # generated: optional SDL3 3.4.20 framework (S105)
+    include/SDL3/, freetype2/, libpng16/, webp/, opus/, ogg/, cglm/, *.h
+    lib/libSDL3.so.0 + closure libs    #   shared libs matching the image sonames
+    pkgconfig/{sdl3,freetype2,libpng16,libpng,libwebp,libsharpyuv,
+               libzstd,opus,opusfile,ogg,libunibreak,zlib,cglm}.pc
+    licenses/cglm/LICENSE
 ```
 
 Generated paths (`toolchain/`, `include/`, `lib/`, `desktop/`, `frameworks/`, `share/` and
 the generated core `.pc` files) are gitignored and recreated by `export-sdk.sh`; do not
-hand-edit them. Committed scaffolding (`cmake/`, `scripts/`, `pkgconfig/playos.pc`,
-`docs/`) survives every export.
+hand-edit them. Committed scaffolding (`cmake/`, `meson/`, `frameworks-src/`, `scripts/`,
+`pkgconfig/playos.pc`, `docs/`) survives every export.
 
 ## Build profiles
 
 | Profile | Toolchain | libplayos | Graphics | Use |
 |---|---|---|---|---|
-| `device` | musl cross | real evdev | Core system libs or raylib framework (ES3 default, or GL43) | shippable `bin/game` |
+| `device` | musl cross | real evdev | Core system libs, raylib framework (ES3 default, or GL43) or SDL3 framework | shippable `bin/game` |
 | `desktop` | host gcc | host shim | host system libs or desktop raylib framework | fast iteration in a window |
 | `emulator` | musl cross | real evdev | same as device | run the device build in QEMU |
 
@@ -73,13 +84,21 @@ scripts/export-sdk.sh output/ally  # populate playos-tools/sdk/ from the build
 
 The export copies the musl toolchain, `libplayos`, the system graphics/audio headers,
 link inputs and pkg-config files, the `wayland-protocols` XML, the device raylib framework,
-and builds the host profile (host raylib framework from the same vendored source, plus the
-`PLAYOS_BACKEND=stub` libplayos shim). Set `PLAYOS_SDK` to the `sdk/` directory itself.
+and the SDL3 framework (`frameworks/sdl3`: SDL3 3.4.20 plus its dependency closure and
+cglm v0.9.7 from `frameworks-src/cglm`), and builds the host profile (host raylib framework
+from the same vendored source, plus the `PLAYOS_BACKEND=stub` libplayos shim). Set
+`PLAYOS_SDK` to the `sdk/` directory itself.
 
 Hardware/software prerequisites on the build host:
 
 - `pkg-config`
-- `wayland-scanner` (Debian/Ubuntu package `libwayland-bin`) and `wayland-protocols`
+- `meson` (>= 1.0 for the shipped Meson starter; real games such as Taisei need >= 1.10 —
+  `pipx install meson`, or use the Buildroot host-meson 1.12.1 by putting
+  `playos-refdistro/output/<target>/host/bin` **first** on `PATH`: its `env python3`
+  shebang otherwise loads the system Meson 1.3.2) and `ninja`
+- `wayland-scanner` (Debian/Ubuntu package `libwayland-bin`) and `wayland-protocols`;
+  host `wayland-scanner` 1.22 may not parse wayland-protocols 1.50 — use the Buildroot host
+  scanner (`output/<target>/host/bin/wayland-scanner`, 1.24.0). SDL3 itself needs no scanner.
 - host desktop development packages: Mesa EGL/GLES/desktop GL (`libegl1-mesa-dev`,
   `libgles2-mesa-dev`, `libgl-dev`, `libglvnd-dev`), Vulkan (`libvulkan-dev`),
   Wayland (`libwayland-dev`), ALSA (`libasound2-dev`)
@@ -103,23 +122,28 @@ PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
 1. isolated core pkg-config resolution (`playos`, `egl`, `glesv2`, `gl`, `vulkan`,
    `wayland-client`, `wayland-egl`, `alsa`, `wayland-protocols`), SDK-relative prefixes,
    `wayland-protocols` `pkgdatadir` containing `stable/xdg-shell/xdg-shell.xml`, and that
-   `playos.pc` pulls in no raylib; the framework `raylib-playos` (ES3, `-lraylib`) and
+   `playos.pc` pulls in no raylib/SDL; the framework `raylib-playos` (ES3, `-lraylib`) and
    `raylib-playos-gl43` (`-lraylib-gl43`, `-DGRAPHICS_API_OPENGL_43`) libs and pcs exist;
+   the SDL3 closure pcs (`sdl3`, `freetype2`, `libpng16`/`libpng`, `libwebp`, `libsharpyuv`,
+   `libzstd`, `opus`, `opusfile`, `ogg`, `libunibreak`, `zlib`, `cglm`) resolve with a
+   framework-relative prefix and a header compile/link smoke succeeds;
 2. `playos-samples/sdk-reference` for device (musl) and desktop (host) profiles;
 3. the Sprint 56 raw WSI samples: `gl-wsi-demo` and `vulkan-wsi-demo` device builds (musl,
    expected NEEDED libraries, no `libraylib`), plus a `gl-wsi-demo` desktop build using
    host graphics libraries;
 4. the starter templates via `sdk/scripts/validate-templates.sh` (`gl-wsi` gles3/gl46/desktop,
-   `vulkan-wsi` device + generated SPIR-V, `raylib-game` es3/gl43/desktop).
+   `vulkan-wsi` device + generated SPIR-V, `raylib-game` es3/gl43/desktop, `sdl3-game` device
+   via Meson).
 
 Override the sample root with `PLAYOS_SAMPLES_DIR=/path/to/playos-samples` and the templates
 root with `PLAYOS_TEMPLATES_DIR=/path/to/playos-tools/templates`.
 
 ### Starter templates and shader helper
 
-Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game}`. Build
-them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`, `-DPLAYOS_RAYLIB_VARIANT=gl43`),
-compile Vulkan GLSL through `sdk/cmake/PlayOSShaders.cmake` on the host, and validate all
+Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game,sdl3-game}`.
+Build them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`,
+`-DPLAYOS_RAYLIB_VARIANT=gl43`); `sdl3-game` is the Meson starter (no CMakeLists.txt).
+Compile Vulkan GLSL through `sdk/cmake/PlayOSShaders.cmake` on the host, and validate all
 templates with:
 
 ```sh
@@ -147,12 +171,26 @@ sdk/scripts/build-desktop.sh my-game
 sdk/scripts/build-emulator.sh my-game
 ```
 
-`build-device.sh` and `build-desktop.sh` accept `<source-dir> [build-dir]
-[cmake-args...]`. Device builds automatically isolate `pkg-config` to the SDK
-(`PKG_CONFIG_LIBDIR=$SDK/pkgconfig`, framework pcs on `PKG_CONFIG_PATH`, no host leakage)
-and provide `WAYLAND_PROTOCOLS_DIR` and, when present, `RAYLIB_DIR` pointing at the raylib
-framework. Desktop builds never link musl SDK libraries; they use the host shim plus host
-graphics development libraries and the host raylib framework when present.
+`build-device.sh` and `build-desktop.sh` accept `<source-dir> [build-dir] [build-args...]`.
+Device builds automatically isolate `pkg-config` to the SDK
+(`PKG_CONFIG_LIBDIR=$SDK/pkgconfig`, framework pcs on `PKG_CONFIG_PATH`, no host leakage).
+CMake projects are built when `<source-dir>/CMakeLists.txt` exists, and get
+`WAYLAND_PROTOCOLS_DIR` plus `RAYLIB_DIR` when the raylib framework is present.
+
+### Meson projects
+
+If there is no `CMakeLists.txt` and `<source-dir>/meson.build` exists, the device scripts
+build with Meson (`build-device.sh` and `build-emulator.sh` share
+`scripts/lib-meson-device.sh`). They resolve `$SDK/meson/playos-cross.ini.in` into
+`<build>/.playos-cross.ini` with absolute SDK paths — pointing `c`/`cpp`/`ar`/`ranlib`/`strip`
+at the SDK musl toolchain and `pkgconfig` at `pkg-config` — and run `meson setup` +
+`meson compile`. The cross file deliberately has **no** `[properties] sys_root`: Meson would
+export `PKG_CONFIG_SYSROOT_DIR`, prefixing the SDK-relative `.pc` paths; the SDK toolchain
+wrapper already carries the sysroot. CMake-only options are never passed to Meson. Host
+requirements: Meson >= 1.0 + ninja (>= 1.10 for Taisei; see the prerequisites above).
+
+Desktop builds never link musl SDK libraries; they use the host shim plus host graphics
+development libraries and the host raylib framework when present.
 
 `build-device.sh` reports the binary's ABI; device binaries must show the musl interpreter
 (`ld-musl-x86_64.so.1`).
@@ -196,6 +234,24 @@ PKG_CONFIG_LIBDIR="$PLAYOS_SDK/pkgconfig" PKG_CONFIG_PATH= \
 
 All core `.pc` files use `prefix=${pcfiledir}/..` so the SDK is relocatable. `playos.pc`
 is platform-only and has no raylib requirement.
+
+The SDL3 framework has its own `pkg-config` directory (`frameworks/sdl3/pkgconfig`) with the
+SDL3 package and its dependency closure plus header-only cglm:
+
+```sh
+PKG_CONFIG_LIBDIR="$PLAYOS_SDK/pkgconfig" \
+PKG_CONFIG_PATH="$PLAYOS_SDK/frameworks/sdl3/pkgconfig" \
+PKG_CONFIG_SYSROOT_DIR= \
+  pkg-config --cflags --libs sdl3
+# adds -I$SDK/frameworks/sdl3/include -L$SDK/frameworks/sdl3/lib -lSDL3
+```
+
+Packages: `sdl3`, `freetype2`, `libpng16` (+ `libpng`), `libwebp`, `libsharpyuv`, `libzstd`,
+`opus`, `opusfile`, `ogg`, `libunibreak`, `zlib`, `cglm`. Framework pcs use
+`prefix=${pcfiledir}/..` (resolving to `sdk/frameworks/sdl3`); `Requires.private` is stripped
+and all library paths are SDK-relative. SDL3 is built for PlayOS (Wayland + EGL desktop
+GL/GLES + ALSA; X11/KMSDRM/PulseAudio/PipeWire/libdecor/libudev/Vulkan off, virtual joystick
+on); the libplayos input/lifecycle bridge is `playos_sdl` (Sprint 106).
 
 The raylib framework has its own `pkg-config` directory with two variants:
 

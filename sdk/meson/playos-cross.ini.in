@@ -1,0 +1,20 @@
+# PlayOS SDK Meson cross-file template (Sprint 105).
+#
+# build-device.sh / build-emulator.sh substitute the SDK-path placeholder with the absolute
+# SDK root and write the result into the build directory. Do NOT add
+# [properties] sys_root here: the SDK toolchain wrapper already carries the
+# sysroot, and Meson would export PKG_CONFIG_SYSROOT_DIR, prefixing the
+# SDK-relative pkg-config paths (e.g. -I$sys_root$SDK/frameworks/sdl3/include).
+[binaries]
+c = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-gcc'
+cpp = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-g++'
+ar = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-ar'
+ranlib = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-ranlib'
+strip = '@PLAYOS_SDK@/toolchain/bin/x86_64-buildroot-linux-musl-strip'
+pkgconfig = 'pkg-config'
+
+[host_machine]
+system = 'linux'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'
