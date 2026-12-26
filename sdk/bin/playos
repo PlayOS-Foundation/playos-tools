@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 SDK_ROOT = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(SDK_ROOT / "py"))
 
 from playos_cli.cli import main  # noqa: E402
