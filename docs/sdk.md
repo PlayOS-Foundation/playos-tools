@@ -30,6 +30,14 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Task | Command |
 |---|---|
 | Generate/refresh the SDK | `cd playos-refdistro && scripts/export-sdk.sh output/ally` |
+| List templates | `"$PLAYOS_SDK/bin/playos" templates list --json` |
+| Create a project | `"$PLAYOS_SDK/bin/playos" new raylib-game my-game` |
+| Validate a project | `"$PLAYOS_SDK/bin/playos" validate my-game --json` |
+| Build for a profile | `"$PLAYOS_SDK/bin/playos" build my-game --profile device` |
+| Run desktop / emulator | `"$PLAYOS_SDK/bin/playos" run my-game --profile desktop` |
+| Test (validate + build) | `"$PLAYOS_SDK/bin/playos" test my-game` |
+| Check SDK/host health | `"$PLAYOS_SDK/bin/playos" doctor --json` |
+| SDK info | `"$PLAYOS_SDK/bin/playos" sdk info --json` |
 | Build a device (musl) binary | `"$PLAYOS_SDK/scripts/build-device.sh" my-game` |
 | Build a desktop (host) binary | `"$PLAYOS_SDK/scripts/build-desktop.sh" my-game` |
 | Build and boot in QEMU | `"$PLAYOS_SDK/scripts/build-emulator.sh" my-game` |
@@ -37,19 +45,70 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Validate all four templates | `"$PLAYOS_SDK/scripts/validate-templates.sh"` |
 | Full exported-SDK smoke | `"$PLAYOS_SDK/scripts/smoke.sh"` |
 | `playos_sdl` host tests | `"$PLAYOS_SDK/scripts/test-playos-sdl.sh"` |
+| CLI host tests | `python3 -m unittest discover -s sdk/tests` (from `playos-tools`) |
 | Doc/path/skill truth check | `tools/check-sdk-docs.sh` (from `playos-tools`) |
-| Start a new project | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|sdl3-game>` |
+| Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|sdl3-game>` |
 
-Implemented today: the commands above, the four templates and the engine-agnostic SDK
-scripts. **Planned, not yet available** (Sprints 91–95): a unified `playos` CLI
-(`playos new/validate/build/run/test/doctor`), a standalone versioned SDK bundle, `.gpk`
-packaging/store tooling and a device deploy/run/log loop. See
-[`../README.md`](../README.md).
+Implemented today: the unified `playos` CLI (Sprint 91), the commands above, the four
+templates and the engine-agnostic SDK scripts. **Planned, not yet available** (Sprints
+92–95): a standalone versioned SDK bundle, `.gpk` packaging/store tooling, a device
+deploy/run/log loop (`run --profile device` is Sprint 94) and deeper quickstart/cookbook
+content. See [`../README.md`](../README.md).
+
+## playos CLI (Sprint 91)
+
+`$PLAYOS_SDK/bin/playos` is a stdlib-only Python 3 CLI. If `PLAYOS_SDK` is unset it resolves
+the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `templates list`,
+`new`, `validate` and `sdk info` work in a repo checkout without an exported SDK.
+
+| Command | Purpose |
+|---|---|
+| `playos --version` | print the CLI version |
+| `playos sdk info [--json]` | SDK root/source, export state, `PLAYOS_API_VERSION`, `libplayos` version, templates dir, profiles |
+| `playos templates list [--json]` | template ids, descriptions, variants, profiles and required files |
+| `playos new <template> <dir> [--id ID] [--name NAME] [--version VER] [--description TEXT] [--force] [--json]` | copy a canonical template, substitute manifest identity/README id+name, validate the result; refuses a non-empty target unless `--force`; default id = target directory name |
+| `playos validate [dir] [--installed] [--json]` | validate `manifest.json` (bundled `game-manifest-v1` schema: required fields, types, safe id, relative paths, icon existence, cloud arrays, `api_version` ≤ SDK `PLAYOS_API_VERSION`); `--installed` also checks id == directory name and the payload executable |
+| `playos build [dir] --profile device\|desktop\|emulator [--variant V] [--build-dir DIR] [--json] [-- cmake args]` | delegate to `sdk/scripts/build-{device,desktop}.sh` with an explicit build dir; report artifact, ABI (`musl`/`glibc`), warnings; `emulator` is build-only (no QEMU boot) |
+| `playos run [dir] --profile desktop\|emulator [--build\|--no-build] [--timeout S] [--display MODE] [--gamepad DEV] [--keep] [--json]` | desktop runs the built binary from the project cwd (needs a display); emulator stages `game-payload` and delegates to `emulator-run.sh`; `device` exits 2 with an S94 pointer |
+| `playos test [dir] [--variant V] [--json]` | validate then build the supported profiles (device always; desktop for CMake projects) and report per-profile results |
+| `playos doctor [--json]` | read-only SDK + host prerequisite checks (toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, refdistro/emulator image) |
+
+**Template/profile matrix:** device = all four templates (`gl-wsi`, `raylib-game`,
+`sdl3-game`, `vulkan-wsi`); desktop = `gl-wsi`, `raylib-game`, `vulkan-wsi` (CMake;
+`sdl3-game` desktop is unsupported and exits 2 — `build-desktop.sh` is CMake-only); emulator
+build = all four (device build), emulator run needs `PLAYOS_REFDISTRO` + `output/emulator`.
+
+**Variants:** `--variant` maps to CMake arguments validated against the project's
+`CMakeLists.txt` — `es3`/`gl43` → `-DPLAYOS_RAYLIB_VARIANT=…` (raylib-game),
+`gles3`/`gl46` → `-DPLAYOS_GL_API=…` (gl-wsi); `vulkan-wsi` and `sdl3-game` have no variant.
+Unsupported variants/profiles exit 2.
+
+**Machine contract:** every command accepts `--json`; when passed, exactly one JSON object
+is written to stdout for success **and** failure (`{"ok": true, ...}` or
+`{"ok": false, "error": {"code", "message", "hint?"}, "errors": [...]}`); diagnostics and
+delegated build/runner logs go to stderr (or a bounded `log_tail` field). Exit codes:
+`0` success; `2` usage/invalid arguments/unknown template/unsupported profile or variant;
+`1` validation/build/runtime/environment/doctor failure.
+
+`playos_cli/manifest.py` is the single manifest validator implementation; it bundles
+`sdk/py/playos_cli/schemas/game-manifest-v1.json` (pinned SHA-256, tested against the spec
+copy when present). `sdk/scripts/validate-manifest.py` is a compatible wrapper used by
+`validate-templates.sh`/`smoke.sh`.
+
+```sh
+export PLAYOS_SDK=/path/to/playos-tools/sdk
+"$PLAYOS_SDK/bin/playos" new raylib-game ~/playos-games/my-game
+"$PLAYOS_SDK/bin/playos" validate ~/playos-games/my-game --json
+"$PLAYOS_SDK/bin/playos" build ~/playos-games/my-game --profile device --json
+"$PLAYOS_SDK/bin/playos" build ~/playos-games/my-game --profile device --variant gl43
+"$PLAYOS_SDK/bin/playos" test ~/playos-games/my-game
+```
 
 ### SDK/image compatibility
 
 | Component | Current | Notes |
 |---|---|---|
+| `playos` CLI | `0.1.0` (Sprint 91) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
 | `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 7` |
 | `libplayos` | `0.7.0` (`libplayos.so.0`) | cloud services (S112) added in 0.7.0 |
@@ -503,6 +562,11 @@ is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `error: PLAYOS_SDK must point…` | env not exported | `export PLAYOS_SDK=/path/to/playos-tools/sdk` |
+| `templates directory not found` (CLI) | SDK/templates checkout missing | run `export-sdk.sh` or set `PLAYOS_TEMPLATES_DIR` |
+| `no display available for the desktop profile` | `DISPLAY`/`WAYLAND_DISPLAY` unset | run `playos run --profile desktop` in a graphical session, or use build/test/emulator |
+| `desktop profile is not supported for Meson projects` | `sdl3-game` has no desktop profile | use `--profile device` or `--profile emulator` |
+| `run --profile device is not implemented until Sprint 94` | device deploy lands in S94 | use `playos-dev`/`rogallydeveloper` for the Ally |
+| `api_version N is greater than SDK PLAYOS_API_VERSION` | manifest targets a newer API | set `api_version` ≤ the SDK's `PLAYOS_API_VERSION` (currently 1) |
 | `glslangValidator not found` | missing host shader compiler | `apt install glslang-tools` (or set `PLAYOS_SPIRV_COMPILER`) |
 | `cglm/types.h: No such file` / doubled SDK paths | Buildroot `host/bin/pkg-config` injects a sysroot | use host `pkg-config` / the generated cross file; do not add Buildroot `host/bin` before `/usr/bin` for port builds |
 | Meson configure fails in a port | system Meson too old (`1.3.2`) | put `output/<target>/host/bin` first on `PATH` (Meson 1.12.1) or `pipx install meson`; needs >= 1.10 for Taisei |

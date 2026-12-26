@@ -1,0 +1,210 @@
+"""Canonical template registry, resolution, project scaffolding."""
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+from .errors import CliError
+from .manifest import is_safe_id, validate_manifest
+
+# Metadata lives here (not inside template dirs) so templates stay copyable as-is.
+REGISTRY = [
+    {
+        "id": "gl-wsi",
+        "title": "GL WSI",
+        "description": "Raw Wayland + EGL/OpenGL starter (GLES3 default or desktop GL 4.6 core)",
+        "build_system": "cmake",
+        "variants": ["gles3", "gl46"],
+        "default_variant": "gles3",
+        "variant_var": "PLAYOS_GL_API",
+        "profiles": ["device", "desktop", "emulator"],
+    },
+    {
+        "id": "raylib-game",
+        "title": "Raylib Game",
+        "description": "Raylib 6.0 starter (ES3 default or desktop GL 4.3 core)",
+        "build_system": "cmake",
+        "variants": ["es3", "gl43"],
+        "default_variant": "es3",
+        "variant_var": "PLAYOS_RAYLIB_VARIANT",
+        "profiles": ["device", "desktop", "emulator"],
+    },
+    {
+        "id": "sdl3-game",
+        "title": "SDL3 Game",
+        "description": "SDL3 3.4.20 + playos_sdl bridge + Meson starter (gl33)",
+        "build_system": "meson",
+        "variants": [],
+        "default_variant": None,
+        "variant_var": None,
+        "profiles": ["device", "emulator"],
+    },
+    {
+        "id": "vulkan-wsi",
+        "title": "Vulkan WSI",
+        "description": "Raw Wayland + Vulkan 1.3 starter with host-compiled SPIR-V",
+        "build_system": "cmake",
+        "variants": [],
+        "default_variant": None,
+        "variant_var": None,
+        "profiles": ["device", "desktop", "emulator"],
+    },
+]
+
+_BUILD_FILE = {"cmake": "CMakeLists.txt", "meson": "meson.build"}
+
+_IGNORE = shutil.ignore_patterns(
+    ".git", ".gitignore", "__pycache__", "*.pyc", "build-device", "build-desktop",
+    "build-emulator", "build-*", ".playos-cross.ini",
+)
+
+
+def template_ids():
+    return [t["id"] for t in REGISTRY]
+
+
+def _required_files(meta):
+    files = ["manifest.json", "README.md", "src/main.c", "assets/icon.png",
+             _BUILD_FILE[meta["build_system"]]]
+    if meta["id"] == "gl-wsi":
+        files += ["resources/quad_gles3.vs", "resources/quad_gles3.fs",
+                  "resources/quad_gl46.vs", "resources/quad_gl46.fs"]
+    elif meta["id"] == "vulkan-wsi":
+        files += ["shaders/tri.vert", "shaders/tri.frag"]
+    return files
+
+
+def resolve_templates_dir(sdk_root, env=None):
+    from .sdk_info import resolve_templates_dir as _resolve
+    return _resolve(sdk_root, env)
+
+
+def list_templates(templates_dir):
+    templates_dir = Path(templates_dir)
+    if not templates_dir.is_dir():
+        raise CliError(
+            f"templates directory not found: {templates_dir}",
+            code="templates_missing", exit_code=1,
+            hint="run playos-refdistro/scripts/export-sdk.sh or set PLAYOS_TEMPLATES_DIR",
+        )
+    out = []
+    for meta in REGISTRY:
+        tdir = templates_dir / meta["id"]
+        if not tdir.is_dir():
+            raise CliError(
+                f"canonical template missing: {tdir}",
+                code="template_missing", exit_code=1,
+                hint="re-check the SDK/templates checkout",
+            )
+        entry = dict(meta)
+        entry["template_dir"] = str(tdir)
+        entry["required_files"] = _required_files(meta)
+        try:
+            manifest = json.loads((tdir / "manifest.json").read_text(encoding="utf-8"))
+            entry["manifest_id"] = manifest.get("id")
+            entry["graphics"] = manifest.get("graphics")
+        except (OSError, ValueError):
+            entry["manifest_id"] = None
+            entry["graphics"] = None
+        out.append(entry)
+    return out
+
+
+def get_template(name, templates_dir):
+    if name not in template_ids():
+        raise CliError(
+            f"unknown template: {name}",
+            code="unknown_template", exit_code=2,
+            hint="available templates: " + ", ".join(template_ids()),
+        )
+    for entry in list_templates(templates_dir):
+        if entry["id"] == name:
+            return entry
+    raise CliError(f"unknown template: {name}", code="unknown_template", exit_code=2)
+
+
+def new_project(template_name, dest, *, project_id=None, name=None, version=None,
+                description=None, force=False, templates_dir=None,
+                max_api_version=1):
+    dest = Path(dest).expanduser()
+    if not templates_dir:
+        raise CliError("templates directory not resolved", code="templates_missing",
+                       exit_code=1)
+    meta = get_template(template_name, templates_dir)
+    src = Path(meta["template_dir"])
+
+    if dest.exists():
+        if not dest.is_dir():
+            raise CliError(f"target exists and is not a directory: {dest}",
+                           code="target_not_directory", exit_code=1)
+        if any(dest.iterdir()) and not force:
+            raise CliError(
+                f"target directory is not empty: {dest}",
+                code="target_not_empty", exit_code=1,
+                hint="pass --force to copy into an existing directory",
+            )
+        shutil.copytree(src, dest, dirs_exist_ok=True, ignore=_IGNORE)
+    else:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, dest, ignore=_IGNORE)
+
+    new_id = project_id if project_id else dest.name
+    if not is_safe_id(new_id):
+        raise CliError(
+            f"invalid project id: {new_id!r}",
+            code="invalid_id", exit_code=2,
+            hint="use letters/digits/._- (no path separators, '..' or whitespace); pass --id",
+        )
+
+    manifest_path = dest / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CliError(f"cannot read template manifest: {exc}",
+                       code="manifest_unreadable", exit_code=1)
+
+    old_id = manifest.get("id", "")
+    old_name = manifest.get("name", "")
+    new_name = name if name else dest.name
+    new_version = version if version else manifest.get("version", "1.0.0")
+    if description is not None:
+        manifest["description"] = description
+    manifest["id"] = new_id
+    manifest["name"] = new_name
+    manifest["version"] = new_version
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                             encoding="utf-8")
+
+    readme_path = dest / "README.md"
+    if readme_path.is_file():
+        text = readme_path.read_text(encoding="utf-8")
+        if old_id and old_id != new_id:
+            text = text.replace(old_id, new_id)
+        if old_name and old_name != new_name:
+            text = text.replace(old_name, new_name)
+        readme_path.write_text(text, encoding="utf-8")
+
+    errors = validate_manifest(manifest, root=dest, max_api_version=max_api_version)
+    if errors:
+        raise CliError(
+            "scaffolded project failed manifest validation",
+            code="manifest_invalid", exit_code=1,
+            extra={"errors": errors},
+        )
+
+    return {
+        "ok": True,
+        "template": template_name,
+        "project_dir": str(dest.resolve()),
+        "manifest_id": new_id,
+        "name": new_name,
+        "version": new_version,
+        "build_system": meta["build_system"],
+        "variants": meta["variants"],
+        "profiles": meta["profiles"],
+        "next_commands": [
+            f'"$PLAYOS_SDK/bin/playos" build "{dest}" --profile device',
+            f'"$PLAYOS_SDK/bin/playos" validate "{dest}"',
+        ],
+    }

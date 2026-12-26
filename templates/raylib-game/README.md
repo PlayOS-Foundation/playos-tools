@@ -20,6 +20,16 @@ $PLAYOS_SDK/scripts/build-device.sh . build-gl43 -DPLAYOS_RAYLIB_VARIANT=gl43
 $PLAYOS_SDK/scripts/build-desktop.sh . build-desktop
 ```
 
+Or with the unified PlayOS CLI:
+
+```sh
+"$PLAYOS_SDK/bin/playos" new raylib-game my-game
+"$PLAYOS_SDK/bin/playos" build my-game --profile device
+"$PLAYOS_SDK/bin/playos" build my-game --profile device --variant gl43
+"$PLAYOS_SDK/bin/playos" build my-game --profile desktop
+"$PLAYOS_SDK/bin/playos" run my-game --profile desktop
+```
+
 The device raylib selection uses SDK pkg-config (`raylib-playos` or
 `raylib-playos-gl43`); desktop uses the host framework via `RAYLIB_DIR`. Both device
 libraries are installed in the PlayOS image `/usr/lib`. Stage a device payload with

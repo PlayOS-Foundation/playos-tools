@@ -2,14 +2,16 @@
 # check-sdk-docs.sh — lightweight SDK documentation/path/skill truth check (Sprint 90).
 #
 # Runs without an exported SDK. Checks:
-#   - required docs, templates (all four), SDK scripts and committed scaffolding exist
+#   - required docs, templates (all four), SDK scripts, CLI package/launcher/tests,
+#     bundled manifest schema and committed scaffolding exist
 #   - active SDK docs/template READMEs contain no removed pre-Sprint-57 raylib paths,
 #     with the historical migration section in docs/sdk.md explicitly exempted
 #   - local markdown links resolve
-#   - documented active scripts/templates/cmake/meson paths exist
-#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, four templates)
+#   - documented active scripts/templates/cmake/meson/bin/py/tests paths exist
+#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, four templates, CLI)
 #   - canonical skills are current (when a sibling playos-refdistro checkout is present)
-#   - shell syntax (`sh -n`), Python in-memory compile (no __pycache__ written)
+#   - shell syntax (`sh -n`), Python in-memory compile (no __pycache__ written), CLI
+#     launcher shebang/executable and .gitignore exception
 #   - git hygiene: no tracked/staged __pycache__, .pyc, or generated SDK payload
 #   - manifests of all four templates validate via validate-manifest.py
 #
@@ -64,7 +66,15 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/scripts/validate-manifest.py sdk/scripts/validate-templates.sh \
          sdk/cmake/PlayOSShaders.cmake sdk/cmake/playos-toolchain.cmake \
          sdk/meson/playos-cross.ini.in sdk/perf/playos_perf.h sdk/perf/test_playos_perf.c \
-         sdk/pkgconfig/playos.pc; do
+         sdk/pkgconfig/playos.pc \
+         sdk/bin/playos \
+         sdk/py/playos_cli/__init__.py sdk/py/playos_cli/cli.py \
+         sdk/py/playos_cli/templates.py sdk/py/playos_cli/manifest.py \
+         sdk/py/playos_cli/build.py sdk/py/playos_cli/run.py \
+         sdk/py/playos_cli/doctor.py sdk/py/playos_cli/sdk_info.py \
+         sdk/py/playos_cli/errors.py \
+         sdk/py/playos_cli/schemas/game-manifest-v1.json \
+         sdk/tests/test_playos_cli.py; do
     need_file "$f"
 done
 need_dir sdk/frameworks-src/cglm
@@ -141,6 +151,8 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            '0.7.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
            'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' \
            'cloud-services.md' 'sdl3-porting.md' 'meson/playos-cross.ini.in' \
+           '## playos CLI' 'playos build' 'playos new' 'playos doctor' \
+           'playos run' 'Exit codes' \
            '## Troubleshooting'; do
     has_token docs/sdk.md "$tok"
 done
@@ -155,15 +167,17 @@ done
 for tok in 'playos_cloud.h' 'cloud-demo' 'validate-manifest.py' 'leaderboards' 'achievements'; do
     has_token docs/cloud-services.md "$tok"
 done
-for tok in 'Platform Core' 'SDL3' 'raylib' 'templates/' 'docs/sdk.md' 'Planned'; do
+for tok in 'Platform Core' 'SDL3' 'raylib' 'templates/' 'docs/sdk.md' 'Planned' \
+           'sdk/bin/playos' 'bin/playos" build' 'sdk/tests'; do
     has_token README.md "$tok"
 done
-for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh'; do
+for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh' 'sdk/bin/playos'; do
     has_token AGENTS.md "$tok"
 done
 for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
     has_token "templates/$tpl/README.md" 'PLAYOS_SDK'
     has_token "templates/$tpl/README.md" 'docs/graphics.md'
+    has_token "templates/$tpl/README.md" 'bin/playos" build'
 done
 has_token templates/raylib-game/README.md 'raylib-playos'
 has_token templates/gl-wsi/README.md 'gl46'
@@ -171,6 +185,7 @@ has_token templates/vulkan-wsi/README.md 'SPIR-V'
 has_token templates/sdl3-game/README.md 'Meson'
 has_token templates/sdl3-game/README.md 'playos_sdl'
 has_token sdk/scripts/validate-templates.sh 'sdl3-game'
+has_token .gitignore '!sdk/bin/playos'
 
 # ── 5. Documented active script/template/scaffolding paths exist ─────────────
 section "documented paths"
@@ -190,7 +205,7 @@ for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
         if [ ! -e "$rel" ]; then
             fail "$f: documented SDK path does not exist: $ref"
         fi
-    done < <(grep -oE '(sdk/(scripts|cmake|meson|frameworks-src|perf)/[A-Za-z0-9_./-]+)' "$f" \
+    done < <(grep -oE '(sdk/(scripts|cmake|meson|frameworks-src|perf|bin|py|tests)/[A-Za-z0-9_./-]+)' "$f" \
              | sed 's|^sdk/||' | grep -vE '^-$|/$' | sort -u)
 done
 # canonical template references must exist (all four are also required files above)
@@ -275,10 +290,16 @@ PY
     then ok; else fail "python compile failed: $1"; fi
 }
 py_compile sdk/scripts/validate-manifest.py
+py_compile sdk/bin/playos
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     py_compile "$f"
-done < <(find tools/playos-dev -maxdepth 2 -name '*.py' -not -path '*/__pycache__/*' | sort)
+done < <(find sdk/py/playos_cli sdk/tests tools/playos-dev -maxdepth 3 -name '*.py' \
+         -not -path '*/__pycache__/*' | sort)
+if [ -x sdk/bin/playos ]; then ok; else fail "sdk/bin/playos is not executable"; fi
+if [ "$(head -n 1 sdk/bin/playos)" = '#!/usr/bin/env python3' ]; then ok; else
+    fail "sdk/bin/playos: expected #!/usr/bin/env python3 shebang"
+fi
 
 # ── 9. Git hygiene: no committed/staged pycache or generated SDK payload ─────
 section "git hygiene"
@@ -300,6 +321,11 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     if [ -z "$pc_tracked" ]; then ok; else
         fail "generated pkg-config files tracked: $(printf '%s' "$pc_tracked" | tr '\n' ' ')"
     fi
+    if git -C "$ROOT" check-ignore -q sdk/bin/playos; then
+        fail "sdk/bin/playos is ignored by .gitignore"
+    else
+        ok
+    fi
 else
     note "not a git checkout; skipping tracked/staged artifact checks"
 fi
@@ -315,6 +341,8 @@ for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
 done
 need_file .github/workflows/sdk-verify.yml
 has_token .github/workflows/sdk-verify.yml 'check-sdk-docs.sh'
+has_token .github/workflows/sdk-verify.yml 'unittest'
+has_token .github/workflows/sdk-verify.yml 'sdk/bin/playos'
 
 printf '\ncheck-sdk-docs: %d checks, %d failure(s)\n' "$checks" "$fails"
 [ "$fails" -eq 0 ]

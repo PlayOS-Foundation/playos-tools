@@ -11,17 +11,20 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   cglm 0.9.7, static `playos_sdl` bridge; CMake/Meson device builds; cloud manifest
   validation (`sdk/scripts/validate-manifest.py`); `smoke.sh`, `validate-templates.sh`,
   `test-playos-sdl.sh`.
+- `sdk/bin/playos` + `sdk/py/playos_cli/` — unified CLI (Sprint 91): `templates list`,
+  `new`, `validate`, `build`, `run` (desktop/emulator), `test`, `doctor`, `sdk info`;
+  stdlib only; `--json` one-object contract; exit 0/1/2; tests in `sdk/tests/`.
 - `templates/` — `gl-wsi`, `raylib-game`, `sdl3-game` (Meson), `vulkan-wsi`.
 - `docs/` — `sdk.md`, `graphics.md`, `sdl3-porting.md`, `cloud-services.md`,
   `benchmarking.md`.
-- `tools/check-sdk-docs.sh` — doc/path/skill/syntax truth check (runs in
-  `.github/workflows/sdk-verify.yml`).
+- `tools/check-sdk-docs.sh` — doc/path/skill/syntax truth check; CLI unit tests and smoke
+  run in `.github/workflows/sdk-verify.yml`.
 
-## Planned (Sprints 91–95, not implemented yet)
+## Planned (Sprints 92–95, not implemented yet)
 
-Unified `playos` CLI, standalone versioned SDK bundle, `.gpk` packaging/store tooling,
-dev device deploy/run/log loop, deeper cookbook/API/agent content. Do not present them as
-available.
+Standalone versioned SDK bundle, `.gpk` packaging/store tooling, dev device deploy/run/log
+loop (`run --profile device` is S94), deeper cookbook/API/agent content. Do not present them
+as available.
 
 ## Rules for changes here
 

@@ -26,6 +26,10 @@ the tooling.
   `sdl3-game` (SDL3 + Meson + `playos_sdl`).
 - **`ports/`** — engine ports built entirely with the SDK; `ports/taisei` is the SDL3
   worked example.
+- **`sdk/bin/playos`** + **`sdk/py/playos_cli/`** — the unified PlayOS CLI (Sprint 91):
+  `templates list`, `new`, `validate`, `build`, `run` (desktop/emulator), `test`, `doctor`
+  and `sdk info`, with stdlib-Python-only implementation, one JSON object per `--json`
+  invocation (success or failure) and stable exit codes. Host tests live in `sdk/tests/`.
 - **`tools/`** — `playos-dev` CLI/MCP (device deploy, logs, screenshots, input injection,
   profiling), protocol sync, and `check-sdk-docs.sh` (SDK doc/path/skill truth check).
 - **`docs/`** — canonical SDK documentation:
@@ -46,7 +50,15 @@ export PLAYOS_SDK=/path/to/playos-tools/sdk
 # Populate/refresh the SDK from a completed image build:
 cd /path/to/playos-refdistro && scripts/export-sdk.sh output/ally
 
-# Build a project for each profile (one source, three builds):
+# Unified CLI (Sprint 91) — create, validate, build, test:
+"$PLAYOS_SDK/bin/playos" templates list
+"$PLAYOS_SDK/bin/playos" new raylib-game ~/playos-games/my-game
+"$PLAYOS_SDK/bin/playos" validate ~/playos-games/my-game
+"$PLAYOS_SDK/bin/playos" build ~/playos-games/my-game --profile device
+"$PLAYOS_SDK/bin/playos" test ~/playos-games/my-game
+"$PLAYOS_SDK/bin/playos" doctor --json
+
+# Build a project with the underlying scripts (one source, three profiles):
 "$PLAYOS_SDK/scripts/build-device.sh"  my-game
 "$PLAYOS_SDK/scripts/build-desktop.sh" my-game
 "$PLAYOS_SDK/scripts/build-emulator.sh" my-game
@@ -58,7 +70,8 @@ python3 "$PLAYOS_SDK/scripts/validate-manifest.py" my-game/manifest.json my-game
 # Full exported-SDK smoke (samples, templates, SDL3 bridge host tests):
 "$PLAYOS_SDK/scripts/smoke.sh"
 
-# SDK doc/path/skill consistency check (no exported SDK needed):
+# CLI host tests and SDK doc/path/skill consistency check (no exported SDK needed):
+python3 -m unittest discover -s sdk/tests
 tools/check-sdk-docs.sh
 ```
 
@@ -68,13 +81,15 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 
 ## Implemented now vs planned
 
-- **Available now (S90)**: layered SDK export, three build profiles, CMake/Meson device
+- **Available now (S91)**: layered SDK export, three build profiles, CMake/Meson device
   builds, raylib ES3/GL43 and SDL3 frameworks, `playos_sdl` bridge, cloud manifest
-  validation, four templates, Taisei port, SDK docs/skills truth check and CI workflow.
-- **Planned (Sprints 91–95)**: unified `playos` CLI (`templates/new/validate/build/run/test`,
-  `--json`/exit codes), standalone versioned SDK bundle, deterministic `.gpk`
-  packaging/signing and store tooling, dev device deploy/run/log loop, deeper
-  cookbook/API/agent content. Do not document these as available before they ship.
+  validation, four templates, Taisei port, SDK docs/skills truth check and CI workflow, and
+  the unified `playos` CLI (`templates/new/validate/build/run/test/doctor/sdk info`, JSON +
+  exit codes) with host tests and extended CI.
+- **Planned (Sprints 92–95)**: standalone versioned SDK bundle, deterministic `.gpk`
+  packaging/signing and store tooling, dev device deploy/run/log loop (`run --profile device`
+  is intentionally not implemented until S94), deeper cookbook/API/agent content. Do not
+  document these as available before they ship.
 
 ## Reference
 

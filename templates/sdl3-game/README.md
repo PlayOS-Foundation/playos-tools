@@ -22,6 +22,16 @@ $PLAYOS_SDK/scripts/build-device.sh . build-device
 $PLAYOS_SDK/scripts/build-emulator.sh . build-emulator --timeout 60
 ```
 
+Or with the unified PlayOS CLI (Meson-only template: device/emulator profiles only —
+there is no desktop profile):
+
+```sh
+"$PLAYOS_SDK/bin/playos" new sdl3-game my-game
+"$PLAYOS_SDK/bin/playos" build my-game --profile device
+"$PLAYOS_SDK/bin/playos" build my-game --profile emulator   # build-only
+"$PLAYOS_SDK/bin/playos" run my-game --profile emulator     # boots QEMU
+```
+
 `build-device.sh` detects `meson.build` when there is no `CMakeLists.txt` and
 resolves `$PLAYOS_SDK/meson/playos-cross.ini.in` into `<build>/.playos-cross.ini`
 with absolute SDK paths (no Meson `sys_root`; the toolchain wrapper already

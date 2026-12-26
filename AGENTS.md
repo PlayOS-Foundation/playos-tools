@@ -16,10 +16,18 @@ package format) is specified in `playos-spec`; this repository implements the to
   `scripts/`, `sdk/pkgconfig/playos.pc`, `sdk/perf/`), optional **raylib 6.0** (ES3 +
   desktop GL 4.3) and **SDL3 3.4.20** frameworks with closure + cglm 0.9.7 + static
   `playos_sdl` bridge.
+- **CLI (S91)**: `sdk/bin/playos` (executable Python 3 launcher) + `sdk/py/playos_cli/`
+  (stdlib only) with `templates list`, `new`, `validate` (`--installed`), `build`, `run`
+  (desktop/emulator), `test`, `doctor`, `sdk info`; `--json` emits one JSON object on stdout
+  for success and failure; stable exit codes (0/1/2). Tests in `sdk/tests/`.
+  `sdk/py/playos_cli/manifest.py` is the single manifest validator (bundled
+  `schemas/game-manifest-v1.json`); `sdk/scripts/validate-manifest.py` is a thin
+  compatible wrapper.
 - **Build scripts**: `sdk/scripts/build-{device,desktop,emulator}.sh` (CMake, or Meson for
   device/emulator when there is no `CMakeLists.txt`), `smoke.sh`,
   `validate-templates.sh`, `test-playos-sdl.sh`, `validate-manifest.py` (manifest v1 +
-  `leaderboards`/`achievements`, S112), `lib-meson-device.sh`.
+  `leaderboards`/`achievements`, S112; delegates to `playos_cli.manifest`),
+  `lib-meson-device.sh`.
 - **Templates**: four canonical starters — `gl-wsi`, `raylib-game`, `sdl3-game` (Meson),
   `vulkan-wsi`.
 - **Docs**: `docs/sdk.md`, `docs/graphics.md`, `docs/sdl3-porting.md`,
@@ -28,19 +36,20 @@ package format) is specified in `playos-spec`; this repository implements the to
   (`playos-sdk`, `playos-raylib`, `playos-build-release`, `ally-images`, `rogallydeveloper`)
   with user shims in `~/.kimi-code/skills/`. Skills point at canonical
   `playos-tools/templates/`; do not bundle divergent templates in a skill.
-- **CI**: `.github/workflows/sdk-verify.yml` runs `tools/check-sdk-docs.sh` (doc/path/
-  syntax checks; no exported SDK). Full `smoke.sh`/`validate-templates.sh` stay manual/
-  self-hosted until the SDK bundle (S92).
+- **CI**: `.github/workflows/sdk-verify.yml` runs the CLI unit tests + headless CLI smoke,
+  `tools/check-sdk-docs.sh` (doc/path/syntax checks) and template manifest validation (no
+  exported SDK). Full `smoke.sh`/`validate-templates.sh` stay manual/self-hosted until the
+  SDK bundle (S92).
 
-## Planned (Sprints 91–95) — not implemented
+## Planned (Sprints 92–95) — not implemented
 
-- Unified `playos` CLI (`templates/new/validate/build/run/test/doctor`, `--json` contract).
 - Standalone versioned SDK bundle + manifest/checksums + release publication.
 - Deterministic `.gpk` packaging/signing and static store tooling.
-- Dev device atomic deploy/run/log loop (retiring manual tar/SSH).
+- Dev device atomic deploy/run/log loop (retiring manual tar/SSH; `run --profile device`
+  exits 2 with a pointer to S94).
 - Deeper cookbook/API/quickstart content and richer starters.
 
-Do not document planned commands/tools as available; label them “planned (S91–S95)”.
+Do not document planned commands/tools as available; label them “planned (S92–S95)”.
 
 ## Golden rules
 

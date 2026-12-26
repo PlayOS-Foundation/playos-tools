@@ -9,6 +9,7 @@ on:
       - 'templates/**'
       - 'sdk/**'
       - 'tools/**'
+      - '.gitignore'
       - '.github/**'
   pull_request:
     paths:
@@ -18,14 +19,30 @@ on:
       - 'templates/**'
       - 'sdk/**'
       - 'tools/**'
+      - '.gitignore'
       - '.github/**'
   workflow_dispatch:
 
 jobs:
   doc-truth:
     runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
+
+      - name: CLI unit tests (no exported SDK)
+        run: python3 -m unittest discover -s sdk/tests -v
+
+      - name: CLI smoke (no exported SDK)
+        run: |
+          sdk/bin/playos --help >/dev/null
+          sdk/bin/playos --version
+          sdk/bin/playos sdk info --json
+          sdk/bin/playos templates list --json
+          for t in templates/*/; do
+            sdk/bin/playos validate "$t" --json
+          done
 
       - name: SDK doc/path/skill/syntax check
         run: bash tools/check-sdk-docs.sh

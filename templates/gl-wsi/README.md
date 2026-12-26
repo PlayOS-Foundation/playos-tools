@@ -16,6 +16,15 @@ $PLAYOS_SDK/scripts/build-device.sh . build-gl46 -DPLAYOS_GL_API=gl46 # desktop 
 $PLAYOS_SDK/scripts/build-desktop.sh . build-desktop                 # host window
 ```
 
+Or with the unified PlayOS CLI:
+
+```sh
+"$PLAYOS_SDK/bin/playos" new gl-wsi my-game
+"$PLAYOS_SDK/bin/playos" build my-game --profile device
+"$PLAYOS_SDK/bin/playos" build my-game --profile device --variant gl46
+"$PLAYOS_SDK/bin/playos" build my-game --profile desktop
+```
+
 Runtime shaders are in `resources/` (loaded relative to the game working directory). Stage a
 device payload with `bin/game`, `manifest.json`, `assets/icon.png`, and `resources/` under
 `/data/games/<id>/` (see `playos-refdistro/.kimi-code/skills/rogallydeveloper/SKILL.md`).

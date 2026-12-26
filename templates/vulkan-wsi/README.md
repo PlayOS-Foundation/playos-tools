@@ -16,6 +16,14 @@ $PLAYOS_SDK/scripts/build-device.sh . build-device
 $PLAYOS_SDK/scripts/build-desktop.sh . build-desktop   # optional host build
 ```
 
+Or with the unified PlayOS CLI (no variant; desktop supported when host Vulkan is present):
+
+```sh
+"$PLAYOS_SDK/bin/playos" new vulkan-wsi my-game
+"$PLAYOS_SDK/bin/playos" build my-game --profile device
+"$PLAYOS_SDK/bin/playos" build my-game --profile desktop
+```
+
 The build writes SPIR-V to `build-device/resources/tri.vert.spv` and `tri.frag.spv`; the
 program loads them from `resources/` relative to the working directory. Stage a device
 payload with `bin/game`, `manifest.json`, `assets/icon.png`, and the generated `resources/`

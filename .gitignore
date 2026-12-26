@@ -448,3 +448,8 @@ sdk/pkgconfig/wayland-client.pc
 sdk/pkgconfig/wayland-egl.pc
 sdk/pkgconfig/alsa.pc
 sdk/pkgconfig/wayland-protocols.pc
+
+# Keep the committed PlayOS SDK CLI launcher (the Visual Studio **/[Bb]in/* rule above
+# would otherwise ignore sdk/bin/playos).
+!sdk/bin/
+!sdk/bin/playos
