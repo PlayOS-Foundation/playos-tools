@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://playos.foundation/schemas/catalog-v1.json",
+  "title": "PlayOS Store Catalog v1",
+  "description": "Signed catalog document served by a PlayOS store source (Part XI — Cloud and Marketplace). The signature field is computed over the canonical JSON (sorted keys) with signature omitted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "catalog_version",
+    "store_id",
+    "generated_at",
+    "items",
+    "signature"
+  ],
+  "properties": {
+    "catalog_version": { "const": 1 },
+    "store_id": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "app_id", "type", "version", "size", "sha256", "url", "min_api"
+        ],
+        "properties": {
+          "app_id": { "type": "string" },
+          "type": { "type": "string", "enum": ["game", "theme"] },
+          "version": { "type": "string" },
+          "size": { "type": "integer", "minimum": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "url": { "type": "string", "format": "uri" },
+          "min_api": { "type": "integer", "minimum": 1 },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "icon_url": { "type": "string", "format": "uri" }
+        }
+      }
+    },
+    "signature": { "type": "string" }
+  }
+}

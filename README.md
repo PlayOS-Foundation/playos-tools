@@ -30,6 +30,11 @@ the tooling.
   `templates list`, `new`, `validate`, `build`, `run` (desktop/emulator), `test`, `doctor`
   and `sdk info`, with stdlib-Python-only implementation, one JSON object per `--json`
   invocation (success or failure) and stable exit codes. Host tests live in `sdk/tests/`.
+- **`.gpk` packaging and static stores (Sprint 93)** — `sdk/py/playos_cli/package.py`,
+  `store.py`, `ed25519.py` (stdlib-only RFC 8032) and the `playos pkg package|verify|inspect`,
+  `playos store keygen|init|add|sign-catalog|verify|serve` and `playos publish` commands:
+  deterministic GPK1 packages, Merkle hashes, dev-key signing/verification, signed catalogs
+  and a dev/LAN HTTP store. See [`docs/packaging.md`](docs/packaging.md).
 - **`tools/`** — `playos-dev` CLI/MCP (device deploy, logs, screenshots, input injection,
   profiling), protocol sync, and `check-sdk-docs.sh` (SDK doc/path/skill truth check).
 - **`docs/`** — canonical SDK documentation:
@@ -58,6 +63,13 @@ cd /path/to/playos-refdistro && scripts/export-sdk.sh output/ally
 "$PLAYOS_SDK/bin/playos" test ~/playos-games/my-game
 "$PLAYOS_SDK/bin/playos" doctor --json
 
+# Package and static store (Sprint 93):
+"$PLAYOS_SDK/bin/playos" pkg package ~/playos-games/my-game my-game.gpk --json
+"$PLAYOS_SDK/bin/playos" pkg verify my-game.gpk
+"$PLAYOS_SDK/bin/playos" store init my-store --store-id community
+"$PLAYOS_SDK/bin/playos" store add my-store my-game.gpk --base-url https://store.example/
+"$PLAYOS_SDK/bin/playos" store verify my-store
+
 # Build a project with the underlying scripts (one source, three profiles):
 "$PLAYOS_SDK/scripts/build-device.sh"  my-game
 "$PLAYOS_SDK/scripts/build-desktop.sh" my-game
@@ -81,19 +93,21 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 
 ## Implemented now vs planned
 
-- **Available now (S91)**: layered SDK export, three build profiles, CMake/Meson device
+- **Available now (S93)**: layered SDK export, three build profiles, CMake/Meson device
   builds, raylib ES3/GL43 and SDL3 frameworks, `playos_sdl` bridge, cloud manifest
-  validation, four templates, Taisei port, SDK docs/skills truth check and CI workflow, and
+  validation, four templates, Taisei port, SDK docs/skills truth check and CI workflow,
   the unified `playos` CLI (`templates/new/validate/build/run/test/doctor/sdk info`, JSON +
-  exit codes) with host tests and extended CI.
-- **Planned (Sprints 92–95)**: standalone versioned SDK bundle, deterministic `.gpk`
-  packaging/signing and store tooling, dev device deploy/run/log loop (`run --profile device`
-  is intentionally not implemented until S94), deeper cookbook/API/agent content. Do not
+  exit codes), and `.gpk` packaging/signing + static store v1 tooling (`pkg`, `store`,
+  `publish`; see [`docs/packaging.md`](docs/packaging.md)).
+- **Planned (Sprints 92, 94–95)**: standalone versioned SDK bundle, dev device
+  deploy/run/log loop (`run --profile device` is intentionally not implemented until S94),
+  deeper cookbook/API/agent content and an on-device `.gpk` store client (future). Do not
   document these as available before they ship.
 
 ## Reference
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
+- Packaging and static stores: [`docs/packaging.md`](docs/packaging.md)
 - Graphics capabilities/porting: [`docs/graphics.md`](docs/graphics.md)
 - SDK specs and sprints 90–95: `playos-spec/src/sprints/Sprint-90.md`–`Sprint-95.md`;
   memory map `playos-memorymap/MODULES/sdk.md`.

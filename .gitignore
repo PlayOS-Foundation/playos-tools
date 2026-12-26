@@ -453,3 +453,8 @@ sdk/pkgconfig/wayland-protocols.pc
 # would otherwise ignore sdk/bin/playos).
 !sdk/bin/
 !sdk/bin/playos
+
+# Sprint 93: generated .gpk packages and store secrets (test artifacts live in temp dirs)
+*.gpk
+store.key.sec
+store.key.pub

@@ -44,6 +44,39 @@ jobs:
             sdk/bin/playos validate "$t" --json
           done
 
+      - name: Package/store round-trip smoke (no exported SDK)
+        run: |
+          work="$RUNNER_TEMP/s93"
+          rm -rf "$work"
+          mkdir -p "$work/proj/bin" "$work/proj/assets"
+          printf '#!/bin/sh\nexit 0\n' > "$work/proj/bin/game"
+          chmod +x "$work/proj/bin/game"
+          cp templates/gl-wsi/assets/icon.png "$work/proj/assets/icon.png"
+          python3 - "$work/proj/manifest.json" <<'PY'
+          import json, sys
+          manifest = {
+              "id": "com.example.smoke",
+              "name": "Smoke",
+              "version": "1.0.0",
+              "executable": "bin/game",
+              "api_version": 1,
+              "architecture": "x86_64",
+              "description": "CI smoke package",
+              "icon": "assets/icon.png",
+          }
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(manifest, f)
+          PY
+          sdk/bin/playos pkg package "$work/proj" "$work/smoke.gpk" --json
+          sdk/bin/playos pkg verify "$work/smoke.gpk" --key "$HOME/.playos/dev-key.pub" --json
+          sdk/bin/playos store init "$work/store" --store-id ci
+          sdk/bin/playos store add "$work/store" "$work/smoke.gpk" \
+            --base-url https://store.example/ --key "$HOME/.playos/dev-key.pub"
+          sdk/bin/playos store verify "$work/store" --json
+          sdk/bin/playos publish --store "$work/store" "$work/smoke.gpk" \
+            --base-url https://store.example/ --key "$HOME/.playos/dev-key.pub"
+          sdk/bin/playos store verify "$work/store"
+
       - name: SDK doc/path/skill/syntax check
         run: bash tools/check-sdk-docs.sh
 

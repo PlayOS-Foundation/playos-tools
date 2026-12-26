@@ -38,6 +38,10 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Test (validate + build) | `"$PLAYOS_SDK/bin/playos" test my-game` |
 | Check SDK/host health | `"$PLAYOS_SDK/bin/playos" doctor --json` |
 | SDK info | `"$PLAYOS_SDK/bin/playos" sdk info --json` |
+| Build a `.gpk` package | `"$PLAYOS_SDK/bin/playos" pkg package my-game my-game.gpk` |
+| Verify / inspect a `.gpk` | `"$PLAYOS_SDK/bin/playos" pkg verify my-game.gpk` / `pkg inspect my-game.gpk` |
+| Create/verify a static store | `"$PLAYOS_SDK/bin/playos" store init my-store` / `store verify my-store` |
+| Publish to a v1 store | `"$PLAYOS_SDK/bin/playos" publish --store my-store my-game.gpk` |
 | Build a device (musl) binary | `"$PLAYOS_SDK/scripts/build-device.sh" my-game` |
 | Build a desktop (host) binary | `"$PLAYOS_SDK/scripts/build-desktop.sh" my-game` |
 | Build and boot in QEMU | `"$PLAYOS_SDK/scripts/build-emulator.sh" my-game` |
@@ -49,11 +53,12 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Doc/path/skill truth check | `tools/check-sdk-docs.sh` (from `playos-tools`) |
 | Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|sdl3-game>` |
 
-Implemented today: the unified `playos` CLI (Sprint 91), the commands above, the four
-templates and the engine-agnostic SDK scripts. **Planned, not yet available** (Sprints
-92–95): a standalone versioned SDK bundle, `.gpk` packaging/store tooling, a device
-deploy/run/log loop (`run --profile device` is Sprint 94) and deeper quickstart/cookbook
-content. See [`../README.md`](../README.md).
+Implemented today: the unified `playos` CLI (Sprint 91), `.gpk` packaging and static store
+v1 tooling (Sprint 93), the commands above, the four templates and the engine-agnostic SDK
+scripts. **Planned, not yet available** (Sprints 92, 94–95): a standalone versioned SDK
+bundle, a device deploy/run/log loop (`run --profile device` is Sprint 94), deeper
+quickstart/cookbook content and an on-device `.gpk` store client. See
+[`../README.md`](../README.md).
 
 ## playos CLI (Sprint 91)
 
@@ -88,7 +93,10 @@ is written to stdout for success **and** failure (`{"ok": true, ...}` or
 `{"ok": false, "error": {"code", "message", "hint?"}, "errors": [...]}`); diagnostics and
 delegated build/runner logs go to stderr (or a bounded `log_tail` field). Exit codes:
 `0` success; `2` usage/invalid arguments/unknown template/unsupported profile or variant;
-`1` validation/build/runtime/environment/doctor failure.
+`1` validation/build/runtime/environment/doctor failure. Packaging/store commands use
+additional command-specific codes per the spec: `pkg package` `2` invalid manifest, `3`
+packaging error, `4` signing error; `pkg verify` `1` verification failure; `store *`/`publish`
+`1` verification/runtime failure and `2` usage/unsupported (`--token`/store URL).
 
 `playos_cli/manifest.py` is the single manifest validator implementation; it bundles
 `sdk/py/playos_cli/schemas/game-manifest-v1.json` (pinned SHA-256, tested against the spec
@@ -104,11 +112,53 @@ export PLAYOS_SDK=/path/to/playos-tools/sdk
 "$PLAYOS_SDK/bin/playos" test ~/playos-games/my-game
 ```
 
+## Packaging and static stores (Sprint 93)
+
+Deterministic `.gpk` packages and v1 static stores are implemented by `playos pkg`,
+`playos store` and `playos publish` (full guide:
+[`packaging.md`](packaging.md)). On-device `.gpk` install remains future work (S24+).
+
+```sh
+P="$PLAYOS_SDK/bin/playos"
+"$P" pkg package my-game my-game.gpk --json     # manifest.executable must be in the project
+"$P" pkg verify my-game.gpk                     # structure → header → compat → signature → sha256 → merkle
+"$P" pkg inspect my-game.gpk --files
+"$P" store init my-store --store-id community
+"$P" store add my-store my-game.gpk --base-url https://store.example/
+"$P" store verify my-store
+"$P" store serve my-store --host 0.0.0.0 --port 8080
+"$P" publish --store my-store my-game.gpk --base-url https://store.example/
+```
+
+- **Format:** `GPK1` container, canonical JSON (sorted keys, compact separators, UTF-8, no
+  trailing newline), files sorted byte-wise, `manifest.json` blob canonicalized from
+  `installed_manifest`, Merkle leaves `SHA256(path || 0x00 || blob)`, raw 64-byte Ed25519
+  signature over the bytes before `sig_len`. No timestamps/modes/compression → identical
+  inputs produce byte-identical packages.
+- **Ed25519 is stdlib-only** (vendored RFC 8032 implementation) and streams large packages;
+  no `cryptography` dependency.
+- **Keys:** secret files are 64-hex seeds (`0600`); public files are raw 32 bytes (hex/base64
+  accepted). `pkg package` uses `--key` > `PLAYOS_DEV_KEY` > `~/.playos/dev-key.sec`
+  (created on first use with sibling `dev-key.pub`); `pkg verify` defaults to the bundled dev
+  key (byte-equal to `playos-init/src/security/game_key.h`); `--key` overrides both.
+- **Verify error codes:** `unsupported_format`, `invalid_structure`, `invalid_header`,
+  `invalid_manifest`, `manifest_missing`, `manifest_mismatch`, `unsafe_path`,
+  `duplicate_path`, `unsupported_type`, `api_too_new`, `arch_mismatch`, `invalid_signature`,
+  `size_mismatch`, `hash_mismatch`, `bad_merkle`.
+- **Static store v1:** `catalog.json` per `catalog-v1.json` (including `min_api`), item
+  `sha256` is the `.gpk` file digest, signature is base64 Ed25519 over canonical JSON with
+  `signature` omitted, `generated_at` overridable via `--generated-at`/`SOURCE_DATE_EPOCH`.
+  `publish` v1 accepts only a local store directory; `--token` (hosted v2) and `--store <url>`
+  return explicit unsupported errors.
+- **Exit codes:** `pkg package` 0/2/3/4 (ok/invalid manifest/packaging/signing),
+  `pkg verify` 0/1/2, `store *` 0/1/2, `publish` 0/1/2. See `docs/packaging.md`.
+
 ### SDK/image compatibility
 
 | Component | Current | Notes |
 |---|---|---|
 | `playos` CLI | `0.1.0` (Sprint 91) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
+| `.gpk` packaging / store v1 | Sprint 93 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device install future |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
 | `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 7` |
 | `libplayos` | `0.7.0` (`libplayos.so.0`) | cloud services (S112) added in 0.7.0 |
@@ -567,6 +617,10 @@ is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
 | `desktop profile is not supported for Meson projects` | `sdl3-game` has no desktop profile | use `--profile device` or `--profile emulator` |
 | `run --profile device is not implemented until Sprint 94` | device deploy lands in S94 | use `playos-dev`/`rogallydeveloper` for the Ally |
 | `api_version N is greater than SDK PLAYOS_API_VERSION` | manifest targets a newer API | set `api_version` ≤ the SDK's `PLAYOS_API_VERSION` (currently 1) |
+| `manifest executable not found in project files` (pkg package) | `bin/game` not staged in the project | build/stage the executable before `playos pkg package` |
+| `invalid_signature` (pkg verify) | package signed with a non-dev key or tampered | pass `--key <pub>` (e.g. `~/.playos/dev-key.pub`) or sign with the repo dev key |
+| `store_not_initialized` | no `catalog.json`/keys in the store dir | run `playos store init <dir>` |
+| `unsupported_store_url` / `publish_hosted_unsupported` | v1 static stores only | pass a local store directory; hosted `--token` is not implemented |
 | `glslangValidator not found` | missing host shader compiler | `apt install glslang-tools` (or set `PLAYOS_SPIRV_COMPILER`) |
 | `cglm/types.h: No such file` / doubled SDK paths | Buildroot `host/bin/pkg-config` injects a sysroot | use host `pkg-config` / the generated cross file; do not add Buildroot `host/bin` before `/usr/bin` for port builds |
 | Meson configure fails in a port | system Meson too old (`1.3.2`) | put `output/<target>/host/bin` first on `PATH` (Meson 1.12.1) or `pipx install meson`; needs >= 1.10 for Taisei |

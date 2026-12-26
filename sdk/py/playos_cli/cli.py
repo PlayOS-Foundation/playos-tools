@@ -5,7 +5,8 @@ import json
 import os
 import sys
 
-from . import __version__, build, doctor, manifest, run, sdk_info, templates
+from . import (__version__, build, doctor, manifest, package, run, sdk_info,
+               store, templates)
 from .errors import CliError
 
 _JSON_MODE = False
@@ -104,6 +105,85 @@ def build_parser():
                                 parser_class=PlayOSArgumentParser)
     p_info = ssub.add_parser("info", help="show SDK root/version/template information")
     _add_json(p_info)
+
+    # pkg package|verify|inspect
+    p_pkg = sub.add_parser("pkg", help="build, verify and inspect .gpk packages")
+    pkg_sub = p_pkg.add_subparsers(dest="pkg_action", required=True,
+                                   parser_class=PlayOSArgumentParser)
+    p_pkg_package = pkg_sub.add_parser(
+        "package", help="build a deterministic .gpk from a project directory")
+    p_pkg_package.add_argument("project", help="project directory")
+    p_pkg_package.add_argument("output", help="output .gpk path")
+    p_pkg_package.add_argument("--key", dest="key",
+                               help="Ed25519 signing key (seed) file")
+    _add_json(p_pkg_package)
+
+    p_pkg_verify = pkg_sub.add_parser("verify", help="verify a .gpk package")
+    p_pkg_verify.add_argument("file", help="package file")
+    p_pkg_verify.add_argument("--key", dest="key",
+                              help="Ed25519 public key file (default: bundled dev key)")
+    p_pkg_verify.add_argument("--arch", default="x86_64",
+                              help="expected target architecture (default: x86_64)")
+    _add_json(p_pkg_verify)
+
+    p_pkg_inspect = pkg_sub.add_parser("inspect", help="print package header/files")
+    p_pkg_inspect.add_argument("file", help="package file")
+    p_pkg_inspect.add_argument("--files", action="store_true",
+                               help="print only the file list")
+    _add_json(p_pkg_inspect)
+
+    # store keygen|init|add|sign-catalog|verify|serve
+    p_store = sub.add_parser("store", help="static store v1 tooling")
+    store_sub = p_store.add_subparsers(dest="store_action", required=True,
+                                       parser_class=PlayOSArgumentParser)
+    p_skeygen = store_sub.add_parser("keygen", help="generate a store Ed25519 keypair")
+    p_skeygen.add_argument("store_dir", help="store directory")
+    p_skeygen.add_argument("--force", action="store_true")
+    _add_json(p_skeygen)
+
+    p_sinit = store_sub.add_parser("init", help="create a static store skeleton")
+    p_sinit.add_argument("store_dir", help="store directory")
+    p_sinit.add_argument("--store-id", dest="store_id", help="catalog store_id")
+    _add_json(p_sinit)
+
+    p_sadd = store_sub.add_parser("add", help="verify and add a .gpk to the catalog")
+    p_sadd.add_argument("store_dir", help="store directory")
+    p_sadd.add_argument("file", help="package file")
+    p_sadd.add_argument("--base-url", dest="base_url",
+                        help="base URL for package URLs (default: kept/default local URL)")
+    p_sadd.add_argument("--key", dest="key",
+                        help="package verification public key (default: dev key)")
+    _add_json(p_sadd)
+
+    p_ssign = store_sub.add_parser("sign-catalog", help="re-sign catalog.json")
+    p_ssign.add_argument("store_dir", help="store directory")
+    p_ssign.add_argument("--generated-at", dest="generated_at",
+                         help="deterministic timestamp YYYY-MM-DDTHH:MM:SSZ")
+    _add_json(p_ssign)
+
+    p_sverify = store_sub.add_parser("verify", help="verify catalog signature and items")
+    p_sverify.add_argument("store_dir", help="store directory")
+    p_sverify.add_argument("--key", dest="key",
+                           help="store public key file (default: store.key.pub)")
+    _add_json(p_sverify)
+
+    p_sserve = store_sub.add_parser("serve", help="serve the store over HTTP (dev/LAN)")
+    p_sserve.add_argument("store_dir", help="store directory")
+    p_sserve.add_argument("--host", default="0.0.0.0")
+    p_sserve.add_argument("--port", type=int, default=8080)
+    _add_json(p_sserve)
+
+    # publish
+    p_publish = sub.add_parser("publish", help="publish a .gpk to a v1 static store")
+    p_publish.add_argument("file", help="package file")
+    p_publish.add_argument("--store", required=True,
+                           help="local store directory (URLs are not supported in v1)")
+    p_publish.add_argument("--base-url", dest="base_url",
+                           help="override package base URL")
+    p_publish.add_argument("--key", dest="key",
+                           help="package verification public key (default: dev key)")
+    p_publish.add_argument("--token", help="hosted v2 token (not implemented)")
+    _add_json(p_publish)
 
     return parser
 
@@ -326,6 +406,128 @@ def cmd_test(args, env):
     return EXIT_OK if ok_all else EXIT_FAILURE
 
 
+def cmd_pkg(args, env):
+    action = args.pkg_action
+    if action == "package":
+        payload = package.package_project(args.project, args.output,
+                                          key=args.key, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"built {payload['output']}")
+            print(f"app: {payload['app_id']} {payload['version']} "
+                  f"files={payload['files']} size={payload['size']} "
+                  f"sha256={payload['sha256']}")
+            print(f"merkle_root: {payload['merkle_root']}")
+            print(f"signing key: {payload['signing_key']} "
+                  f"(public {payload['public_key_b64']})")
+        return EXIT_OK
+    if action == "verify":
+        payload = package.verify_package(args.file, key=args.key,
+                                         expected_arch=args.arch, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"gpk: {payload['app_id']} {payload['version']} "
+                  f"format=gpk-1  files={payload['files']}  size={payload['size']}")
+            for check in payload["checks"]:
+                detail = f" ({check['detail']})" if check.get("detail") else ""
+                print(f"  {check['name']}  OK{detail}")
+        return EXIT_OK
+    if action == "inspect":
+        payload = package.inspect_package(args.file)
+        if args.as_json:
+            _json_out(payload)
+        elif args.files:
+            for entry in payload["files"]:
+                print(entry["path"])
+        else:
+            print(json.dumps(payload["header"], indent=2, sort_keys=True))
+            print("\nfiles:")
+            for entry in payload["files"]:
+                print(f"  {entry['size']:>12}  {entry['sha256']}  {entry['path']}")
+        return EXIT_OK
+    raise CliError(f"unknown pkg action: {action}", code="usage",
+                   exit_code=EXIT_USAGE)
+
+
+def cmd_store(args, env):
+    action = args.store_action
+    if action == "keygen":
+        payload = store.store_keygen(args.store_dir, force=args.force)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"store key generated in {payload['store_dir']}")
+            print(f"public_key: {payload['public_key_b64']}")
+        return EXIT_OK
+    if action == "init":
+        payload = store.store_init(args.store_dir, store_id=args.store_id, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"initialized store {payload['store_dir']} "
+                  f"(store_id={payload['store_id']})")
+            print(f"public_key: {payload['public_key_b64']}")
+        return EXIT_OK
+    if action == "add":
+        payload = store.store_add(args.store_dir, args.file, base_url=args.base_url,
+                                  package_key=args.key, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"added {payload['filename']} ({payload['app_id']} "
+                  f"{payload['version']})")
+            print(f"catalog generated_at: {payload['generated_at']}")
+            print(f"public_key: {payload['public_key_b64']}")
+        return EXIT_OK
+    if action == "sign-catalog":
+        payload = store.store_sign_catalog(args.store_dir,
+                                           generated_at=args.generated_at, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"signed catalog {payload['store_dir']} "
+                  f"generated_at={payload['generated_at']} items={payload['items']}")
+            print(f"public_key: {payload['public_key_b64']}")
+        return EXIT_OK
+    if action == "verify":
+        payload = store.store_verify(args.store_dir, key=args.key)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"store: {payload['store_id']}  items={payload['items']}  "
+                  f"key={payload['key']}")
+            for check in payload["checks"]:
+                detail = f" ({check['detail']})" if check.get("detail") else ""
+                print(f"  {check['name']}  OK{detail}")
+        return EXIT_OK
+    if action == "serve":
+        store.store_serve(args.store_dir, host=args.host, port=args.port,
+                          json_mode=args.as_json)
+        return EXIT_OK
+    raise CliError(f"unknown store action: {action}", code="usage",
+                   exit_code=EXIT_USAGE)
+
+
+def cmd_publish(args, env):
+    if args.token:
+        raise CliError(
+            "publish --token (hosted v2 API) is not implemented in Sprint 93; "
+            "use a v1 static store directory",
+            code="publish_hosted_unsupported", exit_code=EXIT_USAGE,
+            hint="omit --token and pass --store <local-store-dir>")
+    payload = store.publish_package(args.store, args.file, base_url=args.base_url,
+                                    package_key=args.key, env=env)
+    if args.as_json:
+        _json_out(payload)
+    else:
+        print(f"published {payload['filename']} to {payload['store_dir']}")
+        print(f"catalog generated_at: {payload['generated_at']}")
+        print(f"public_key: {payload['public_key_b64']}")
+    return EXIT_OK
+
+
 def main(argv=None):
     global _JSON_MODE
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -359,6 +561,12 @@ def main(argv=None):
             return cmd_run(args, env)
         if args.command == "test":
             return cmd_test(args, env)
+        if args.command == "pkg":
+            return cmd_pkg(args, env)
+        if args.command == "store":
+            return cmd_store(args, env)
+        if args.command == "publish":
+            return cmd_publish(args, env)
         raise CliError(f"unknown command: {args.command}", code="usage",
                        exit_code=EXIT_USAGE)
     except CliError as exc:

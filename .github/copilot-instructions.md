@@ -14,22 +14,26 @@ Also read `AGENTS.md` and `docs/sdk.md`.
 - `sdk/bin/playos` + `sdk/py/playos_cli/` — unified CLI (Sprint 91): `templates list`,
   `new`, `validate`, `build`, `run` (desktop/emulator), `test`, `doctor`, `sdk info`;
   stdlib only; `--json` one-object contract; exit 0/1/2; tests in `sdk/tests/`.
+- `.gpk` packaging and static stores (Sprint 93): `playos pkg package|verify|inspect`,
+  `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish` v1 (local
+  static store only); vendored stdlib Ed25519; docs `docs/packaging.md`; no on-device
+  `.gpk` install client yet.
 - `templates/` — `gl-wsi`, `raylib-game`, `sdl3-game` (Meson), `vulkan-wsi`.
 - `docs/` — `sdk.md`, `graphics.md`, `sdl3-porting.md`, `cloud-services.md`,
-  `benchmarking.md`.
+  `packaging.md`, `benchmarking.md`.
 - `tools/check-sdk-docs.sh` — doc/path/skill/syntax truth check; CLI unit tests and smoke
   run in `.github/workflows/sdk-verify.yml`.
 
-## Planned (Sprints 92–95, not implemented yet)
+## Planned (Sprints 92, 94–95, not implemented yet)
 
-Standalone versioned SDK bundle, `.gpk` packaging/store tooling, dev device deploy/run/log
-loop (`run --profile device` is S94), deeper cookbook/API/agent content. Do not present them
-as available.
+Standalone versioned SDK bundle, dev device deploy/run/log loop (`run --profile device` is
+S94), deeper cookbook/API/agent content, on-device `.gpk` store client (S24+). Do not present
+them as available.
 
 ## Rules for changes here
 
-1. **Spec-conformant artifacts** — `.gpk` per the spec (planned S93); validate against
-   `playos-spec/schemas/`.
+1. **Spec-conformant artifacts** — `.gpk` per Part X (`package-format.md`) and store v1
+   catalogs per Part XIII/`catalog-v1.json`; validate against `playos-spec/schemas/`.
 2. **Engine-agnostic core** — no assumption of raylib or any single engine.
 3. **Cross-platform where practical** — Windows/macOS/Linux; SDK build hosts are Linux.
 4. **Spec first** — formats specified before tools depend on them.

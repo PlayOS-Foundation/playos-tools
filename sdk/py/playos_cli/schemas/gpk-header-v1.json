@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://playos.foundation/schemas/gpk-header-v1.json",
+  "title": "PlayOS .gpk package header v1",
+  "description": "JSON header embedded in a .gpk content package (Part X — Package Format). Container bytes: 'GPK1' + u32 header_len + this JSON + file blobs + u32 sig_len + Ed25519 signature.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "format",
+    "app_id",
+    "type",
+    "version",
+    "api_version",
+    "architecture",
+    "installed_manifest",
+    "files",
+    "merkle_root",
+    "sig_alg"
+  ],
+  "properties": {
+    "format": { "const": "gpk-1" },
+    "app_id": {
+      "type": "string",
+      "description": "Reverse-DNS identifier; must equal the install directory name."
+    },
+    "type": { "type": "string", "enum": ["game", "theme"] },
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "api_version": { "type": "integer", "minimum": 1 },
+    "architecture": { "type": "string", "const": "x86_64" },
+    "graphics": { "type": "string" },
+    "installed_manifest": {
+      "type": "object",
+      "description": "The complete manifest.json to install; must satisfy schemas/game-manifest-v1.json and its id must equal app_id."
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "size", "sha256"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Relative path, '/' separators; no absolute paths, no '..'."
+          },
+          "size": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "merkle_root": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "data_version": { "type": "integer", "minimum": 1, "default": 1 },
+    "sig_alg": { "type": "string", "const": "ed25519" }
+  }
+}
