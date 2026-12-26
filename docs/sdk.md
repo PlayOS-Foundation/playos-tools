@@ -51,14 +51,15 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | `playos_sdl` host tests | `"$PLAYOS_SDK/scripts/test-playos-sdl.sh"` |
 | CLI host tests | `python3 -m unittest discover -s sdk/tests` (from `playos-tools`) |
 | Doc/path/skill truth check | `tools/check-sdk-docs.sh` (from `playos-tools`) |
+| Standalone bundle quickstart | [`quickstart.md`](quickstart.md) |
 | Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|sdl3-game>` |
 
 Implemented today: the unified `playos` CLI (Sprint 91), `.gpk` packaging and static store
-v1 tooling (Sprint 93), the commands above, the four templates and the engine-agnostic SDK
-scripts. **Planned, not yet available** (Sprints 92, 94–95): a standalone versioned SDK
-bundle, a device deploy/run/log loop (`run --profile device` is Sprint 94), deeper
-quickstart/cookbook content and an on-device `.gpk` store client. See
-[`../README.md`](../README.md).
+v1 tooling (Sprint 93), the standalone versioned SDK bundle (Sprint 92), the commands
+above, the four templates and the engine-agnostic SDK scripts. **Planned, not yet
+available** (Sprints 94–95): a device deploy/run/log loop (`run --profile device` is Sprint
+94), deeper quickstart/cookbook content and an on-device `.gpk` store client. See
+[`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
 
 ## playos CLI (Sprint 91)
 
@@ -112,6 +113,43 @@ export PLAYOS_SDK=/path/to/playos-tools/sdk
 "$PLAYOS_SDK/bin/playos" test ~/playos-games/my-game
 ```
 
+## Standalone SDK bundle (Sprint 92)
+
+Release CI (and `playos-refdistro/scripts/export-sdk-bundle.sh`) publishes a
+self-contained archive `playos-sdk-<version>-linux-x86_64.tar.xz` with a `.sha256`
+sidecar. Extracting it to an unrelated directory and setting `PLAYOS_SDK=<bundle>/sdk`
+gives a complete SDK without a PlayOS workspace or Buildroot checkout — see
+[`quickstart.md`](quickstart.md) for the download/extract/build walkthrough.
+
+Bundle contents: `sdk/` (sanitized toolchain, core libs/headers/pc, raylib + SDL3
+frameworks, desktop shim, `playos` CLI, scripts, templates support), `templates/`, `docs/`
+(all SDK docs + quickstart + `licenses/` + `THIRD_PARTY_NOTICES.md`),
+`samples/{sdk-reference,gl-wsi-demo,vulkan-wsi-demo}`, a single canonical root
+`sdk-manifest.json`, and `checksums.sha256`.
+
+`sdk-manifest.json` follows `playos-spec/schemas/sdk-manifest-v1.json`: `schema_version 1`,
+`sdk_version == image_version` (concrete, no leading `v`), `image_channel` (`dev`/`prod`),
+`playos_api_version`/`_minor`, `libplayos_version`, `platform`
+(`linux-x86_64`), `architecture` (`x86_64`), `kernel_version`, `mesa_version`,
+`raylib_version`, `sdl3_version`, `cglm_version`, `frameworks`, `templates`,
+`source_commits` (full SHAs for buildroot/spec/platform_api/runtime/init/compositor/shell/
+samples/reference_devices/cloud/raylib/playos_tools/refdistro), and `inventory`
+(`file_count`, `total_bytes`, `checksums_file: "checksums.sha256"`). It contains no
+timestamps/host paths; `checksums.sha256` lists every regular bundle file except itself.
+
+```sh
+"$PLAYOS_SDK/bin/playos" sdk info --json          # includes manifest/manifest_path/manifest_valid
+"$PLAYOS_SDK/bin/playos" doctor --verify-checksums # manifest cross-checks + checksums.sha256
+```
+
+`doctor` validates a present manifest against the exported SDK and bundle inventory
+(API/libplayos/platform/templates/frameworks/file counts/checksums), reports a missing
+manifest as an informational non-required check for workspace exports, and fails on
+corruption/mismatch. Emulator runs still require a separate `PLAYOS_REFDISTRO`/emulator
+image; the bundle is built by `playos-refdistro/scripts/export-sdk-bundle.sh` (GNU tar +
+`xz -T1 -6`, pinned playos-tools commit, sanitized toolchain payload, extraction
+verification).
+
 ## Packaging and static stores (Sprint 93)
 
 Deterministic `.gpk` packages and v1 static stores are implemented by `playos pkg`,
@@ -159,6 +197,7 @@ P="$PLAYOS_SDK/bin/playos"
 |---|---|---|
 | `playos` CLI | `0.1.0` (Sprint 91) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
 | `.gpk` packaging / store v1 | Sprint 93 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device install future |
+| Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
 | `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 7` |
 | `libplayos` | `0.7.0` (`libplayos.so.0`) | cloud services (S112) added in 0.7.0 |
@@ -621,6 +660,8 @@ is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
 | `invalid_signature` (pkg verify) | package signed with a non-dev key or tampered | pass `--key <pub>` (e.g. `~/.playos/dev-key.pub`) or sign with the repo dev key |
 | `store_not_initialized` | no `catalog.json`/keys in the store dir | run `playos store init <dir>` |
 | `unsupported_store_url` / `publish_hosted_unsupported` | v1 static stores only | pass a local store directory; hosted `--token` is not implemented |
+| `sdk_manifest` FAIL in `doctor` | manifest invalid or values mismatch the SDK/bundle | unpack a fresh bundle or fix the manifest; see `docs/quickstart.md` |
+| `sdk_manifest_checksums` FAIL | `checksums.sha256` missing/mismatched/extra files | re-extract the archive; verify the `.sha256` sidecar first |
 | `glslangValidator not found` | missing host shader compiler | `apt install glslang-tools` (or set `PLAYOS_SPIRV_COMPILER`) |
 | `cglm/types.h: No such file` / doubled SDK paths | Buildroot `host/bin/pkg-config` injects a sysroot | use host `pkg-config` / the generated cross file; do not add Buildroot `host/bin` before `/usr/bin` for port builds |
 | Meson configure fails in a port | system Meson too old (`1.3.2`) | put `output/<target>/host/bin` first on `PATH` (Meson 1.12.1) or `pipx install meson`; needs >= 1.10 for Taisei |

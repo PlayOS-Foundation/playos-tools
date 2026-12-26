@@ -35,6 +35,11 @@ the tooling.
   `playos store keygen|init|add|sign-catalog|verify|serve` and `playos publish` commands:
   deterministic GPK1 packages, Merkle hashes, dev-key signing/verification, signed catalogs
   and a dev/LAN HTTP store. See [`docs/packaging.md`](docs/packaging.md).
+- **Standalone SDK bundle (Sprint 92)** — `playos-refdistro/scripts/export-sdk-bundle.sh`
+  produces `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256` with a root
+  `sdk-manifest.json` (`sdk-manifest-v1`) and `checksums.sha256`; `playos sdk info` reads
+  the manifest and `playos doctor --verify-checksums` validates it. See
+  [`docs/quickstart.md`](docs/quickstart.md).
 - **`tools/`** — `playos-dev` CLI/MCP (device deploy, logs, screenshots, input injection,
   profiling), protocol sync, and `check-sdk-docs.sh` (SDK doc/path/skill truth check).
 - **`docs/`** — canonical SDK documentation:
@@ -93,20 +98,23 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 
 ## Implemented now vs planned
 
-- **Available now (S93)**: layered SDK export, three build profiles, CMake/Meson device
+- **Available now (S92/S93)**: layered SDK export, three build profiles, CMake/Meson device
   builds, raylib ES3/GL43 and SDL3 frameworks, `playos_sdl` bridge, cloud manifest
   validation, four templates, Taisei port, SDK docs/skills truth check and CI workflow,
   the unified `playos` CLI (`templates/new/validate/build/run/test/doctor/sdk info`, JSON +
-  exit codes), and `.gpk` packaging/signing + static store v1 tooling (`pkg`, `store`,
-  `publish`; see [`docs/packaging.md`](docs/packaging.md)).
-- **Planned (Sprints 92, 94–95)**: standalone versioned SDK bundle, dev device
-  deploy/run/log loop (`run --profile device` is intentionally not implemented until S94),
-  deeper cookbook/API/agent content and an on-device `.gpk` store client (future). Do not
-  document these as available before they ship.
+  exit codes), `.gpk` packaging/signing + static store v1 tooling (`pkg`, `store`,
+  `publish`; see [`docs/packaging.md`](docs/packaging.md)), and the standalone versioned
+  SDK bundle (`sdk-manifest.json` + `checksums.sha256`; see
+  [`docs/quickstart.md`](docs/quickstart.md)).
+- **Planned (Sprints 94–95)**: dev device deploy/run/log loop (`run --profile device` is
+  intentionally not implemented until S94), deeper cookbook/API/agent content and an
+  on-device `.gpk` store client (future). Do not document these as available before they
+  ship.
 
 ## Reference
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
+- Standalone bundle quickstart: [`docs/quickstart.md`](docs/quickstart.md)
 - Packaging and static stores: [`docs/packaging.md`](docs/packaging.md)
 - Graphics capabilities/porting: [`docs/graphics.md`](docs/graphics.md)
 - SDK specs and sprints 90–95: `playos-spec/src/sprints/Sprint-90.md`–`Sprint-95.md`;

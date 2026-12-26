@@ -31,6 +31,14 @@ package format) is specified in `playos-spec`; this repository implements the to
   command-specific exit codes (pkg package 0/2/3/4, verify 0/1/2, store 0/1/2, publish
   0/1/2). Docs: `docs/packaging.md`. On-device `.gpk` install remains future work (S24+);
   `run --profile device` remains S94.
+- **Standalone SDK bundle (S92)**: `sdk_manifest.py` + bundled
+  `schemas/sdk-manifest-v1.json` (SHA-256 pin); `playos sdk info` reports
+  `manifest`/`manifest_path`/`manifest_valid`/`manifest_errors`; `playos doctor` validates
+  a present bundle manifest (API/libplayos/platform/templates/frameworks/inventory) and
+  `--verify-checksums` verifies `checksums.sha256`. The archive itself is built by
+  `playos-refdistro/scripts/export-sdk-bundle.sh` (root `sdk-manifest.json`, docs/
+  quickstart, templates, samples, sanitized toolchain); docs `docs/quickstart.md`,
+  `docs/THIRD_PARTY_NOTICES.md`.
 - **Build scripts**: `sdk/scripts/build-{device,desktop,emulator}.sh` (CMake, or Meson for
   device/emulator when there is no `CMakeLists.txt`), `smoke.sh`,
   `validate-templates.sh`, `test-playos-sdl.sh`, `validate-manifest.py` (manifest v1 +
@@ -49,15 +57,14 @@ package format) is specified in `playos-spec`; this repository implements the to
   exported SDK). Full `smoke.sh`/`validate-templates.sh` stay manual/self-hosted until the
   SDK bundle (S92).
 
-## Planned (Sprints 92, 94–95) — not implemented
+## Planned (Sprints 94–95) — not implemented
 
-- Standalone versioned SDK bundle + manifest/checksums + release publication.
 - Dev device atomic deploy/run/log loop (retiring manual tar/SSH; `run --profile device`
   exits 2 with a pointer to S94).
 - Deeper cookbook/API/quickstart content and richer starters; on-device `.gpk` store
   client (future, S24+).
 
-Do not document planned commands/tools as available; label them “planned (S92, S94–S95)”.
+Do not document planned commands/tools as available; label them “planned (S94–S95)”.
 
 ## Golden rules
 

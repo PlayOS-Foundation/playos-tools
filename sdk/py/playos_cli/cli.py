@@ -97,6 +97,8 @@ def build_parser():
 
     # doctor
     p_doc = sub.add_parser("doctor", help="check SDK and host prerequisites")
+    p_doc.add_argument("--verify-checksums", action="store_true",
+                       help="verify sdk-manifest checksums.sha256 entries")
     _add_json(p_doc)
 
     # sdk info
@@ -234,13 +236,24 @@ def cmd_sdk_info(args, env):
     else:
         for key in ("cli_version", "sdk_root", "sdk_root_source", "sdk_exported",
                     "api_version", "api_version_minor", "libplayos_version",
-                    "templates_dir", "templates"):
+                    "templates_dir", "templates", "manifest_path",
+                    "manifest_valid"):
             print(f"{key}: {payload.get(key)}")
+        manifest = payload.get("manifest")
+        if isinstance(manifest, dict):
+            fws = ",".join(manifest.get("frameworks", [])) or "-"
+            print(f"manifest: sdk {manifest.get('sdk_version')} "
+                  f"image {manifest.get('image_version')} "
+                  f"channel {manifest.get('image_channel')} "
+                  f"api {manifest.get('playos_api_version')}."
+                  f"{manifest.get('playos_api_version_minor')} "
+                  f"frameworks {fws} templates "
+                  f"{len(manifest.get('templates', []))}")
     return EXIT_OK
 
 
 def cmd_doctor(args, env):
-    payload = doctor.run(env=env)
+    payload = doctor.run(env=env, verify_checksums=args.verify_checksums)
     if args.as_json:
         _json_out(payload)
     else:

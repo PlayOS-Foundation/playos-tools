@@ -4,6 +4,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from . import sdk_manifest
 from .sdk_info import (api_version_from_header, resolve_refdistro_dir,
                        resolve_templates_dir, resolve_sdk_root, sdk_exported)
 from .templates import template_ids
@@ -19,7 +20,8 @@ def _which(name, path_env):
     return None
 
 
-def run(sdk_root=None, templates_dir=None, env=None, which=None):
+def run(sdk_root=None, templates_dir=None, env=None, which=None,
+        verify_checksums=False):
     env = dict(os.environ if env is None else env)
     sdk_root = Path(sdk_root) if sdk_root else resolve_sdk_root(env)[0]
     path_env = env.get("PATH", "")
@@ -66,6 +68,62 @@ def run(sdk_root=None, templates_dir=None, env=None, which=None):
         missing = [t for t in template_ids() if not (found / t).is_dir()]
         add("templates", not missing, True,
             f"{found}" + (f" (missing: {', '.join(missing)})" if missing else ""))
+
+    manifest_path, _searched = sdk_manifest.find_manifest(sdk_root)
+    manifest_obj = None
+    manifest_errors = []
+    manifest_schema_ok = False
+    if manifest_path is None:
+        add("sdk_manifest", False, False,
+            "sdk-manifest.json not found (workspace export or legacy SDK)")
+    else:
+        manifest_obj, parse_errors = sdk_manifest.read_manifest_file(manifest_path)
+        if parse_errors:
+            manifest_errors = parse_errors
+        elif not isinstance(manifest_obj, dict):
+            manifest_errors = [{"code": "invalid_manifest", "field": None,
+                                "message": "manifest must be a JSON object"}]
+        else:
+            manifest_errors = sdk_manifest.validate_manifest(manifest_obj)
+            if not manifest_errors:
+                manifest_schema_ok = True
+                manifest_errors = sdk_manifest.cross_check_manifest(
+                    manifest_obj, sdk_root, manifest_path.parent,
+                    templates_dir=found)
+        if manifest_errors:
+            detail = "; ".join(f"{e.get('code')}: {e.get('message', '')}" for e in manifest_errors[:5])
+            if len(manifest_errors) > 5:
+                detail += f" (+{len(manifest_errors) - 5} more)"
+            add("sdk_manifest", False, True, detail)
+        else:
+            inv = manifest_obj["inventory"]
+            fws = ",".join(manifest_obj["frameworks"]) or "-"
+            add("sdk_manifest", True, True,
+                f"sdk {manifest_obj['sdk_version']} channel "
+                f"{manifest_obj['image_channel']} api "
+                f"{manifest_obj['playos_api_version']}."
+                f"{manifest_obj['playos_api_version_minor']} frameworks {fws} "
+                f"templates {len(manifest_obj['templates'])} inventory "
+                f"{inv['file_count']} files/{inv['total_bytes']} bytes")
+    if verify_checksums:
+        if manifest_path is None:
+            add("sdk_manifest_checksums", False, True,
+                "cannot verify checksums: sdk-manifest.json not found")
+        elif not manifest_schema_ok or not isinstance(manifest_obj, dict):
+            add("sdk_manifest_checksums", False, True,
+                "cannot verify checksums: sdk manifest invalid")
+        else:
+            cerrors = sdk_manifest.verify_checksums(manifest_obj,
+                                                    manifest_path.parent)
+            if cerrors:
+                detail = "; ".join(f"{e.get('code')}: {e.get('message', '')}" for e in cerrors[:5])
+                if len(cerrors) > 5:
+                    detail += f" (+{len(cerrors) - 5} more)"
+                add("sdk_manifest_checksums", False, True, detail)
+            else:
+                count = len(sdk_manifest.iter_regular_files(manifest_path.parent))
+                add("sdk_manifest_checksums", True, True,
+                    f"checksums.sha256 verified ({count} files)")
 
     for name, required, note in (
         ("cmake", True, "needed for CMake templates"),

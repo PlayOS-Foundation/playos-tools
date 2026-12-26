@@ -18,17 +18,20 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish` v1 (local
   static store only); vendored stdlib Ed25519; docs `docs/packaging.md`; no on-device
   `.gpk` install client yet.
+- Standalone SDK bundle (Sprint 92): root `sdk-manifest.json` (schema v1) + `checksums.sha256`,
+  `playos sdk info` manifest fields, `playos doctor --verify-checksums`; built by
+  `playos-refdistro/scripts/export-sdk-bundle.sh`; docs `docs/quickstart.md`,
+  `docs/THIRD_PARTY_NOTICES.md`.
 - `templates/` — `gl-wsi`, `raylib-game`, `sdl3-game` (Meson), `vulkan-wsi`.
-- `docs/` — `sdk.md`, `graphics.md`, `sdl3-porting.md`, `cloud-services.md`,
-  `packaging.md`, `benchmarking.md`.
+- `docs/` — `sdk.md`, `quickstart.md`, `graphics.md`, `sdl3-porting.md`,
+  `cloud-services.md`, `packaging.md`, `benchmarking.md`, `THIRD_PARTY_NOTICES.md`.
 - `tools/check-sdk-docs.sh` — doc/path/skill/syntax truth check; CLI unit tests and smoke
   run in `.github/workflows/sdk-verify.yml`.
 
-## Planned (Sprints 92, 94–95, not implemented yet)
+## Planned (Sprints 94–95, not implemented yet)
 
-Standalone versioned SDK bundle, dev device deploy/run/log loop (`run --profile device` is
-S94), deeper cookbook/API/agent content, on-device `.gpk` store client (S24+). Do not present
-them as available.
+Dev device deploy/run/log loop (`run --profile device` is S94), deeper cookbook/API/agent
+content, on-device `.gpk` store client (S24+). Do not present them as available.
 
 ## Rules for changes here
 

@@ -95,7 +95,7 @@ def collect_sdk_info(sdk_root, templates_dir=None, root_source="launcher"):
             template_ids = [t["id"] for t in list_templates(templates_dir)]
         except Exception:
             template_ids = []
-    return {
+    info = {
         "ok": True,
         "cli": "playos",
         "cli_version": __version__,
@@ -110,3 +110,6 @@ def collect_sdk_info(sdk_root, templates_dir=None, root_source="launcher"):
         "templates": template_ids,
         "profiles": ["device", "desktop", "emulator"],
     }
+    from . import sdk_manifest
+    info.update(sdk_manifest.load_bundle_manifest(sdk_root))
+    return info

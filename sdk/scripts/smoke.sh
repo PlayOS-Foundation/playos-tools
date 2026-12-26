@@ -20,7 +20,13 @@ set -eu
 
 SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SAMPLES="${PLAYOS_SAMPLES_DIR:-$(cd "$SDK/../.." && pwd)/playos-samples}"
+if [ -n "${PLAYOS_SAMPLES_DIR:-}" ]; then
+    SAMPLES="$PLAYOS_SAMPLES_DIR"
+elif [ -d "$SDK/../samples" ]; then
+    SAMPLES="$(cd "$SDK/../samples" && pwd)"
+else
+    SAMPLES="$(cd "$SDK/../.." && pwd)/playos-samples"
+fi
 SAMPLE="${1:-$SAMPLES/sdk-reference}"
 WORK="${2:-$(mktemp -d)}"
 

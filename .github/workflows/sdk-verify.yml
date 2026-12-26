@@ -77,6 +77,50 @@ jobs:
             --base-url https://store.example/ --key "$HOME/.playos/dev-key.pub"
           sdk/bin/playos store verify "$work/store"
 
+      - name: Bundle manifest fixture smoke (no exported SDK)
+        run: |
+          work="$RUNNER_TEMP/s92"
+          rm -rf "$work"
+          mkdir -p "$work/bundle/sdk"
+          python3 - "$work/bundle/sdk-manifest.json" <<'PY'
+          import json, sys
+          keys = ["buildroot", "spec", "platform_api", "runtime", "init",
+                  "compositor", "shell", "samples", "reference_devices",
+                  "cloud", "raylib", "playos_tools", "refdistro"]
+          manifest = {
+              "schema_version": 1,
+              "sdk_version": "0.0.0-verify",
+              "image_version": "0.0.0-verify",
+              "image_channel": "dev",
+              "playos_api_version": 1,
+              "playos_api_version_minor": 0,
+              "libplayos_version": "0.0.0",
+              "platform": "linux-x86_64",
+              "architecture": "x86_64",
+              "kernel_version": "7.4",
+              "mesa_version": "0",
+              "raylib_version": "6.0.0",
+              "sdl3_version": "3.4.20",
+              "cglm_version": "0.9.7",
+              "frameworks": [],
+              "templates": ["gl-wsi"],
+              "source_commits": {k: "%040x" % (i + 1)
+                                 for i, k in enumerate(keys)},
+              "inventory": {"file_count": 1, "total_bytes": 1,
+                            "checksums_file": "checksums.sha256"},
+          }
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(manifest, f)
+          PY
+          PLAYOS_SDK="$work/bundle/sdk" sdk/bin/playos sdk info --json > "$work/info.json"
+          python3 - "$work/info.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          assert d["manifest"]["sdk_version"] == "0.0.0-verify", d
+          assert d["manifest_path"].endswith("sdk-manifest.json"), d
+          print("bundle manifest fixture smoke ok")
+          PY
+
       - name: SDK doc/path/skill/syntax check
         run: bash tools/check-sdk-docs.sh
 

@@ -74,12 +74,14 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/doctor.py sdk/py/playos_cli/sdk_info.py \
          sdk/py/playos_cli/errors.py \
          sdk/py/playos_cli/ed25519.py sdk/py/playos_cli/package.py \
-         sdk/py/playos_cli/store.py \
+         sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
          sdk/py/playos_cli/schemas/catalog-v1.json \
+         sdk/py/playos_cli/schemas/sdk-manifest-v1.json \
          sdk/tests/test_playos_cli.py sdk/tests/test_playos_pkg.py \
-         docs/packaging.md; do
+         sdk/tests/test_playos_bundle.py \
+         docs/packaging.md docs/quickstart.md docs/THIRD_PARTY_NOTICES.md; do
     need_file "$f"
 done
 need_dir sdk/frameworks-src/cglm
@@ -160,12 +162,21 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'playos run' 'Exit codes' \
            '## Packaging and static stores' 'playos pkg' 'playos store' \
            'playos publish' 'packaging.md' 'invalid_signature' \
+           '## Standalone SDK bundle' 'sdk-manifest.json' 'quickstart.md' \
+           'doctor --verify-checksums' \
            '## Troubleshooting'; do
     has_token docs/sdk.md "$tok"
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
            'ed25519' '.pkgignore' 'invalid_signature' 'store verify' 'gpk-1'; do
     has_token docs/packaging.md "$tok"
+done
+for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'sdk-manifest.json' \
+           'checksums.sha256' 'validate-templates.sh' 'smoke.sh'; do
+    has_token docs/quickstart.md "$tok"
+done
+for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do
+    has_token docs/THIRD_PARTY_NOTICES.md "$tok"
 done
 for tok in 'Mesa 26.3.2' 'kernel 7.4' 'SDL3 3.4.20' '16 raylib samples' \
            'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake'; do
@@ -180,11 +191,12 @@ for tok in 'playos_cloud.h' 'cloud-demo' 'validate-manifest.py' 'leaderboards' '
 done
 for tok in 'Platform Core' 'SDL3' 'raylib' 'templates/' 'docs/sdk.md' 'Planned' \
            'sdk/bin/playos' 'bin/playos" build' 'sdk/tests' 'playos pkg' \
-           'docs/packaging.md'; do
+           'docs/packaging.md' 'docs/quickstart.md' 'sdk-manifest.json'; do
     has_token README.md "$tok"
 done
 for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh' 'sdk/bin/playos' \
-           'playos pkg' 'docs/packaging.md'; do
+           'playos pkg' 'docs/packaging.md' 'sdk-manifest.json' \
+           'docs/quickstart.md'; do
     has_token AGENTS.md "$tok"
 done
 for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
@@ -359,6 +371,7 @@ has_token .github/workflows/sdk-verify.yml 'unittest'
 has_token .github/workflows/sdk-verify.yml 'sdk/bin/playos'
 has_token .github/workflows/sdk-verify.yml 'pkg package'
 has_token .github/workflows/sdk-verify.yml 'store verify'
+has_token .github/workflows/sdk-verify.yml 'sdk-manifest.json'
 
 printf '\ncheck-sdk-docs: %d checks, %d failure(s)\n' "$checks" "$fails"
 [ "$fails" -eq 0 ]
