@@ -87,9 +87,11 @@ compatibility table is in [`sdk.md`](sdk.md) § SDK/image compatibility.
 
 - Emulator runs need a separate `playos-refdistro` checkout / emulator image
   (`PLAYOS_REFDISTRO`); the emulator image is not bundled.
-- Device deployment and on-device `.gpk`/store installation are not part of the SDK bundle
-  (`playos run --profile device` is Sprint 94+; `.gpk` host packaging is in
-  [`packaging.md`](packaging.md)).
+- Device deployment targets a **dev image** running `playos-devd` over SSH (Sprint 94):
+  `playos deploy <project|.gpk> --host <ally>`, `playos run --profile device --host
+  <ally>`, `playos logs <id> --profile device --host <ally>` (see [`sdk.md`](sdk.md)
+  § Device deploy, run and log loop). On-device `.gpk`/store installation is not part of
+  the SDK bundle; `.gpk` host packaging is in [`packaging.md`](packaging.md).
 - More guides: [`sdk.md`](sdk.md), [`graphics.md`](graphics.md),
   [`sdl3-porting.md`](sdl3-porting.md), [`cloud-services.md`](cloud-services.md),
   [`packaging.md`](packaging.md).

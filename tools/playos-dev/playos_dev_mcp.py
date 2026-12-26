@@ -15,6 +15,7 @@ import types
 from playos_dev import (Client, DevError, Transport, _make_ustar,
                         build_update_bundle, compare_reports, deploy_all,
                         discover_targets, execute_tests, find_target,
+                        games_deploy,
                         load_baseline, load_targets, request_profile,
                         resolve_suite, run_suite, select_targets, target_key)
 
@@ -47,8 +48,11 @@ TOOLS = [
      {"action": "status|sync|set", "epoch": "int (seconds since 1970)"}),
     ("dev_config", "Read or set a validated shell setting for the active profile (hdmi_mode is system-wide)",
      {"action": "get|set", "key": "string", "value": "string"}),
-    ("dev_games", "List, launch or terminate games",
-     {"action": "list|launch|terminate", "id": "string"}),
+    ("dev_games", "List, launch, terminate or deploy games (deploy takes a payload dir or ustar .tar)",
+     {"action": "list|launch|terminate|deploy", "id": "string",
+      "path": "payload directory or ustar tar (deploy)",
+      "game_id": "string (deploy override; optional)",
+      "replace_running": "bool (deploy; optional)"}),
     ("dev_slots", "Read A/B slots or request rollback",
      {"action": "show|rollback"}),
     ("dev_discover", "Listen for devd discovery beacons", {}),
@@ -337,6 +341,12 @@ def _call(args, name, arguments):
             return cli.request("config")
         if name == "dev_games":
             action = arguments.get("action", "list")
+            if action == "deploy":
+                path = arguments.get("path") or arguments.get("id")
+                if not path:
+                    raise DevError("dev_games deploy needs a payload path")
+                return games_deploy(cli, path, arguments.get("game_id"),
+                                    bool(arguments.get("replace_running", False)))
             if action == "launch":
                 return cli.request("games_launch", {"id": arguments.get("id", "")})
             if action == "terminate":

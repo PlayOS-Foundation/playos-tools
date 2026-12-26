@@ -5,8 +5,8 @@ import json
 import os
 import sys
 
-from . import (__version__, build, doctor, manifest, package, run, sdk_info,
-               store, templates)
+from . import (__version__, build, deploy, doctor, manifest, package, run,
+               sdk_info, store, templates)
 from .errors import CliError
 
 _JSON_MODE = False
@@ -32,11 +32,46 @@ def _add_json(parser):
                         help="emit one JSON object on stdout")
 
 
+def _add_device_args(parser, *, build=False, key=False, replace=False):
+    parser.add_argument("--host", help="dev device SSH host (e.g. Ally IP)")
+    parser.add_argument("--ssh-user", default="root")
+    parser.add_argument("--ssh-port", type=int, default=22)
+    parser.add_argument("--token", help="devd token (default: fetched over SSH)")
+    parser.add_argument("--token-file")
+    parser.add_argument("--direct", action="store_true",
+                        help="connect to --host/--port directly (tests/local tunnel)")
+    parser.add_argument("--port", type=int, default=7788)
+    if build:
+        grp = parser.add_mutually_exclusive_group()
+        grp.add_argument("--build", action="store_true",
+                         help="build the device profile before deploy (default)")
+        grp.add_argument("--no-build", action="store_true",
+                         help="use the existing device build")
+    if key:
+        parser.add_argument("--key", dest="key",
+                            help=".gpk verification key (default: bundled dev key)")
+    if replace:
+        parser.add_argument("--replace-running", action="store_true",
+                            help="terminate a running same-id game before deploy")
+
+
+def _device_kwargs(args):
+    return {
+        "host": getattr(args, "host", None),
+        "direct": bool(getattr(args, "direct", False)),
+        "port": getattr(args, "port", 7788),
+        "token": getattr(args, "token", None),
+        "token_file": getattr(args, "token_file", None),
+        "ssh_user": getattr(args, "ssh_user", "root"),
+        "ssh_port": getattr(args, "ssh_port", 22),
+    }
+
+
 def build_parser():
     parser = PlayOSArgumentParser(
         prog="playos",
         description="PlayOS SDK project lifecycle CLI (templates, new, validate, build, "
-                    "run, test, doctor, sdk info).",
+                    "run, deploy, logs, test, doctor, sdk info, pkg, store, publish).",
     )
     parser.add_argument("--version", action="version", version=f"playos {__version__}")
     sub = parser.add_subparsers(dest="command", parser_class=PlayOSArgumentParser)
@@ -75,19 +110,41 @@ def build_parser():
     _add_json(p_build)
 
     # run
-    p_run = sub.add_parser("run", help="run a built project on desktop or emulator")
+    p_run = sub.add_parser("run", help="run a built project on desktop, emulator or a dev device")
     p_run.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
-    p_run.add_argument("--profile", required=True, help="desktop or emulator (device is S94)")
+    p_run.add_argument("--profile", required=True, help="desktop, emulator or device")
     p_run.add_argument("--variant", help="build variant when building")
     p_run.add_argument("--build-dir", help="build directory")
     grp = p_run.add_mutually_exclusive_group()
     grp.add_argument("--build", action="store_true", help="build before running (default)")
     grp.add_argument("--no-build", action="store_true", help="use the existing build")
-    p_run.add_argument("--timeout", help="emulator run timeout seconds")
+    p_run.add_argument("--timeout", help="emulator/device run timeout seconds (device default 10, 0 = no tail)")
     p_run.add_argument("--display", help="emulator display: none or sdl")
     p_run.add_argument("--gamepad", help="emulator host evdev device")
     p_run.add_argument("--keep", action="store_true", help="emulator: keep disks/logs")
+    p_run.add_argument("--lines", type=int, default=50,
+                       help="device: log lines to keep/tail (default 50)")
+    _add_device_args(p_run, replace=True)
     _add_json(p_run)
+
+    # deploy / logs (Sprint 94: dev device only)
+    p_deploy = sub.add_parser("deploy", help="deploy a project or verified .gpk to a dev device")
+    p_deploy.add_argument("input", help="project directory or .gpk package")
+    p_deploy.add_argument("--variant", help="build variant when building")
+    p_deploy.add_argument("--build-dir", help="build directory")
+    _add_device_args(p_deploy, build=True, key=True, replace=True)
+    _add_json(p_deploy)
+
+    p_logs = sub.add_parser("logs", help="show or follow a game's log from a dev device")
+    p_logs.add_argument("id", help="game id")
+    p_logs.add_argument("--profile", default="device", help="device")
+    p_logs.add_argument("--follow", action="store_true", help="follow log lines until Ctrl-C")
+    p_logs.add_argument("--lines", type=int, default=50, help="log lines (default 50)")
+    p_logs.add_argument("--level")
+    p_logs.add_argument("--grep")
+    p_logs.add_argument("--since-boot", action="store_true")
+    _add_device_args(p_logs)
+    _add_json(p_logs)
 
     # test
     p_test = sub.add_parser("test", help="validate and build the supported profiles")
@@ -323,18 +380,32 @@ def cmd_build(args, env):
 
 def cmd_run(args, env):
     profile = args.profile
-    if profile == "device":
-        raise CliError(
-            "run --profile device is not implemented until Sprint 94",
-            code="not_implemented", exit_code=EXIT_USAGE,
-            hint="use playos-dev/rogallydeveloper for device deployment; "
-                 "device deploy/run lands in Sprint 94 (use --profile emulator or "
-                 "desktop for now)",
-        )
-    if profile not in ("desktop", "emulator"):
+    if profile not in ("desktop", "emulator", "device"):
         raise CliError(f"unknown run profile: {profile}", code="invalid_profile",
-                       exit_code=EXIT_USAGE, hint="profiles: desktop, emulator")
+                       exit_code=EXIT_USAGE,
+                       hint="profiles: desktop, emulator, device")
     build_first = not args.no_build
+    if profile == "device":
+        timeout = 10.0
+        if args.timeout is not None:
+            try:
+                timeout = float(args.timeout)
+            except ValueError:
+                raise CliError("--timeout must be seconds", code="usage",
+                               exit_code=EXIT_USAGE)
+        payload = deploy.run_device(
+            args.dir, timeout=timeout, lines=args.lines,
+            build_first=build_first, variant=args.variant,
+            build_dir=args.build_dir, replace_running=args.replace_running,
+            env=env, json_mode=args.as_json,
+            device_kwargs=_device_kwargs(args),
+        )
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"ran device: {payload['id']} "
+                  f"(deployed {payload['deployed'].get('path')})")
+        return EXIT_OK
     if profile == "desktop":
         payload = run.run_desktop(
             args.dir, build_first=build_first, variant=args.variant,
@@ -362,6 +433,44 @@ def cmd_run(args, env):
     else:
         print(f"ran {payload['profile']}: {payload['artifact']} "
               f"(exit {payload['exit_code']})")
+    return EXIT_OK
+
+
+def cmd_deploy(args, env):
+    payload = deploy.deploy(
+        args.input, replace_running=args.replace_running,
+        build_first=not args.no_build, variant=args.variant,
+        build_dir=args.build_dir, key=args.key, env=env,
+        device_kwargs=_device_kwargs(args),
+    )
+    if args.as_json:
+        _json_out(payload)
+    else:
+        replaced = ""
+        if payload.get("replaced"):
+            replaced = f" (replaced {payload.get('previous_version')})"
+        print(f"deployed {payload['id']} {payload.get('version')} -> "
+              f"{payload.get('path')} ({payload.get('files')} files, "
+              f"{payload.get('bytes')} bytes){replaced}")
+    return EXIT_OK
+
+
+def cmd_logs(args, env):
+    profile = getattr(args, "profile", "device") or "device"
+    if profile != "device":
+        raise CliError(f"unknown logs profile: {profile}",
+                       code="invalid_profile", exit_code=EXIT_USAGE,
+                       hint="profiles: device")
+    payload = deploy.logs(
+        args.id, follow=args.follow, lines=args.lines, level=args.level,
+        grep=args.grep, since_boot=args.since_boot, json_mode=args.as_json,
+        env=env, device_kwargs=_device_kwargs(args),
+    )
+    if args.as_json:
+        _json_out(payload)
+    elif not args.follow:
+        for line in payload.get("lines", []):
+            print(line)
     return EXIT_OK
 
 
@@ -572,6 +681,10 @@ def main(argv=None):
             return cmd_build(args, env)
         if args.command == "run":
             return cmd_run(args, env)
+        if args.command == "deploy":
+            return cmd_deploy(args, env)
+        if args.command == "logs":
+            return cmd_logs(args, env)
         if args.command == "test":
             return cmd_test(args, env)
         if args.command == "pkg":

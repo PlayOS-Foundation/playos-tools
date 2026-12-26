@@ -18,7 +18,7 @@ package format) is specified in `playos-spec`; this repository implements the to
   `playos_sdl` bridge.
 - **CLI (S91)**: `sdk/bin/playos` (executable Python 3 launcher) + `sdk/py/playos_cli/`
   (stdlib only) with `templates list`, `new`, `validate` (`--installed`), `build`, `run`
-  (desktop/emulator), `test`, `doctor`, `sdk info`; `--json` emits one JSON object on stdout
+  (desktop/emulator/device), `deploy`, `logs`, `test`, `doctor`, `sdk info`; `--json` emits one JSON object on stdout
   for success and failure; stable exit codes (0/1/2). Tests in `sdk/tests/`.
   `sdk/py/playos_cli/manifest.py` is the single manifest validator (bundled
   `schemas/game-manifest-v1.json`); `sdk/scripts/validate-manifest.py` is a thin
@@ -29,8 +29,15 @@ package format) is specified in `playos-spec`; this repository implements the to
   (vendored stdlib RFC 8032 Ed25519, streaming hashing). Deterministic GPK1 format per
   `package-format.md`; bundled `schemas/{gpk-header-v1,catalog-v1}.json` with SHA-256 pins;
   command-specific exit codes (pkg package 0/2/3/4, verify 0/1/2, store 0/1/2, publish
-  0/1/2). Docs: `docs/packaging.md`. On-device `.gpk` install remains future work (S24+);
-  `run --profile device` remains S94.
+  0/1/2). Docs: `docs/packaging.md`. On-device `.gpk` install remains future work (S24+).
+- **Device deploy/run/log (S94)**: `playos deploy <project|.gpk>`, `playos run --profile
+  device`, `playos logs <id> --profile device` implemented in
+  `sdk/py/playos_cli/{device,deploy}.py` (stdlib devd client, SSH tunnel + per-boot token,
+  `game_tar` upload, `games_deploy` atomic install; `.gpk` inputs verify + extract via
+  `package.extract_package`). `playos-dev games deploy` + MCP `dev_games` action `deploy`
+  (`tools/playos-dev/playos_dev.py`), tests in `sdk/tests/test_playos_device.py` and
+  `tools/playos-dev/tests/test_deploy.py` with a fake devd. Dev images only.
+  Docs: `docs/sdk.md` § Device deploy, run and log loop.
 - **Standalone SDK bundle (S92)**: `sdk_manifest.py` + bundled
   `schemas/sdk-manifest-v1.json` (SHA-256 pin); `playos sdk info` reports
   `manifest`/`manifest_path`/`manifest_valid`/`manifest_errors`; `playos doctor` validates
@@ -52,24 +59,23 @@ package format) is specified in `playos-spec`; this repository implements the to
   (`playos-sdk`, `playos-raylib`, `playos-build-release`, `ally-images`, `rogallydeveloper`)
   with user shims in `~/.kimi-code/skills/`. Skills point at canonical
   `playos-tools/templates/`; do not bundle divergent templates in a skill.
-- **CI**: `.github/workflows/sdk-verify.yml` runs the CLI unit tests + headless CLI smoke,
+- **CI**: `.github/workflows/sdk-verify.yml` runs the CLI unit tests (incl. fake-devd
+  deploy/run/log tests) + `playos-dev` host tests + headless CLI smoke,
   `tools/check-sdk-docs.sh` (doc/path/syntax checks) and template manifest validation (no
   exported SDK). Full `smoke.sh`/`validate-templates.sh` stay manual/self-hosted until the
   SDK bundle (S92).
 
-## Planned (Sprints 94–95) — not implemented
+## Planned (Sprint 95) — not implemented
 
-- Dev device atomic deploy/run/log loop (retiring manual tar/SSH; `run --profile device`
-  exits 2 with a pointer to S94).
 - Deeper cookbook/API/quickstart content and richer starters; on-device `.gpk` store
   client (future, S24+).
 
-Do not document planned commands/tools as available; label them “planned (S94–S95)”.
+Do not document planned commands/tools as available; label them “planned (S95)”.
 
 ## Golden rules
 
 1. **Produce spec-conformant artifacts.** Packaging tools emit `.gpk` packages exactly as
-   defined in `playos-spec`, validated against `playos-spec/schemas/` (planned S93).
+   defined in `playos-spec`, validated against `playos-spec/schemas/`.
 2. **Engine-agnostic core.** Tooling must not assume raylib or any single engine; raylib and
    SDL3 are optional frameworks.
 3. **Cross-platform where practical.** Tools run on Windows, macOS, and Linux; SDK build

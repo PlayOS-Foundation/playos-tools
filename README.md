@@ -98,18 +98,18 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 
 ## Implemented now vs planned
 
-- **Available now (S92/S93)**: layered SDK export, three build profiles, CMake/Meson device
-  builds, raylib ES3/GL43 and SDL3 frameworks, `playos_sdl` bridge, cloud manifest
+- **Available now (S92–S94)**: layered SDK export, three build profiles, CMake/Meson
+  device builds, raylib ES3/GL43 and SDL3 frameworks, `playos_sdl` bridge, cloud manifest
   validation, four templates, Taisei port, SDK docs/skills truth check and CI workflow,
-  the unified `playos` CLI (`templates/new/validate/build/run/test/doctor/sdk info`, JSON +
-  exit codes), `.gpk` packaging/signing + static store v1 tooling (`pkg`, `store`,
-  `publish`; see [`docs/packaging.md`](docs/packaging.md)), and the standalone versioned
-  SDK bundle (`sdk-manifest.json` + `checksums.sha256`; see
-  [`docs/quickstart.md`](docs/quickstart.md)).
-- **Planned (Sprints 94–95)**: dev device deploy/run/log loop (`run --profile device` is
-  intentionally not implemented until S94), deeper cookbook/API/agent content and an
-  on-device `.gpk` store client (future). Do not document these as available before they
-  ship.
+  the unified `playos` CLI (`templates/new/validate/build/run/test/deploy/logs/doctor/sdk
+  info`, JSON + exit codes), `.gpk` packaging/signing + static store v1 tooling (`pkg`,
+  `store`, `publish`; see [`docs/packaging.md`](docs/packaging.md)), the standalone
+  versioned SDK bundle (`sdk-manifest.json` + `checksums.sha256`; see
+  [`docs/quickstart.md`](docs/quickstart.md)), and the dev device deploy/run/log loop
+  (`playos deploy`, `playos run --profile device`, `playos logs --profile device`;
+  `playos-dev games deploy` + MCP; see [`docs/sdk.md`](docs/sdk.md)).
+- **Planned (Sprint 95)**: deeper cookbook/API/agent content and an on-device `.gpk` store
+  client (future). Do not document these as available before they ship.
 
 ## Reference
 

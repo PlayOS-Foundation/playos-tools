@@ -819,6 +819,78 @@ def verify_package(path, *, key=None, expected_arch="x86_64", max_api=None,
     }
 
 
+def extract_package(path, dest, *, key=None, expected_arch="x86_64",
+                    max_api=None, sdk_root=None, env=None):
+    """Verify a `.gpk` and extract its files into `dest` (Sprint 94).
+
+    Runs `verify_package()` first, then re-reads each blob while hashing and
+    writing it (aborting on mismatch). Regular files only; the manifest
+    executable is written 0755 and every other file 0644 (GPK1 has no modes).
+    Returns the extraction summary (not a secret-bearing structure).
+    """
+    info = verify_package(path, key=key, expected_arch=expected_arch,
+                          max_api=max_api, sdk_root=sdk_root, env=env)
+    p, _file_size, header_bytes = _read_header_structure(path)
+    header = _parse_header(header_bytes)
+    files = header["files"]
+    installed = header["installed_manifest"]
+    exe = installed.get("executable") if isinstance(installed, dict) else None
+    dest_path = Path(dest).expanduser()
+    try:
+        dest_path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise CliError(f"cannot create extraction directory {dest_path}: {exc}",
+                       code="packaging_error", exit_code=1)
+    blobs_start = 8 + len(header_bytes)
+    offset = blobs_start
+    written = 0
+    try:
+        with open(p, "rb") as f:
+            for entry in files:
+                rel = _normalize_rel_path(entry["path"])
+                out = dest_path / rel
+                out.parent.mkdir(parents=True, exist_ok=True)
+                if out.is_symlink():
+                    raise CliError(f"unsafe extraction target: {rel}",
+                                   code="unsafe_path", exit_code=1)
+                f.seek(offset)
+                h = hashlib.sha256()
+                left = entry["size"]
+                with open(out, "wb") as wf:
+                    while left > 0:
+                        chunk = f.read(min(CHUNK, left))
+                        if not chunk:
+                            raise CliError(f"size mismatch for {rel}",
+                                           code="size_mismatch", exit_code=1)
+                        h.update(chunk)
+                        wf.write(chunk)
+                        left -= len(chunk)
+                if h.hexdigest() != entry["sha256"]:
+                    raise CliError(f"SHA-256 mismatch while extracting {rel}",
+                                   code="hash_mismatch", exit_code=1)
+                os.chmod(out, 0o755 if rel == exe else 0o644)
+                offset += entry["size"]
+                written += 1
+    except CliError:
+        raise
+    except OSError as exc:
+        raise CliError(f"package extraction failed: {exc}",
+                       code="packaging_error", exit_code=1)
+    return {
+        "ok": True,
+        "file": str(p),
+        "dest": str(dest_path),
+        "files": written,
+        "app_id": info["app_id"],
+        "version": info["version"],
+        "architecture": info["architecture"],
+        "api_version": info["api_version"],
+        "installed_manifest": installed,
+        "sha256": info["sha256"],
+        "merkle_root": info["merkle_root"],
+    }
+
+
 def inspect_package(path):
     p, file_size, header_bytes = _read_header_structure(path)
     header = _parse_header(header_bytes)

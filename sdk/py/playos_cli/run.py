@@ -27,20 +27,29 @@ def _load_manifest(project, sdk_root):
 
 
 def stage_payload(project, build_dir, artifact):
-    """Create <build_dir>/game-payload with bin/game, manifest, assets, resources."""
+    """Create <build_dir>/game-payload with the executable, manifest and assets."""
     project = Path(project)
     build_dir = Path(build_dir)
+    manifest, errors = read_manifest(project / "manifest.json")
+    exe = None
+    if not errors and isinstance(manifest, dict):
+        candidate = manifest.get("executable")
+        if isinstance(candidate, str) and candidate and not candidate.startswith("/")                 and ".." not in candidate.split("/"):
+            exe = candidate
+    if not exe:
+        exe = "bin/game"
     payload = build_dir / "game-payload"
     if payload.exists():
         shutil.rmtree(payload)
-    (payload / "bin").mkdir(parents=True)
-    shutil.copy2(str(artifact), str(payload / "bin" / "game"))
+    exe_path = payload / exe
+    exe_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(str(artifact), str(exe_path))
     shutil.copy2(str(project / "manifest.json"), str(payload / "manifest.json"))
     for name in ("assets", "resources"):
         src = project / name
         if src.is_dir():
             shutil.copytree(str(src), str(payload / name))
-    os.chmod(str(payload / "bin" / "game"), 0o755)
+    os.chmod(str(exe_path), 0o755)
     return payload
 
 

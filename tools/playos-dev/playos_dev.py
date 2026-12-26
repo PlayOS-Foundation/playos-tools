@@ -305,6 +305,66 @@ def _make_ustar(src_dir, out_path):
                 tf.add(full, arcname=arc, recursive=False)
 
 
+def _manifest_from_payload(path):
+    """Read manifest.json from a payload directory or ustar tar (S94 deploy)."""
+    p = os.path.abspath(path)
+    if os.path.isdir(p):
+        mp = os.path.join(p, "manifest.json")
+        try:
+            with open(mp, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError) as exc:
+            raise DevError(f"cannot read manifest.json: {exc}")
+    if not os.path.isfile(p):
+        raise DevError(f"payload not found: {p}")
+    try:
+        with tarfile.open(p, "r:") as tf:
+            for m in tf.getmembers():
+                name = m.name[2:] if m.name.startswith("./") else m.name
+                if name != "manifest.json":
+                    continue
+                if m.size > 256 * 1024:
+                    raise DevError("manifest.json in payload is too large")
+                fobj = tf.extractfile(m)
+                if fobj is None:
+                    raise DevError("manifest.json is not a regular file")
+                return json.loads(fobj.read().decode("utf-8"))
+    except DevError:
+        raise
+    except (tarfile.TarError, OSError, ValueError, UnicodeDecodeError) as exc:
+        raise DevError(f"cannot read payload manifest: {exc}")
+    raise DevError("payload has no manifest.json")
+
+
+def games_deploy(cli, payload_path, game_id=None, replace_running=False):
+    """Push a staged payload/ustar and call devd games_deploy (Sprint 94)."""
+    manifest = _manifest_from_payload(payload_path)
+    gid = game_id or (manifest.get("id") if isinstance(manifest, dict) else None)
+    if not gid:
+        raise DevError("payload manifest has no id")
+    tar_path = os.path.abspath(payload_path)
+    tmp = None
+    try:
+        if os.path.isdir(tar_path):
+            with tempfile.NamedTemporaryFile(suffix=".tar", delete=False) as tf:
+                tmp = tf.name
+            _make_ustar(tar_path, tmp)
+            tar_path = tmp
+        up = cli.push(tar_path, "game_tar", name="game.tar")
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    r = cli.request("games_deploy", {
+        "id": gid, "path": up.get("path"),
+        "replace_running": bool(replace_running)})
+    out = dict(r) if isinstance(r, dict) else {"result": r}
+    out["uploaded"] = up
+    return out
+
+
 def _target_client(target, args):
     tr = Transport(target["host"], direct=args.direct,
                    port=target.get("port") or args.port,
@@ -1696,8 +1756,13 @@ def main(argv=None):
 
     pg = sub.add_parser("games")
     pg.add_argument("action", nargs="?",
-                    choices=["list", "launch", "terminate"], default="list")
+                    choices=["list", "launch", "terminate", "deploy"],
+                    default="list")
     pg.add_argument("id", nargs="?")
+    pg.add_argument("--path", help="games deploy: payload directory or ustar .tar")
+    pg.add_argument("--game-id", help="games deploy: override manifest id")
+    pg.add_argument("--replace-running", action="store_true",
+                    help="games deploy: terminate a running same-id game")
 
     psl = sub.add_parser("slots")
     psl.add_argument("action", nargs="?", choices=["show", "rollback"],
@@ -1983,7 +2048,13 @@ def main(argv=None):
             else:
                 r = cli.request("config")
         elif args.cmd == "games":
-            if args.action == "launch":
+            if args.action == "deploy":
+                payload_path = args.path or args.id
+                if not payload_path:
+                    raise DevError("games deploy needs a payload directory or .tar")
+                r = games_deploy(cli, payload_path, args.game_id,
+                                 args.replace_running)
+            elif args.action == "launch":
                 if not args.id:
                     raise DevError("games launch needs an id")
                 r = cli.request("games_launch", {"id": args.id})

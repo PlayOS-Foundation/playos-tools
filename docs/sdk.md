@@ -55,10 +55,10 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|sdl3-game>` |
 
 Implemented today: the unified `playos` CLI (Sprint 91), `.gpk` packaging and static store
-v1 tooling (Sprint 93), the standalone versioned SDK bundle (Sprint 92), the commands
-above, the four templates and the engine-agnostic SDK scripts. **Planned, not yet
-available** (Sprints 94–95): a device deploy/run/log loop (`run --profile device` is Sprint
-94), deeper quickstart/cookbook content and an on-device `.gpk` store client. See
+v1 tooling (Sprint 93), the standalone versioned SDK bundle (Sprint 92), the device
+deploy/run/log loop (Sprint 94), the commands above, the four templates and the
+engine-agnostic SDK scripts. **Planned, not yet available** (Sprint 95): deeper
+quickstart/cookbook content and an on-device `.gpk` store client (future). See
 [`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
 
 ## playos CLI (Sprint 91)
@@ -75,7 +75,9 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos new <template> <dir> [--id ID] [--name NAME] [--version VER] [--description TEXT] [--force] [--json]` | copy a canonical template, substitute manifest identity/README id+name, validate the result; refuses a non-empty target unless `--force`; default id = target directory name |
 | `playos validate [dir] [--installed] [--json]` | validate `manifest.json` (bundled `game-manifest-v1` schema: required fields, types, safe id, relative paths, icon existence, cloud arrays, `api_version` ≤ SDK `PLAYOS_API_VERSION`); `--installed` also checks id == directory name and the payload executable |
 | `playos build [dir] --profile device\|desktop\|emulator [--variant V] [--build-dir DIR] [--json] [-- cmake args]` | delegate to `sdk/scripts/build-{device,desktop}.sh` with an explicit build dir; report artifact, ABI (`musl`/`glibc`), warnings; `emulator` is build-only (no QEMU boot) |
-| `playos run [dir] --profile desktop\|emulator [--build\|--no-build] [--timeout S] [--display MODE] [--gamepad DEV] [--keep] [--json]` | desktop runs the built binary from the project cwd (needs a display); emulator stages `game-payload` and delegates to `emulator-run.sh`; `device` exits 2 with an S94 pointer |
+| `playos run [dir] --profile desktop\|emulator\|device [--build\|--no-build] [--timeout S] [--lines N] [--host HOST] [--replace-running] [--display MODE] [--gamepad DEV] [--keep] [--json]` | desktop runs the built binary from the project cwd (needs a display); emulator stages `game-payload` and delegates to `emulator-run.sh`; device builds/deploys to a dev device, launches via devd and follows logs for `--timeout` seconds (`0` = return after launch) |
+| `playos deploy <project\|file.gpk> [--host HOST] [--direct --port P] [--token T] [--key PUB] [--build\|--no-build] [--variant V] [--build-dir DIR] [--replace-running] [--json]` | dev image only: stage the project (or verify + extract a `.gpk`) into a ustar, push `game_tar`, call devd `games_deploy` (atomic `/data/games/<id>` install); SSH tunnel + per-boot token by default |
+| `playos logs <id> --profile device [--lines N] [--follow] [--level L] [--grep TEXT] [--since-boot] [--host HOST] [--json]` | show or follow a game's log (`/data/log/game-<id>-stderr.log` via devd `logs`); `--follow` streams lines until Ctrl-C |
 | `playos test [dir] [--variant V] [--json]` | validate then build the supported profiles (device always; desktop for CMake projects) and report per-profile results |
 | `playos doctor [--json]` | read-only SDK + host prerequisite checks (toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, refdistro/emulator image) |
 
@@ -195,8 +197,9 @@ P="$PLAYOS_SDK/bin/playos"
 
 | Component | Current | Notes |
 |---|---|---|
-| `playos` CLI | `0.1.0` (Sprint 91) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
+| `playos` CLI | `0.2.0` (Sprint 91/S94) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
 | `.gpk` packaging / store v1 | Sprint 93 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device install future |
+| Device deploy/run/log | Sprint 94 | `playos deploy`/`run --profile device`/`logs`; devd `game_tar` + `games_deploy` (dev images only); atomic swap, `.gpk` verify+extract |
 | Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
 | `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 7` |
@@ -205,6 +208,51 @@ P="$PLAYOS_SDK/bin/playos"
 | SDL3 framework | `3.4.20`, cglm `0.9.7`, static `playos_sdl` bridge | dependency closure under `frameworks/sdl3` |
 | Device stack (S84) | kernel `7.4`, Mesa `26.3.2`, wlroots `0.20.2`, wayland-protocols `1.50` | Vulkan loader `1.4.317`, RADV `1.4.363` |
 | Toolchain | Buildroot musl cross GCC from the same image | `ld-musl-x86_64.so.1`; device binaries must be musl |
+
+## Device deploy, run and log loop (Sprint 94)
+
+Dev images only (`playos-devd`); production images have no devd. The CLI talks to devd
+through an SSH tunnel with the per-boot token (or `--direct --port` for a pre-tunnelled or
+test target), installs atomically to `/data/games/<id>` and never touches saves/cache.
+
+```sh
+P="$PLAYOS_SDK/bin/playos"
+"$P" deploy my-game --host 192.168.0.115 --json           # build device profile + deploy
+"$P" deploy my-game --no-build --host 192.168.0.115       # reuse build-device/
+"$P" deploy my-game.gpk --key ~/.playos/dev-key.pub --host 192.168.0.115
+"$P" run my-game --profile device --host 192.168.0.115 --timeout 10 --json
+"$P" logs com.example.game --profile device --host 192.168.0.115 --follow
+"$P" deploy my-game --host 192.168.0.115 --replace-running
+```
+
+- **Inputs:** a project directory (device build via `--variant`/`--build-dir`, or
+  `--no-build` to reuse the existing artifact) or a `.gpk` package. `.gpk` inputs are
+  verified with the S93 verifier (default dev key or `--key`) and extracted by
+  `package.extract_package` (manifest executable `0755`, other files `0644`); unverified or
+  tampered packages are rejected before any upload.
+- **Wire:** an uncompressed ustar (`manifest.json`, manifest executable, `assets/`,
+  `resources/`) is pushed as upload kind `game_tar` (`name=game.tar`, ≤ 256 MiB, single
+  file ≤ 64 MiB, path ≤ 255 bytes) and installed with devd `games_deploy`: manifest, id,
+  executable/icon, architecture and API validation; running-game policy (`game_running`, or
+  terminate + wait ≤ 5 s with `--replace-running`); executable `0755`; atomic
+  `<id>.new`/`<id>.old` swap with rollback. Result JSON:
+  `{"ok":true,"input","kind":"project|gpk","id","name","version","path","files","bytes",
+  "replaced","previous_version","archive_sha256","device"}`.
+- **run --profile device:** builds (unless `--no-build`), deploys, calls `games_launch`,
+  then follows `game:<id>` logs for `--timeout` seconds (`0` returns after launch; default
+  10; `--lines` caps the tail). JSON:
+  `{"ok":true,"profile":"device","id","deployed","launch","log_tail","timed_out"}`; log
+  lines go to stderr in `--json` mode.
+- **logs --profile device:** devd `logs` tail (`{"ok":true,"lines":[...]}`) or `--follow`
+  stream until Ctrl-C (JSON mode returns the collected lines on exit).
+- **Exit codes:** 0 ok, 1 validation/device/deploy failure, 2 usage. Stable error codes
+  include `invalid_manifest`, `missing_executable`, `unsafe_path`, `invalid_signature`,
+  `arch_mismatch`, `api_too_new`, `game_running`, `not_a_dev_device` (devd lacks
+  `games_deploy`), `device_unreachable`, `device_unauthorized`, `deploy_failed`,
+  `run_failed`.
+- **playos-dev equivalent:** `playos-dev games deploy <payload-dir|payload.tar> --host
+  <ally> [--replace-running] [--game-id ID] [--json]` (the existing `playos-dev deploy`
+  remains the shell hot-swap) and the MCP `dev_games` tool `action: "deploy"`.
 
 ## Layout
 
@@ -654,7 +702,9 @@ is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
 | `templates directory not found` (CLI) | SDK/templates checkout missing | run `export-sdk.sh` or set `PLAYOS_TEMPLATES_DIR` |
 | `no display available for the desktop profile` | `DISPLAY`/`WAYLAND_DISPLAY` unset | run `playos run --profile desktop` in a graphical session, or use build/test/emulator |
 | `desktop profile is not supported for Meson projects` | `sdl3-game` has no desktop profile | use `--profile device` or `--profile emulator` |
-| `run --profile device is not implemented until Sprint 94` | device deploy lands in S94 | use `playos-dev`/`rogallydeveloper` for the Ally |
+| `not_a_dev_device` | devd is older than Sprint 94 (no `games_deploy` capability) | update the dev image so `playos-devd` advertises `games_deploy` |
+| `device_unreachable` / `device_unauthorized` | SSH tunnel or per-boot token failed | check the Ally runs a dev image and SSH works; omit `--token` to fetch the fresh token over SSH |
+| `game_running` (deploy) | same-id game is running | close it or pass `--replace-running` |
 | `api_version N is greater than SDK PLAYOS_API_VERSION` | manifest targets a newer API | set `api_version` ≤ the SDK's `PLAYOS_API_VERSION` (currently 1) |
 | `manifest executable not found in project files` (pkg package) | `bin/game` not staged in the project | build/stage the executable before `playos pkg package` |
 | `invalid_signature` (pkg verify) | package signed with a non-dev key or tampered | pass `--key <pub>` (e.g. `~/.playos/dev-key.pub`) or sign with the repo dev key |

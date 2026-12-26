@@ -146,10 +146,16 @@ work="$(mktemp -d)"
 The `sdk-verify` GitHub workflow runs a temporary-key package/store round-trip
 without an exported SDK or committed secrets.
 
+A verified package can be deployed to a development device with
+`playos deploy app.gpk --host <ally> [--key <pub>]` (Sprint 94; dev images only): the CLI
+verifies it with the same reader, extracts (`package.extract_package`: manifest executable
+`0755`, other files `0644`), pushes the ustar and installs atomically through `devd`
+`games_deploy`. Unverified or tampered packages are rejected before any upload.
+
 ## Not in this sprint
 
-- On-device `.gpk` install/update client and shell store UI (S24+/future; S94 covers
-  dev deployment).
+- On-device `.gpk` install/update client and shell store UI (S24+/future); dev-image
+  deployment is covered by Sprint 94 (`playos deploy file.gpk`).
 - Hosted store API (`publish --token`), git auto-commit/push, store payments/accounts.
 - File-mode/executable-bit storage: packages carry no modes; a future on-device
   installer must mark `manifest.executable` executable on extraction.

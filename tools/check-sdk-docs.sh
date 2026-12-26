@@ -75,12 +75,14 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/errors.py \
          sdk/py/playos_cli/ed25519.py sdk/py/playos_cli/package.py \
          sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
+         sdk/py/playos_cli/device.py sdk/py/playos_cli/deploy.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
          sdk/py/playos_cli/schemas/catalog-v1.json \
          sdk/py/playos_cli/schemas/sdk-manifest-v1.json \
          sdk/tests/test_playos_cli.py sdk/tests/test_playos_pkg.py \
-         sdk/tests/test_playos_bundle.py \
+         sdk/tests/test_playos_bundle.py sdk/tests/test_playos_device.py \
+         tools/playos-dev/tests/test_deploy.py \
          docs/packaging.md docs/quickstart.md docs/THIRD_PARTY_NOTICES.md; do
     need_file "$f"
 done
@@ -164,15 +166,18 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'playos publish' 'packaging.md' 'invalid_signature' \
            '## Standalone SDK bundle' 'sdk-manifest.json' 'quickstart.md' \
            'doctor --verify-checksums' \
+           '## Device deploy, run and log loop' 'playos deploy' 'playos logs' \
+           'games_deploy' 'game_tar' 'playos-dev games deploy' \
            '## Troubleshooting'; do
     has_token docs/sdk.md "$tok"
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
-           'ed25519' '.pkgignore' 'invalid_signature' 'store verify' 'gpk-1'; do
+           'ed25519' '.pkgignore' 'invalid_signature' 'store verify' 'gpk-1' \
+           'playos deploy' 'extract_package'; do
     has_token docs/packaging.md "$tok"
 done
 for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'sdk-manifest.json' \
-           'checksums.sha256' 'validate-templates.sh' 'smoke.sh'; do
+           'checksums.sha256' 'validate-templates.sh' 'smoke.sh' 'playos deploy'; do
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do
@@ -265,7 +270,9 @@ if [ -d "$SKILLS" ]; then
     done
     has_token "$SKILLS/playos-raylib/SKILL.md" 'templates/raylib-game'
     has_token "$SKILLS/playos-raylib/SKILL.md" 'frameworks/raylib'
-    for tok in 'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson'; do
+    has_token "$SKILLS/playos-raylib/SKILL.md" 'playos deploy'
+    has_token "$SKILLS/rogallydeveloper/SKILL.md" 'games deploy'
+    for tok in 'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson' 'games deploy'; do
         has_token "$SKILLS/playos-sdk/SKILL.md" "$tok"
     done
     has_token "$ROOT/../playos-refdistro/AGENTS.md" 'playos-sdk'
@@ -372,6 +379,7 @@ has_token .github/workflows/sdk-verify.yml 'sdk/bin/playos'
 has_token .github/workflows/sdk-verify.yml 'pkg package'
 has_token .github/workflows/sdk-verify.yml 'store verify'
 has_token .github/workflows/sdk-verify.yml 'sdk-manifest.json'
+has_token .github/workflows/sdk-verify.yml 'playos-dev'
 
 printf '\ncheck-sdk-docs: %d checks, %d failure(s)\n' "$checks" "$fails"
 [ "$fails" -eq 0 ]

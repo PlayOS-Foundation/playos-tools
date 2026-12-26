@@ -34,6 +34,11 @@ jobs:
       - name: CLI unit tests (no exported SDK)
         run: python3 -m unittest discover -s sdk/tests -v
 
+      - name: playos-dev unit tests (fake devd)
+        run: |
+          cd tools/playos-dev
+          python3 -m unittest discover -s tests -v
+
       - name: CLI smoke (no exported SDK)
         run: |
           sdk/bin/playos --help >/dev/null

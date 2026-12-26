@@ -554,14 +554,18 @@ class TestBuildPlanningAndRun(unittest.TestCase):
             self.assertEqual(payload["error"]["code"], "invalid_manifest")
             self.assertTrue(payload.get("errors"))
 
-    def test_run_device_not_implemented(self):
+    def test_run_device_requires_host(self):
         with tempfile.TemporaryDirectory() as tmp:
             proj = make_project(tmp)
-            r = run_cli("run", str(proj), "--profile", "device", "--json")
-            self.assertEqual(r.returncode, 2)
+            (proj / "build-device" / "bin").mkdir(parents=True)
+            game = proj / "build-device" / "bin" / "game"
+            game.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            game.chmod(0o755)
+            r = run_cli("run", str(proj), "--profile", "device", "--no-build",
+                        "--json")
+            self.assertEqual(r.returncode, 1)
             payload = json.loads(r.stdout)
-            self.assertEqual(payload["error"]["code"], "not_implemented")
-            self.assertIn("94", payload["error"]["hint"])
+            self.assertEqual(payload["error"]["code"], "device_unreachable")
 
     def test_run_desktop_no_display(self):
         with tempfile.TemporaryDirectory() as tmp:
