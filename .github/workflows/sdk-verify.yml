@@ -1,0 +1,37 @@
+name: sdk-verify
+
+on:
+  push:
+    paths:
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'docs/**'
+      - 'templates/**'
+      - 'sdk/**'
+      - 'tools/**'
+      - '.github/**'
+  pull_request:
+    paths:
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'docs/**'
+      - 'templates/**'
+      - 'sdk/**'
+      - 'tools/**'
+      - '.github/**'
+  workflow_dispatch:
+
+jobs:
+  doc-truth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SDK doc/path/skill/syntax check
+        run: bash tools/check-sdk-docs.sh
+
+      - name: Validate template manifests
+        run: |
+          for m in templates/*/manifest.json; do
+            python3 sdk/scripts/validate-manifest.py "$m" "$(dirname "$m")"
+          done

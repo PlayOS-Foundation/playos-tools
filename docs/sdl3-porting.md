@@ -1,5 +1,9 @@
 # Porting an SDL3 game to PlayOS (with Taisei as the worked example)
 
+Last verified: 2026-12-25 (Sprints 104–108) against SDL3 3.4.20, cglm 0.9.7, the static
+`playos_sdl` bridge, `PLAYOS_API_VERSION 1` / `libplayos` 0.7.0, and the S84 image stack
+(kernel 7.4, Mesa 26.3.2).
+
 This guide is for porting an upstream SDL3 game or application to PlayOS using only the
 PlayOS SDK. The result is a self-contained game bundle under `/data/games/<id>/`; no
 Buildroot package, defconfig, image or `versions.lock` change is required. Taisei Project
@@ -9,6 +13,8 @@ Buildroot package, defconfig, image or `versions.lock` change is required. Taise
 
 - Read `playos-spec/src/game-window-contract.md` and `playos-spec/src/security-model.md`.
 - Export the SDK from an S104+ image: `playos-refdistro/scripts/export-sdk.sh output/<target>`.
+- Minimal Meson starter to copy:
+  `playos-tools/templates/sdl3-game` (SDL3 + `playos_sdl` bridge, gl33).
 - Host tools: Meson >= 1.10, Python with `compression.zstd` (or `backports.zstd`), ninja,
   git, and a host `pkg-config` that does **not** inject a sysroot. With the Buildroot host
   tools on PATH, `build.sh` deliberately skips `output/<target>/host/bin/pkg-config`.

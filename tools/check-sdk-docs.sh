@@ -1,0 +1,320 @@
+#!/usr/bin/env bash
+# check-sdk-docs.sh — lightweight SDK documentation/path/skill truth check (Sprint 90).
+#
+# Runs without an exported SDK. Checks:
+#   - required docs, templates (all four), SDK scripts and committed scaffolding exist
+#   - active SDK docs/template READMEs contain no removed pre-Sprint-57 raylib paths,
+#     with the historical migration section in docs/sdk.md explicitly exempted
+#   - local markdown links resolve
+#   - documented active scripts/templates/cmake/meson paths exist
+#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, four templates)
+#   - canonical skills are current (when a sibling playos-refdistro checkout is present)
+#   - shell syntax (`sh -n`), Python in-memory compile (no __pycache__ written)
+#   - git hygiene: no tracked/staged __pycache__, .pyc, or generated SDK payload
+#   - manifests of all four templates validate via validate-manifest.py
+#
+# Usage: tools/check-sdk-docs.sh        Exit: 0 clean, 1 failures.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+ROOT=$PWD
+
+fails=0
+checks=0
+ok()   { checks=$((checks + 1)); }
+fail() { checks=$((checks + 1)); fails=$((fails + 1)); printf 'FAIL  %s\n' "$*"; }
+note() { printf 'note  %s\n' "$*"; }
+section() { printf '== %s\n' "$*"; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+need_file() {
+    if [ -f "$1" ]; then ok; else fail "missing file: $1"; fi
+}
+need_dir() {
+    if [ -d "$1" ]; then ok; else fail "missing directory: $1"; fi
+}
+has_token() {
+    if grep -qF -- "$2" "$1"; then ok; else fail "$1: missing expected text '$2'"; fi
+}
+lacks_token() {
+    if ! grep -qF -- "$2" "$1"; then ok; else fail "$1: stale text '$2' still present"; fi
+}
+
+# Active-line view of a markdown file: excludes the historical migration section in
+# docs/sdk.md from its heading to the next '## ' heading.
+scan_active() {
+    awk '
+        /^## Migration from the pre-Sprint-57 SDK layout/ { hist = 1; next }
+        hist && /^## / { hist = 0 }
+        !hist { printf "%d:%s\n", NR, $0 }
+    ' "$1"
+}
+
+STALE_RE='(\$PLAYOS_SDK|\$SDK|sdk)/(include/(raylib|raymath|rlgl)\.h|lib/libraylib|desktop/raylib)'
+
+# ── 1. Required docs, templates and SDK scaffolding ───────────────────────────
+section "required files"
+for f in README.md AGENTS.md .github/copilot-instructions.md \
+         docs/sdk.md docs/graphics.md docs/sdl3-porting.md docs/cloud-services.md \
+         docs/benchmarking.md \
+         sdk/scripts/build-desktop.sh sdk/scripts/build-device.sh \
+         sdk/scripts/build-emulator.sh sdk/scripts/lib-meson-device.sh \
+         sdk/scripts/smoke.sh sdk/scripts/test-playos-sdl.sh \
+         sdk/scripts/validate-manifest.py sdk/scripts/validate-templates.sh \
+         sdk/cmake/PlayOSShaders.cmake sdk/cmake/playos-toolchain.cmake \
+         sdk/meson/playos-cross.ini.in sdk/perf/playos_perf.h sdk/perf/test_playos_perf.c \
+         sdk/pkgconfig/playos.pc; do
+    need_file "$f"
+done
+need_dir sdk/frameworks-src/cglm
+need_dir sdk/frameworks-src/playos-sdl
+
+for f in gl-wsi/CMakeLists.txt gl-wsi/manifest.json gl-wsi/README.md gl-wsi/src/main.c \
+         gl-wsi/assets/icon.png gl-wsi/resources/quad_gles3.vs gl-wsi/resources/quad_gles3.fs \
+         gl-wsi/resources/quad_gl46.vs gl-wsi/resources/quad_gl46.fs \
+         raylib-game/CMakeLists.txt raylib-game/manifest.json raylib-game/README.md \
+         raylib-game/src/main.c raylib-game/assets/icon.png \
+         vulkan-wsi/CMakeLists.txt vulkan-wsi/manifest.json vulkan-wsi/README.md \
+         vulkan-wsi/src/main.c vulkan-wsi/assets/icon.png \
+         vulkan-wsi/shaders/tri.vert vulkan-wsi/shaders/tri.frag \
+         sdl3-game/meson.build sdl3-game/manifest.json sdl3-game/README.md \
+         sdl3-game/src/main.c sdl3-game/assets/icon.png; do
+    need_file "templates/$f"
+done
+if [ ! -e templates/sdl3-game/CMakeLists.txt ]; then ok; else
+    fail "templates/sdl3-game must be a Meson project (unexpected CMakeLists.txt)"
+fi
+
+# ── 2. Stale pre-Sprint-57 raylib paths (active docs/skills only) ─────────────
+section "stale pre-S57 paths"
+HIST_HEADING='## Migration from the pre-Sprint-57 SDK layout'
+has_token docs/sdk.md "$HIST_HEADING"
+HIST_SECTION=$(awk '/^## Migration from the pre-Sprint-57 SDK layout/{p=1;next} p&&/^## /{exit} p' docs/sdk.md)
+if printf '%s\n' "$HIST_SECTION" | grep -Eq "$STALE_RE"; then
+    ok # exemption is actually needed (historical section contains removed paths)
+else
+    fail "docs/sdk.md historical migration section no longer contains pre-S57 paths (exemption test vacuous?)"
+fi
+if scan_active docs/sdk.md | grep -Eq "$STALE_RE"; then
+    fail "docs/sdk.md: stale pre-S57 raylib path outside the historical migration section"
+else
+    ok
+fi
+# positive detection self-test: the scanner must catch an active stale line
+printf '$PLAYOS_SDK/include/raylib.h\n' > "$TMP/stale.md"
+if scan_active "$TMP/stale.md" | grep -Eq "$STALE_RE"; then ok; else
+    fail "checker self-test failed: active stale path was not detected"
+fi
+
+for f in README.md AGENTS.md .github/copilot-instructions.md docs/*.md templates/*/README.md; do
+    [ -f "$f" ] || continue
+    if scan_active "$f" | grep -Eq "$STALE_RE"; then
+        fail "$f: active stale pre-S57 raylib path: $(scan_active "$f" | grep -E "$STALE_RE" | head -3 | tr '\n' ' ')"
+    else
+        ok
+    fi
+done
+
+# ── 3. Local markdown links ───────────────────────────────────────────────────
+section "markdown links"
+link_fail=0
+for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
+    [ -f "$f" ] || continue
+    dir=$(dirname "$f")
+    while IFS= read -r target; do
+        t=${target%%#*}
+        case "$t" in
+            ''|http://*|https://*|mailto:*|/*) continue ;;
+        esac
+        if [ ! -e "$dir/$t" ]; then
+            fail "$f: broken local link '$target'"
+            link_fail=$((link_fail + 1))
+        fi
+    done < <(grep -oE '\]\([^)]+\)' "$f" | sed 's/^](//; s/)$//; s/[[:space:]].*$//' | sort -u)
+done
+[ "$link_fail" -eq 0 ] && ok
+
+# ── 4. Coverage markers (current stack, four templates, SDL3/Meson/cloud) ────
+section "documentation coverage"
+for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSION' \
+           '0.7.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
+           'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' \
+           'cloud-services.md' 'sdl3-porting.md' 'meson/playos-cross.ini.in' \
+           '## Troubleshooting'; do
+    has_token docs/sdk.md "$tok"
+done
+for tok in 'Mesa 26.3.2' 'kernel 7.4' 'SDL3 3.4.20' '16 raylib samples' \
+           'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake'; do
+    has_token docs/graphics.md "$tok"
+done
+lacks_token docs/graphics.md '26.1.6'
+for tok in 'playos_sdl' 'SDL3' 'sdl3-game' 'Taisei' 'ports/taisei'; do
+    has_token docs/sdl3-porting.md "$tok"
+done
+for tok in 'playos_cloud.h' 'cloud-demo' 'validate-manifest.py' 'leaderboards' 'achievements'; do
+    has_token docs/cloud-services.md "$tok"
+done
+for tok in 'Platform Core' 'SDL3' 'raylib' 'templates/' 'docs/sdk.md' 'Planned'; do
+    has_token README.md "$tok"
+done
+for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh'; do
+    has_token AGENTS.md "$tok"
+done
+for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
+    has_token "templates/$tpl/README.md" 'PLAYOS_SDK'
+    has_token "templates/$tpl/README.md" 'docs/graphics.md'
+done
+has_token templates/raylib-game/README.md 'raylib-playos'
+has_token templates/gl-wsi/README.md 'gl46'
+has_token templates/vulkan-wsi/README.md 'SPIR-V'
+has_token templates/sdl3-game/README.md 'Meson'
+has_token templates/sdl3-game/README.md 'playos_sdl'
+has_token sdk/scripts/validate-templates.sh 'sdl3-game'
+
+# ── 5. Documented active script/template/scaffolding paths exist ─────────────
+section "documented paths"
+for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
+    [ -f "$f" ] || continue
+    while IFS= read -r ref; do
+        [ -n "$ref" ] || continue
+        case "$ref" in
+            *'*'*|*'<'*|*'>'*|*'{'*|*'}'*) continue ;;
+            *-) continue ;;
+        esac
+        # trailing separator from brace-expanded prose (e.g. `scripts/build-{device,...}.sh`)
+        case "$ref" in
+            */) continue ;;
+        esac
+        rel="sdk/$ref"
+        if [ ! -e "$rel" ]; then
+            fail "$f: documented SDK path does not exist: $ref"
+        fi
+    done < <(grep -oE '(sdk/(scripts|cmake|meson|frameworks-src|perf)/[A-Za-z0-9_./-]+)' "$f" \
+             | sed 's|^sdk/||' | grep -vE '^-$|/$' | sort -u)
+done
+# canonical template references must exist (all four are also required files above)
+for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
+    need_dir "templates/$tpl"
+done
+ok
+
+# ── 6. Skill/sample checks (when sibling repos are present) ──────────────────
+section "skills and samples (sibling checkouts)"
+SKILLS="$ROOT/../playos-refdistro/.kimi-code/skills"
+if [ -d "$SKILLS" ]; then
+    need_file "$SKILLS/playos-raylib/SKILL.md"
+    need_file "$SKILLS/playos-sdk/SKILL.md"
+    if [ -d "$SKILLS/playos-raylib/templates" ]; then
+        if diff -r "$SKILLS/playos-raylib/templates" templates/raylib-game >/dev/null 2>&1; then
+            ok
+        else
+            fail "skill playos-raylib/templates exists and differs from canonical templates/raylib-game (remove or sync it)"
+        fi
+    else
+        ok
+    fi
+    for sk in "$SKILLS"/*/SKILL.md; do
+        [ -f "$sk" ] || continue
+        if scan_active "$sk" | grep -Eq "$STALE_RE"; then
+            fail "$(basename "$(dirname "$sk")") skill: active stale pre-S57 raylib path"
+        else
+            ok
+        fi
+    done
+    has_token "$SKILLS/playos-raylib/SKILL.md" 'templates/raylib-game'
+    has_token "$SKILLS/playos-raylib/SKILL.md" 'frameworks/raylib'
+    for tok in 'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson'; do
+        has_token "$SKILLS/playos-sdk/SKILL.md" "$tok"
+    done
+    has_token "$ROOT/../playos-refdistro/AGENTS.md" 'playos-sdk'
+    if [ -d "$HOME/.kimi-code/skills" ]; then
+        need_file "$HOME/.kimi-code/skills/playos-sdk.md"
+        need_file "$HOME/.kimi-code/skills/playos-raylib.md"
+    else
+        note "user skill shims (~/.kimi-code/skills) not present; skipping local shim check"
+    fi
+else
+    note "sibling playos-refdistro not found; skipping canonical skill checks"
+fi
+SAMPLES="$ROOT/../playos-samples"
+if [ -d "$SAMPLES" ]; then
+    need_file "$SAMPLES/sdk-reference/README.md"
+    has_token "$SAMPLES/sdk-reference/README.md" '2026-12-26'
+    has_token "$SAMPLES/sdk-reference/README.md" 'scripts/build-device.sh'
+    lacks_token "$SAMPLES/sdk-reference/README.md" '2026-09-22)'
+    need_file "$SAMPLES/cloud-demo/README.md"
+else
+    note "sibling playos-samples not found; skipping sample README checks"
+fi
+
+# ── 7. Shell syntax (SDK scripts are POSIX #!/bin/sh; tools may be bash) ──────
+section "shell syntax"
+for f in sdk/scripts/*.sh tools/*.sh; do
+    [ -f "$f" ] || continue
+    case "$(head -n 1 "$f")" in
+        *bash*) if bash -n "$f" 2>/dev/null; then ok; else fail "bash -n failed: $f"; fi ;;
+        *)      if sh -n "$f" 2>/dev/null; then ok; else fail "sh -n failed: $f"; fi ;;
+    esac
+done
+for f in sdk/scripts/*.sh; do
+    [ "$(basename "$f")" = lib-meson-device.sh ] && continue
+    if [ "$(head -n 1 "$f")" = '#!/bin/sh' ]; then ok; else
+        fail "$f: expected #!/bin/sh shebang"
+    fi
+done
+
+# ── 8. Python compile (in-memory, never writes __pycache__) ───────────────────
+section "python syntax"
+py_compile() {
+    if python3 - "$1" <<'PY'
+import sys
+src = open(sys.argv[1], 'rb').read()
+compile(src, sys.argv[1], 'exec')
+PY
+    then ok; else fail "python compile failed: $1"; fi
+}
+py_compile sdk/scripts/validate-manifest.py
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    py_compile "$f"
+done < <(find tools/playos-dev -maxdepth 2 -name '*.py' -not -path '*/__pycache__/*' | sort)
+
+# ── 9. Git hygiene: no committed/staged pycache or generated SDK payload ─────
+section "git hygiene"
+if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    bad_tracked=$(git -C "$ROOT" ls-files | grep -E '(__pycache__/|\.pyc$)' || true)
+    if [ -z "$bad_tracked" ]; then ok; else
+        fail "tracked Python cache files: $(printf '%s' "$bad_tracked" | tr '\n' ' ')"
+    fi
+    bad_staged=$(git -C "$ROOT" diff --cached --name-only | grep -E '(__pycache__/|\.pyc$)' || true)
+    if [ -z "$bad_staged" ]; then ok; else
+        fail "staged Python cache files: $(printf '%s' "$bad_staged" | tr '\n' ' ')"
+    fi
+    generated=$(git -C "$ROOT" ls-files sdk/toolchain sdk/lib sdk/include \
+        sdk/desktop sdk/frameworks sdk/share 2>/dev/null || true)
+    if [ -z "$generated" ]; then ok; else
+        fail "generated SDK payload tracked: $(printf '%s' "$generated" | head -5 | tr '\n' ' ')"
+    fi
+    pc_tracked=$(git -C "$ROOT" ls-files sdk/pkgconfig | grep -v '^sdk/pkgconfig/playos\.pc$' || true)
+    if [ -z "$pc_tracked" ]; then ok; else
+        fail "generated pkg-config files tracked: $(printf '%s' "$pc_tracked" | tr '\n' ' ')"
+    fi
+else
+    note "not a git checkout; skipping tracked/staged artifact checks"
+fi
+
+# ── 10. Template manifests + workflow wiring ──────────────────────────────────
+section "manifests and workflow"
+for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
+    if python3 sdk/scripts/validate-manifest.py "templates/$tpl/manifest.json" "templates/$tpl" >/dev/null 2>&1; then
+        ok
+    else
+        fail "validate-manifest.py rejected templates/$tpl/manifest.json"
+    fi
+done
+need_file .github/workflows/sdk-verify.yml
+has_token .github/workflows/sdk-verify.yml 'check-sdk-docs.sh'
+
+printf '\ncheck-sdk-docs: %d checks, %d failure(s)\n' "$checks" "$fails"
+[ "$fails" -eq 0 ]

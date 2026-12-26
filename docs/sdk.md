@@ -22,6 +22,42 @@ Leaderboards and achievements (PlayOSUniverse P4/P5) are documented in
 [cloud-services.md](cloud-services.md): manifest definitions, local-first
 `playos_cloud.h` calls, offline queue files and the trusted-shell helpers.
 
+## Quick reference
+
+All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
+2026-12-26 against the S84+ stack (see the compatibility table below).
+
+| Task | Command |
+|---|---|
+| Generate/refresh the SDK | `cd playos-refdistro && scripts/export-sdk.sh output/ally` |
+| Build a device (musl) binary | `"$PLAYOS_SDK/scripts/build-device.sh" my-game` |
+| Build a desktop (host) binary | `"$PLAYOS_SDK/scripts/build-desktop.sh" my-game` |
+| Build and boot in QEMU | `"$PLAYOS_SDK/scripts/build-emulator.sh" my-game` |
+| Validate one manifest | `python3 "$PLAYOS_SDK/scripts/validate-manifest.py" my-game/manifest.json my-game` |
+| Validate all four templates | `"$PLAYOS_SDK/scripts/validate-templates.sh"` |
+| Full exported-SDK smoke | `"$PLAYOS_SDK/scripts/smoke.sh"` |
+| `playos_sdl` host tests | `"$PLAYOS_SDK/scripts/test-playos-sdl.sh"` |
+| Doc/path/skill truth check | `tools/check-sdk-docs.sh` (from `playos-tools`) |
+| Start a new project | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|sdl3-game>` |
+
+Implemented today: the commands above, the four templates and the engine-agnostic SDK
+scripts. **Planned, not yet available** (Sprints 91–95): a unified `playos` CLI
+(`playos new/validate/build/run/test/doctor`), a standalone versioned SDK bundle, `.gpk`
+packaging/store tooling and a device deploy/run/log loop. See
+[`../README.md`](../README.md).
+
+### SDK/image compatibility
+
+| Component | Current | Notes |
+|---|---|---|
+| SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
+| `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 7` |
+| `libplayos` | `0.7.0` (`libplayos.so.0`) | cloud services (S112) added in 0.7.0 |
+| raylib framework | `6.0` — ES3 (default) and desktop GL 4.3 variants | upstream raylib pinned by `playos-refdistro/versions.lock` (`dbc56a8`) |
+| SDL3 framework | `3.4.20`, cglm `0.9.7`, static `playos_sdl` bridge | dependency closure under `frameworks/sdl3` |
+| Device stack (S84) | kernel `7.4`, Mesa `26.3.2`, wlroots `0.20.2`, wayland-protocols `1.50` | Vulkan loader `1.4.317`, RADV `1.4.363` |
+| Toolchain | Buildroot musl cross GCC from the same image | `ld-musl-x86_64.so.1`; device binaries must be musl |
+
 ## Layout
 
 ```text
@@ -89,6 +125,10 @@ From `playos-refdistro` (after `make ally-build`):
 scripts/export-sdk.sh output/ally  # populate playos-tools/sdk/ from the build
 ```
 
+The exported `sdk/` payload (`toolchain/`, `include/`, `lib/`, `desktop/`,
+`frameworks/`, `share/` and generated core `.pc` files) is gitignored and may be stale
+between exports; re-run `export-sdk.sh` before trusting build/smoke results.
+
 The export copies the musl toolchain, `libplayos`, the system graphics/audio headers,
 link inputs and pkg-config files, the `wayland-protocols` XML, the device raylib framework,
 and the SDL3 framework (`frameworks/sdl3`: SDL3 3.4.20 plus its dependency closure and
@@ -149,9 +189,13 @@ root with `PLAYOS_TEMPLATES_DIR=/path/to/playos-tools/templates`.
 
 ### Starter templates and shader helper
 
-Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game,sdl3-game}`.
+Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game,sdl3-game}`:
+`gl-wsi` (raw GLES3/GL46), `vulkan-wsi` (raw Vulkan + host SPIR-V), `raylib-game`
+(ES3 default / GL43), `sdl3-game` (SDL3 + `playos_sdl` + Meson).
 Build them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`,
 `-DPLAYOS_RAYLIB_VARIANT=gl43`); `sdl3-game` is the Meson starter (no CMakeLists.txt).
+If you use the AI-agent skills, `playos-sdk` routes across all four templates, raw
+GL/Vulkan, raylib and SDL3/Meson; `playos-raylib` is the raylib-specific recipe.
 Compile Vulkan GLSL through `sdk/cmake/PlayOSShaders.cmake` on the host, and validate all
 templates with:
 
@@ -168,16 +212,16 @@ framework-porting guide (SDL/GLFW/Godot/custom engines).
 export PLAYOS_SDK=/path/to/playos-tools/sdk
 
 # Device (musl) — shippable artifact
-sdk/scripts/build-device.sh my-game
+"$PLAYOS_SDK/scripts/build-device.sh" my-game
 
 # Device build with extra CMake options (e.g. the raw GL demo's GL 4.6 mode)
-sdk/scripts/build-device.sh gl-wsi-demo build-gl46 -DPLAYOS_GL_API=gl46
+"$PLAYOS_SDK/scripts/build-device.sh" gl-wsi-demo build-gl46 -DPLAYOS_GL_API=gl46
 
 # Desktop (native window)
-sdk/scripts/build-desktop.sh my-game
+"$PLAYOS_SDK/scripts/build-desktop.sh" my-game
 
 # Emulator (build the device profile, then boot it in QEMU)
-sdk/scripts/build-emulator.sh my-game
+"$PLAYOS_SDK/scripts/build-emulator.sh" my-game
 ```
 
 `build-device.sh` and `build-desktop.sh` accept `<source-dir> [build-dir] [build-args...]`.
@@ -453,6 +497,20 @@ input/lifecycle integration, static-musl `bin/game` wrapper); see its `README.md
 for build usage and validation. The generic procedure — build/pin, bridge
 wiring, fullscreen PlayOS quirk, storage mapping, sandbox audit and verification —
 is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
+
+## Troubleshooting (quick)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `error: PLAYOS_SDK must point…` | env not exported | `export PLAYOS_SDK=/path/to/playos-tools/sdk` |
+| `glslangValidator not found` | missing host shader compiler | `apt install glslang-tools` (or set `PLAYOS_SPIRV_COMPILER`) |
+| `cglm/types.h: No such file` / doubled SDK paths | Buildroot `host/bin/pkg-config` injects a sysroot | use host `pkg-config` / the generated cross file; do not add Buildroot `host/bin` before `/usr/bin` for port builds |
+| Meson configure fails in a port | system Meson too old (`1.3.2`) | put `output/<target>/host/bin` first on `PATH` (Meson 1.12.1) or `pipx install meson`; needs >= 1.10 for Taisei |
+| `wayland-scanner` fails parsing a protocol XML | host scanner 1.22 vs wayland-protocols 1.50 | use `output/<target>/host/bin/wayland-scanner` (1.24) |
+| SDK `ar` prints `plugin needed to handle lto object` | old export without LTO plugin | re-run `export-sdk.sh` (asserted by `smoke.sh`) |
+| `libplayos` mismatch / multiple `.so.0.x` in `sdk/lib` | stale exported payload | re-run `scripts/export-sdk.sh output/<target>` |
+| Device binary fails with `not found` | built with host glibc compiler | rebuild with `build-device.sh`; `file` must show `ld-musl-x86_64.so.1` |
+| `libSDL3.so.0` links to a host SDL3 | host pkg-config leaked into device build | device scripts isolate `PKG_CONFIG_LIBDIR=$SDK/pkgconfig`, `PKG_CONFIG_PATH` frameworks only |
 
 ## Rules
 

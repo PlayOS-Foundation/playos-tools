@@ -1,5 +1,8 @@
 # PlayOSUniverse cloud services in games (Sprint 112)
 
+Last verified: 2026-12-25 (Sprint 112) against `libplayos` 0.7.0 / `PLAYOS_API_VERSION 1`
+and the S84 image stack.
+
 `libplayos` exposes leaderboards and achievements through `playos_cloud.h` (included by
 `playos/playos.h`). Games never see tokens, credentials, refresh secrets, `/data/config`
 or the cloud origin: the trusted `playos-account` daemon derives the title from the game
@@ -76,9 +79,9 @@ local bests/unlocks from recording.
 
 ```sh
 export PLAYOS_SDK=/path/to/playos-tools/sdk
-PLAYOS_SDK/scripts/build-device.sh  ../playos-samples/cloud-demo
-PLAYOS_SDK/scripts/build-desktop.sh ../playos-samples/cloud-demo
-PLAYOS_SDK/scripts/build-emulator.sh ../playos-samples/cloud-demo
+"$PLAYOS_SDK/scripts/build-device.sh"   ../playos-samples/cloud-demo
+"$PLAYOS_SDK/scripts/build-desktop.sh"  ../playos-samples/cloud-demo
+"$PLAYOS_SDK/scripts/build-emulator.sh" ../playos-samples/cloud-demo
 ```
 
 `playos-samples/cloud-demo` submits a score, reads the board, advances and unlocks an

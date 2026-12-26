@@ -7,17 +7,19 @@ layout, profiles and build scripts.
 ## Capability matrix (verified on the ROG Ally)
 
 The image exposes three native client graphics APIs plus optional raylib and SDL3 framework
-variants.
-Versions below are the verified device evidence from Sprints 55, 56 and 58 (`gfx_probe`,
-raw WSI samples and the raylib GL43 probe); the driver version is the image stack ceiling,
-not a promise that every higher-level API feature is wrapped by a framework.
+variants. Versions below are the device evidence recorded during Sprints 55, 56 and 58
+(`gfx_probe`, raw WSI samples and the raylib GL43 probe), re-verified against the refreshed
+image stack in Sprint 84 (2026-12-23): kernel 7.4, Mesa 26.3.2, wlroots 0.20.2,
+wayland-protocols 1.50, Vulkan loader 1.4.317 / RADV 1.4.363. The driver version is the
+image stack ceiling, not a promise that every higher-level API feature is wrapped by a
+framework.
 
 | Capability | Device stack / verified version | SDK access | Framework / API ceiling | Shader path | Reference |
 |---|---|---|---|---|---|
-| OpenGL ES 3.2 | EGL 1.5 via GLVND, Mesa 26.1.6 radeonsi, `libGLESv2.so.2` | core `egl`, `glesv2`, headers in `sdk/include/GLES3`, libs in `sdk/lib` | raylib ES3 is compiled for the GLES 3.0 API (`GRAPHICS_API_OPENGL_ES3`) and may run on the 3.2 driver | host-side GLSL; `#version 300 es` native, S54 translates `#version 330` only on the ES3 raylib variant | `templates/gl-wsi` (default), `playos-samples/gl-wsi-demo` |
-| Desktop OpenGL 4.6 Core | EGL + GLVND, `libGL.so.1` + `libGLdispatch`/`libGLX`, Mesa 26.1.6 radeonsi | core `egl`, `gl`, headers in `sdk/include/GL`, libs in `sdk/lib` | raw clients get 4.6 core; raylib GL43 is compiled for GL 4.3 core (`GRAPHICS_API_OPENGL_43`) even if Mesa reports `4.6 (Core Profile)` | native desktop GLSL (`#version 460 core` for 4.6, `#version 330` valid for 4.3 core) | `templates/gl-wsi` with `-DPLAYOS_GL_API=gl46`, `playos-samples/gl-wsi-demo` |
-| Vulkan 1.3+ | Khronos loader `1.4.317`, RADV device apiVersion `1.4.354`, `libvulkan.so.1` + `libvulkan_radeon.so`, ICD `/usr/share/vulkan/icd.d` | core `vulkan`, headers in `sdk/include/vulkan`, lib in `sdk/lib` | raw Vulkan only (raylib has no Vulkan backend); target API floor 1.3, SPIR-V compiled for `vulkan1.3` | GLSL → SPIR-V on the build host via `sdk/cmake/PlayOSShaders.cmake` (`glslangValidator -V --target-env vulkan1.3`); target loads `.spv` | `templates/vulkan-wsi`, `playos-samples/vulkan-wsi-demo` |
-| Raylib ES3 (default) | `libraylib.so.600`, EGL/GLES3 PlayOS backend (`PLATFORM_PLAYOS`) | framework `sdk/frameworks/raylib/{include,lib}` + `raylib-playos.pc` (`-lraylib -lm`) | GLES 3.0 API; Sprint 54 GLSL 330→ES3 translation active only in this build | described in [sdk.md](sdk.md) § Shader compatibility | `templates/raylib-game` (default), 17 samples, shell |
+| OpenGL ES 3.2 | EGL 1.5 via GLVND, Mesa 26.3.2 radeonsi, `libGLESv2.so.2` | core `egl`, `glesv2`, headers in `sdk/include/GLES3`, libs in `sdk/lib` | raylib ES3 is compiled for the GLES 3.0 API (`GRAPHICS_API_OPENGL_ES3`) and may run on the 3.2 driver | host-side GLSL; `#version 300 es` native, S54 translates `#version 330` only on the ES3 raylib variant | `templates/gl-wsi` (default), `playos-samples/gl-wsi-demo` |
+| Desktop OpenGL 4.6 Core | EGL + GLVND, `libGL.so.1` + `libGLdispatch`/`libGLX`, Mesa 26.3.2 radeonsi | core `egl`, `gl`, headers in `sdk/include/GL`, libs in `sdk/lib` | raw clients get 4.6 core; raylib GL43 is compiled for GL 4.3 core (`GRAPHICS_API_OPENGL_43`) even if Mesa reports `4.6 (Core Profile)` | native desktop GLSL (`#version 460 core` for 4.6, `#version 330` valid for 4.3 core) | `templates/gl-wsi` with `-DPLAYOS_GL_API=gl46`, `playos-samples/gl-wsi-demo` |
+| Vulkan 1.3+ | Khronos loader `1.4.317`, RADV device apiVersion `1.4.363`, `libvulkan.so.1` + `libvulkan_radeon.so`, ICD `/usr/share/vulkan/icd.d` | core `vulkan`, headers in `sdk/include/vulkan`, lib in `sdk/lib` | raw Vulkan only (raylib has no Vulkan backend); target API floor 1.3, SPIR-V compiled for `vulkan1.3` | GLSL → SPIR-V on the build host via `sdk/cmake/PlayOSShaders.cmake` (`glslangValidator -V --target-env vulkan1.3`); target loads `.spv` | `templates/vulkan-wsi`, `playos-samples/vulkan-wsi-demo` |
+| Raylib ES3 (default) | `libraylib.so.600`, EGL/GLES3 PlayOS backend (`PLATFORM_PLAYOS`) | framework `sdk/frameworks/raylib/{include,lib}` + `raylib-playos.pc` (`-lraylib -lm`) | GLES 3.0 API; Sprint 54 GLSL 330→ES3 translation active only in this build | described in [sdk.md](sdk.md) § Shader compatibility | `templates/raylib-game` (default), 16 raylib samples, shell |
 | Raylib desktop GL 4.3 | `libraylib-gl43.so.600`, EGL desktop context (`EGL_OPENGL_API`, 4.3 core attrs), GLAD via `eglGetProcAddress` | framework + `raylib-playos-gl43.pc` (`-lraylib-gl43 -lm -DGRAPHICS_API_OPENGL_43`) | GL 4.3 core API; no S54 translation; no `libGL`/`libGLESv2` NEEDED | native desktop GLSL (e.g. `#version 330`) | `templates/raylib-game` with `-DPLAYOS_RAYLIB_VARIANT=gl43`; `playos-refdistro/tests/raylib_gl43_probe.c` |
 | SDL3 3.4.20 (framework) | `libSDL3.so.0` + closure (FreeType, libpng, libwebp/sharpyuv, zstd, opus/opusfile/ogg, unibreak, zlib); Wayland + EGL desktop GL/GLES + ALSA, virtual joystick on, Vulkan/X11/KMSDRM/PulseAudio/PipeWire/libudev off | framework `sdk/frameworks/sdl3/{include,lib,pkgconfig}` + `sdl3.pc`, closure pcs, `cglm.pc` + static `playos-sdl` bridge (`playos_sdl/playos_sdl.h`, `-lplayos_sdl -lSDL3 -lplayos`) | SDL3 desktop GL / GLES contexts via EGL; `gl33` porting target; header-only cglm 0.9.7 | project-supplied (GLSL); no shader compiler in SDK | `templates/sdl3-game` (Meson, bridge + GL 3.3 core); `ports/taisei` (S107/S108, see [sdl3-porting.md](sdl3-porting.md)) |
 
@@ -161,10 +163,16 @@ engine as a game:
 
 ## Evidence and references
 
+Evidence dates: capability matrix first verified on the Ally during Sprints 55–59
+(2026-12-17/18); stack versions refreshed by Sprint 84 (2026-12-23: Mesa 26.3.2, kernel 7.4,
+wlroots 0.20.2, Vulkan 1.4.363 RADV); SDL3 framework/Meson/porting evidence from Sprints
+104–108 (2026-12-25).
+
 - `playos-spec/src/game-window-contract.md` — normative WSI/background/exit contract.
 - `playos-spec/src/sprints/Sprint-55.md` (image graphics stack), `Sprint-56.md` (WSI raw
   samples), `Sprint-57.md` (layer SDK core), `Sprint-58.md` (raylib GL43 variant), `Sprint-59.md`
-  (templates, shader helper, consolidation).
+  (templates, shader helper, consolidation), `Sprint-84.md` (Buildroot/graphics refresh),
+  `Sprint-104.md`–`Sprint-108.md` (SDL3 runtime, framework, bridge, porting).
 - `playos-refdistro/scripts/gfx-capability-check.sh` + `tests/gfx_probe.c` — root/sandboxed
   device capability probe; `tests/raylib_gl43_probe.c` — raylib GL43 device probe;
   `scripts/export-sdk.sh`, `playos-tools/sdk/scripts/smoke.sh`,
