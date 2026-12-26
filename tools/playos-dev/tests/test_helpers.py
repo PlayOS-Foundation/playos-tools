@@ -126,6 +126,10 @@ class HelpersTest(unittest.TestCase):
         self.assertTrue(playos_dev.default_refdistro().endswith("playos-refdistro"))
 
     def test_build_update_bundle(self):
+        script = os.path.join(playos_dev.default_refdistro(), "scripts",
+                              "create-update-bundle.sh")
+        if not os.path.isfile(script):
+            self.skipTest("playos-refdistro sibling checkout not present")
         with tempfile.TemporaryDirectory() as d:
             squash = os.path.join(d, "rootfs.squashfs")
             with open(squash, "wb") as f:
