@@ -42,6 +42,7 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Verify / inspect a `.gpk` | `"$PLAYOS_SDK/bin/playos" pkg verify my-game.gpk` / `pkg inspect my-game.gpk` |
 | Create/verify a static store | `"$PLAYOS_SDK/bin/playos" store init my-store` / `store verify my-store` |
 | Publish to a v1 store | `"$PLAYOS_SDK/bin/playos" publish --store my-store my-game.gpk` |
+| Publish to a hosted API-first store (Sprint 117) | `"$PLAYOS_SDK/bin/playos" publish --store https://store.playos.dev --token "$TOKEN" my-game.gpk --json` |
 | Build a device (musl) binary | `"$PLAYOS_SDK/scripts/build-device.sh" my-game` |
 | Build a desktop (host) binary | `"$PLAYOS_SDK/scripts/build-desktop.sh" my-game` |
 | Build and boot in QEMU | `"$PLAYOS_SDK/scripts/build-emulator.sh" my-game` |
@@ -168,6 +169,7 @@ P="$PLAYOS_SDK/bin/playos"
 "$P" store verify my-store
 "$P" store serve my-store --host 0.0.0.0 --port 8080
 "$P" publish --store my-store my-game.gpk --base-url https://store.example/
+"$P" publish --store https://store.playos.dev --token "$TOKEN" my-game.gpk --json
 ```
 
 - **Format:** `GPK1` container, canonical JSON (sorted keys, compact separators, UTF-8, no
@@ -188,8 +190,10 @@ P="$PLAYOS_SDK/bin/playos"
 - **Static store v1:** `catalog.json` per `catalog-v1.json` (including `min_api`), item
   `sha256` is the `.gpk` file digest, signature is base64 Ed25519 over canonical JSON with
   `signature` omitted, `generated_at` overridable via `--generated-at`/`SOURCE_DATE_EPOCH`.
-  `publish` v1 accepts only a local store directory; `--token` (hosted v2) and `--store <url>`
-  return explicit unsupported errors.
+  `publish` accepts a local store directory (v1) or an `http(s)` hosted API-first store
+  with `--token` (Sprint 117; uploads to `/api/v1/marketplace/packages`, `--no-publish`
+  leaves the package as a draft; see `docs/packaging.md` and
+  `playos-marketplace/docs/selfhost.md`).
 - **Exit codes:** `pkg package` 0/2/3/4 (ok/invalid manifest/packaging/signing),
   `pkg verify` 0/1/2, `store *` 0/1/2, `publish` 0/1/2. See `docs/packaging.md`.
 
@@ -199,6 +203,7 @@ P="$PLAYOS_SDK/bin/playos"
 |---|---|---|
 | `playos` CLI | `0.2.0` (Sprint 91/S94) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
 | `.gpk` packaging / store v1 | Sprint 93 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device install future |
+| Marketplace publishing API | Sprint 117 | `marketplaced` (playos-marketplace): publisher upload/verify/store + store-key-signed catalog; `playos publish --store <url> --token`; VPS deploy is Sprint 118 |
 | Device deploy/run/log | Sprint 94 | `playos deploy`/`run --profile device`/`logs`; devd `game_tar` + `games_deploy` (dev images only); atomic swap, `.gpk` verify+extract |
 | Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
@@ -709,7 +714,11 @@ is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
 | `manifest executable not found in project files` (pkg package) | `bin/game` not staged in the project | build/stage the executable before `playos pkg package` |
 | `invalid_signature` (pkg verify) | package signed with a non-dev key or tampered | pass `--key <pub>` (e.g. `~/.playos/dev-key.pub`) or sign with the repo dev key |
 | `store_not_initialized` | no `catalog.json`/keys in the store dir | run `playos store init <dir>` |
-| `unsupported_store_url` / `publish_hosted_unsupported` | v1 static stores only | pass a local store directory; hosted `--token` is not implemented |
+| `unsupported_store_url` | non-http(s) `--store` URL | use an `https://` marketplace URL or a local store directory |
+| `unauthorized` / `forbidden_publisher` (publish) | missing/expired token or no `publisher`/`admin` role | pass a fresh Keycloak access token for a publisher client |
+| `package_conflict` (publish) | same `app_id`/`version` already exists with a different `sha256` | bump the manifest version before republishing |
+| `payload_too_large` (publish) | upload exceeds the store's configured limit | reduce the package or ask the store operator to raise `PLAYOS_MARKETPLACE_MAX_UPLOAD_BYTES` |
+| `store_error` (publish) | hosted store unreachable/5xx | check the store URL/network and retry; details report the HTTP status |
 | `sdk_manifest` FAIL in `doctor` | manifest invalid or values mismatch the SDK/bundle | unpack a fresh bundle or fix the manifest; see `docs/quickstart.md` |
 | `sdk_manifest_checksums` FAIL | `checksums.sha256` missing/mismatched/extra files | re-extract the archive; verify the `.sha256` sidecar first |
 | `glslangValidator not found` | missing host shader compiler | `apt install glslang-tools` (or set `PLAYOS_SPIRV_COMPILER`) |

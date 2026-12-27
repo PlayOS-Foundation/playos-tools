@@ -4,14 +4,17 @@ import base64
 import datetime
 import functools
 import hashlib
+import http.client
 import http.server
 import json
 import os
 import re
 import secrets
 import shutil
+import ssl
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 from . import ed25519
@@ -565,6 +568,208 @@ def store_serve(store_dir, *, host="0.0.0.0", port=8080, json_mode=False):
         "store_dir": str(store_dir),
         "port": actual_port,
     }
+
+
+HOSTED_RESPONSE_MAX = 1024 * 1024
+HOSTED_ERROR_CODES = {
+    "invalid_package", "invalid_signature", "invalid_manifest",
+    "manifest_mismatch", "manifest_missing", "unsupported_format",
+    "unsupported_type", "api_too_new", "arch_mismatch", "size_mismatch",
+    "hash_mismatch", "bad_merkle", "unsafe_path", "duplicate_path",
+    "invalid_structure", "invalid_header",
+}
+
+
+def hosted_store_base(store_url):
+    """Return (store_root, api_base) for an http(s) marketplace URL."""
+    parts = urllib.parse.urlsplit(store_url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise CliError(f"invalid hosted store URL: {store_url!r}",
+                       code="usage", exit_code=2,
+                       hint="use https://store.playos.dev or an explicit http(s) URL")
+    path = parts.path.rstrip("/")
+    root = f"{parts.scheme}://{parts.netloc}"
+    suffix = "/api/v1/marketplace"
+    if path.endswith(suffix):
+        store_root = root + path[:-len(suffix)]
+    else:
+        store_root = root + path
+    if store_root.endswith("/"):
+        store_root = store_root.rstrip("/")
+    return store_root, store_root + suffix
+
+
+def _hosted_connection(parts, timeout):
+    if parts.scheme == "https":
+        return http.client.HTTPSConnection(
+            parts.hostname, parts.port, timeout=timeout,
+            context=ssl.create_default_context())
+    return http.client.HTTPConnection(parts.hostname, parts.port, timeout=timeout)
+
+
+def _hosted_error(status, body):
+    code = None
+    message = None
+    try:
+        doc = json.loads(body.decode("utf-8")) if body else None
+    except (ValueError, UnicodeDecodeError):
+        doc = None
+    if isinstance(doc, dict):
+        err = doc.get("error")
+        if isinstance(err, dict):
+            code = err.get("code")
+            message = err.get("message")
+    if status == 401:
+        mapped = "unauthorized"
+    elif status == 403:
+        mapped = "forbidden_publisher"
+    elif status == 404:
+        mapped = "not_found"
+    elif status == 409:
+        mapped = "package_conflict"
+    elif status == 413:
+        mapped = "payload_too_large"
+    elif status in (400, 422):
+        mapped = code if code in HOSTED_ERROR_CODES else "invalid_package"
+    else:
+        mapped = "store_error"
+    detail = message or code or f"HTTP {status}"
+    if code and mapped != code:
+        detail = f"{code}: {detail}" if message else code
+    return CliError(detail, code=mapped, exit_code=1,
+                    extra={"http_status": status,
+                           "server_code": code} if code else {"http_status": status})
+
+
+def _hosted_request_json(method, url, token, *, body=None, timeout=60):
+    parts = urllib.parse.urlsplit(url)
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    headers = {"Accept": "application/json", "Authorization": f"Bearer {token}"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        headers["Content-Length"] = str(len(body))
+    conn = _hosted_connection(parts, timeout)
+    try:
+        conn.request(method, path, body=body, headers=headers)
+        resp = conn.getresponse()
+        data = resp.read(HOSTED_RESPONSE_MAX)
+    except (OSError, http.client.HTTPException) as exc:
+        raise CliError(f"marketplace store unreachable: {exc}",
+                       code="store_error", exit_code=1)
+    finally:
+        conn.close()
+    if resp.status < 200 or resp.status >= 300:
+        raise _hosted_error(resp.status, data)
+    try:
+        doc = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise CliError(f"invalid marketplace response: {exc}",
+                       code="store_error", exit_code=1)
+    if not isinstance(doc, dict) or doc.get("ok") is not True:
+        raise CliError("marketplace store rejected the request",
+                       code="store_error", exit_code=1)
+    return doc
+
+
+def _hosted_upload_file(url, token, gpk_path, timeout=60):
+    parts = urllib.parse.urlsplit(url)
+    path = parts.path or "/"
+    p = Path(gpk_path)
+    try:
+        size = p.stat().st_size
+    except OSError as exc:
+        raise CliError(f"cannot read package {p}: {exc}", code="file_not_found",
+                       exit_code=1)
+    boundary = "----playos-publish-" + secrets.token_hex(16)
+    filename = p.name.replace('"', "_").replace("\\", "_")
+    prefix = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8")
+    suffix = f"\r\n--{boundary}--\r\n".encode("ascii")
+    conn = _hosted_connection(parts, timeout)
+    try:
+        conn.putrequest("POST", path)
+        conn.putheader("Authorization", f"Bearer {token}")
+        conn.putheader("Accept", "application/json")
+        conn.putheader("Content-Type",
+                       f"multipart/form-data; boundary={boundary}")
+        conn.putheader("Content-Length", str(len(prefix) + size + len(suffix)))
+        conn.endheaders()
+        conn.send(prefix)
+        with open(p, "rb") as f:
+            while True:
+                chunk = f.read(256 * 1024)
+                if not chunk:
+                    break
+                conn.send(chunk)
+        conn.send(suffix)
+        resp = conn.getresponse()
+        data = resp.read(HOSTED_RESPONSE_MAX)
+    except (OSError, http.client.HTTPException) as exc:
+        raise CliError(f"marketplace store unreachable: {exc}",
+                       code="store_error", exit_code=1)
+    finally:
+        conn.close()
+    if resp.status < 200 or resp.status >= 300:
+        raise _hosted_error(resp.status, data)
+    try:
+        doc = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise CliError(f"invalid marketplace response: {exc}",
+                       code="store_error", exit_code=1)
+    if not isinstance(doc, dict) or doc.get("ok") is not True:
+        raise CliError("marketplace store rejected the upload",
+                       code="store_error", exit_code=1)
+    return doc
+
+
+def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
+                   timeout=60):
+    """Publish a .gpk to an API-first marketplace (Sprint 117)."""
+    token = (token or "").strip()
+    if not token:
+        raise CliError("hosted publish requires --token (or PLAYOS_MARKETPLACE_TOKEN)",
+                       code="usage", exit_code=2,
+                       hint="pass --token <keycloak access token> with an http(s) --store URL")
+    p = Path(gpk_path).expanduser()
+    if not p.is_file():
+        raise CliError(f"package file not found: {p}", code="file_not_found",
+                       exit_code=1)
+    store_root, api_base = hosted_store_base(str(store_url))
+    upload = _hosted_upload_file(api_base + "/packages", token, p,
+                                 timeout=timeout)
+    app_id = upload.get("app_id")
+    version = upload.get("version")
+    status = upload.get("status", "draft")
+    if not isinstance(app_id, str) or not app_id or not isinstance(version, str) or not version:
+        raise CliError("marketplace upload response missing app_id/version",
+                       code="store_error", exit_code=1)
+    if publish and status == "draft":
+        quoted_app = urllib.parse.quote(app_id, safe="")
+        quoted_ver = urllib.parse.quote(version, safe="")
+        pub = _hosted_request_json(
+            "POST", f"{api_base}/packages/{quoted_app}/{quoted_ver}/publish",
+            token, body=b"", timeout=timeout)
+        status = pub.get("status", "published")
+    result = {
+        "ok": True,
+        "store": store_root,
+        "app_id": app_id,
+        "version": version,
+        "sha256": upload.get("sha256"),
+        "size": upload.get("size"),
+        "status": status,
+        "catalog_url": api_base + "/catalog.json",
+        "filename": upload.get("filename", f"{app_id}-{version}.gpk"),
+        "download_url": upload.get("download_url"),
+    }
+    if upload.get("duplicate"):
+        result["duplicate"] = True
+    return result
 
 
 def publish_package(store_dir, gpk_path, *, base_url=None, package_key=None,

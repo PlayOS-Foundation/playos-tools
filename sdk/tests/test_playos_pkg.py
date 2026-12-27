@@ -853,8 +853,13 @@ class TestStore(unittest.TestCase):
                         "--token", "abc", "--json")
             self.assertEqual(r.returncode, 2)
             self.assertEqual(json.loads(r.stdout)["error"]["code"],
-                             "publish_hosted_unsupported")
+                             "usage")
             r = run_cli("publish", "--store", "https://example.com/store",
+                        str(gpk), "--json")
+            self.assertEqual(r.returncode, 2)
+            self.assertEqual(json.loads(r.stdout)["error"]["code"],
+                             "usage")
+            r = run_cli("publish", "--store", "ftp://example.com/store",
                         str(gpk), "--json")
             self.assertEqual(r.returncode, 2)
             self.assertEqual(json.loads(r.stdout)["error"]["code"],

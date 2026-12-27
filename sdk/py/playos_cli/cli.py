@@ -233,15 +233,19 @@ def build_parser():
     _add_json(p_sserve)
 
     # publish
-    p_publish = sub.add_parser("publish", help="publish a .gpk to a v1 static store")
-    p_publish.add_argument("file", help="package file")
+    p_publish = sub.add_parser(
+        "publish", help="publish a .gpk to an API-first store URL or a v1 static store directory")
+    p_publish.add_argument("file", help="package file (.gpk)")
     p_publish.add_argument("--store", required=True,
-                           help="local store directory (URLs are not supported in v1)")
+                           help="http(s) marketplace URL or local static store directory")
     p_publish.add_argument("--base-url", dest="base_url",
-                           help="override package base URL")
+                           help="v1 static store: override package base URL")
     p_publish.add_argument("--key", dest="key",
-                           help="package verification public key (default: dev key)")
-    p_publish.add_argument("--token", help="hosted v2 token (not implemented)")
+                           help="v1 static store: package verification public key")
+    p_publish.add_argument("--token",
+                           help="hosted store: Keycloak access token (or PLAYOS_MARKETPLACE_TOKEN)")
+    p_publish.add_argument("--no-publish", action="store_true",
+                           help="hosted store: upload as draft without publishing")
     _add_json(p_publish)
 
     return parser
@@ -633,12 +637,33 @@ def cmd_store(args, env):
 
 
 def cmd_publish(args, env):
-    if args.token:
+    store_arg = str(args.store)
+    is_url = store_arg.startswith("http://") or store_arg.startswith("https://")
+    if is_url:
+        token = args.token or env.get("PLAYOS_MARKETPLACE_TOKEN")
+        if not token:
+            raise CliError(
+                "hosted publish requires --token (or PLAYOS_MARKETPLACE_TOKEN)",
+                code="usage", exit_code=EXIT_USAGE,
+                hint="get a Keycloak access token for a publisher client and pass --token")
+        payload = store.publish_hosted(
+            store_arg, args.file, token, publish=not args.no_publish, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"published {payload['app_id']} {payload['version']} to "
+                  f"{payload['store']} ({payload['status']})")
+            print(f"catalog_url: {payload['catalog_url']}")
+        return EXIT_OK
+    if "://" in store_arg:
         raise CliError(
-            "publish --token (hosted v2 API) is not implemented in Sprint 93; "
-            "use a v1 static store directory",
-            code="publish_hosted_unsupported", exit_code=EXIT_USAGE,
-            hint="omit --token and pass --store <local-store-dir>")
+            f"unsupported store URL: {store_arg!r}", code="unsupported_store_url",
+            exit_code=EXIT_USAGE,
+            hint="use an http(s) marketplace URL or a local static store directory")
+    if args.token:
+        raise CliError("--token is only valid with an http(s) --store URL",
+                       code="usage", exit_code=EXIT_USAGE,
+                       hint="omit --token for a v1 static store directory")
     payload = store.publish_package(args.store, args.file, base_url=args.base_url,
                                     package_key=args.key, env=env)
     if args.as_json:

@@ -82,6 +82,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/schemas/sdk-manifest-v1.json \
          sdk/tests/test_playos_cli.py sdk/tests/test_playos_pkg.py \
          sdk/tests/test_playos_bundle.py sdk/tests/test_playos_device.py \
+         sdk/tests/test_playos_publish_hosted.py \
          tools/playos-dev/tests/test_deploy.py \
          docs/packaging.md docs/quickstart.md docs/THIRD_PARTY_NOTICES.md; do
     need_file "$f"
@@ -164,6 +165,7 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'playos run' 'Exit codes' \
            '## Packaging and static stores' 'playos pkg' 'playos store' \
            'playos publish' 'packaging.md' 'invalid_signature' \
+           '--no-publish' 'api/v1/marketplace' 'package_conflict' \
            '## Standalone SDK bundle' 'sdk-manifest.json' 'quickstart.md' \
            'doctor --verify-checksums' \
            '## Device deploy, run and log loop' 'playos deploy' 'playos logs' \

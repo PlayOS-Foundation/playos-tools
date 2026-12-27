@@ -23,9 +23,10 @@ package format) is specified in `playos-spec`; this repository implements the to
   `sdk/py/playos_cli/manifest.py` is the single manifest validator (bundled
   `schemas/game-manifest-v1.json`); `sdk/scripts/validate-manifest.py` is a thin
   compatible wrapper.
-- **Packaging and static stores (S93)**: `playos pkg package|verify|inspect`,
-  `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish` (v1 local
-  static store only) implemented in `sdk/py/playos_cli/package.py`, `store.py`, `ed25519.py`
+- **Packaging and static stores (S93/S117)**: `playos pkg package|verify|inspect`,
+  `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish`
+  (`--store <dir>` v1 local static store or `--store <http(s)-url> --token` hosted
+  marketplace API, S117) implemented in `sdk/py/playos_cli/package.py`, `store.py`, `ed25519.py`
   (vendored stdlib RFC 8032 Ed25519, streaming hashing). Deterministic GPK1 format per
   `package-format.md`; bundled `schemas/{gpk-header-v1,catalog-v1}.json` with SHA-256 pins;
   command-specific exit codes (pkg package 0/2/3/4, verify 0/1/2, store 0/1/2, publish
