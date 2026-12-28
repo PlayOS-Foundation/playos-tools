@@ -76,6 +76,8 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/errors.py \
          sdk/py/playos_cli/check.py sdk/py/playos_cli/ci_init.py \
          sdk/py/playos_cli/workbench.py sdk/py/playos_cli/emulator.py \
+         sdk/py/playos_cli/lock.py sdk/py/playos_cli/sdk_manager.py \
+         sdk/py/playos_cli/host.py \
          sdk/py/playos_cli/ed25519.py sdk/py/playos_cli/package.py \
          sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
          sdk/py/playos_cli/device.py sdk/py/playos_cli/deploy.py \
@@ -83,10 +85,11 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
          sdk/py/playos_cli/schemas/catalog-v1.json \
          sdk/py/playos_cli/schemas/sdk-manifest-v1.json \
+         sdk/py/playos_cli/schemas/playos-lock-v1.json \
          sdk/tests/test_playos_cli.py sdk/tests/test_playos_pkg.py \
          sdk/tests/test_playos_bundle.py sdk/tests/test_playos_device.py \
          sdk/tests/test_playos_publish_hosted.py sdk/tests/test_playos_check.py \
-         sdk/tests/test_playos_workbench.py \
+         sdk/tests/test_playos_workbench.py sdk/tests/test_playos_lock_sdk.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh \
@@ -175,7 +178,10 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'playos run' 'playos check' 'playos ci init' 'playos-test-report-v1' \
            'playos dev' 'playos profile' 'playos bench' 'playos crash' \
            'sdk fetch-emulator' 'dev_select' 'PLAYOS_EMULATOR_IMAGE' \
-           'emulator-run.sh' 'test_playos_workbench.py' 'Exit codes' \
+           'emulator-run.sh' 'test_playos_workbench.py' \
+           'playos.lock.json' 'playos lock update' 'sdk install' 'sdk use' \
+           'sdk update' 'sdk list' 'WSL2' 'ADR-0026' 'unsupported_host' \
+           'host_platform' 'lock_api_mismatch' 'lock_missing' 'Exit codes' \
            '## Packaging and static stores' 'playos pkg' 'playos store' \
            'playos publish' 'packaging.md' 'invalid_signature' \
            '--no-publish' 'api/v1/marketplace' 'package_conflict' \
@@ -193,7 +199,8 @@ for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publi
 done
 for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci init' \
            'playos dev' 'playos profile' 'playos bench' 'playos crash' \
-           'sdk fetch-emulator' 'sdk-manifest.json' 'checksums.sha256' \
+           'sdk fetch-emulator' 'sdk install' 'sdk use' 'playos lock update' \
+           'WSL2' 'ADR-0026' 'sdk-manifest.json' 'checksums.sha256' \
            'validate-templates.sh' 'smoke.sh' 'playos deploy'; do
     has_token docs/quickstart.md "$tok"
 done
@@ -463,6 +470,8 @@ has_token .github/workflows/sdk-verify.yml 'playos check'
 has_token .github/workflows/sdk-verify.yml 'ci init'
 has_token .github/workflows/sdk-verify.yml 'playos dev'
 has_token .github/workflows/sdk-verify.yml 'sdk fetch-emulator'
+has_token .github/workflows/sdk-verify.yml 'lock update'
+has_token .github/workflows/sdk-verify.yml 'sdk list'
 
 printf '\ncheck-sdk-docs: %d checks, %d failure(s)\n' "$checks" "$fails"
 [ "$fails" -eq 0 ]

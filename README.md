@@ -78,6 +78,9 @@ cd /path/to/playos-refdistro && scripts/export-sdk.sh output/ally
 "$PLAYOS_SDK/bin/playos" test ~/playos-games/my-game --report report.json
 "$PLAYOS_SDK/bin/playos" ci init ~/playos-games/my-game
 "$PLAYOS_SDK/bin/playos" dev ~/playos-games/my-game --profile desktop
+"$PLAYOS_SDK/bin/playos" lock update ~/playos-games/my-game
+"$PLAYOS_SDK/bin/playos" sdk install 0.3.52
+"$PLAYOS_SDK/bin/playos" sdk use 0.3.52
 "$PLAYOS_SDK/bin/playos" doctor --json
 
 # Package and static store (Sprint 93):
@@ -110,13 +113,14 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 
 ## Implemented now vs planned
 
-- **Available now (S92–S95/S117–S123)**: layered SDK export, three build profiles,
+- **Available now (S92–S95/S117–S128)**: layered SDK export, three build profiles,
   CMake/Meson device builds, raylib ES3/GL43 and SDL3 frameworks, `playos_sdl` bridge,
   cloud manifest validation, five templates including `raylib-2d-starter`, Taisei port,
   cookbook/API-reference/porting/CI/troubleshooting docs (S95), game contract checks,
   deterministic `playos-test-report-v1` reports and `playos ci init` workflow generation
   (S122), developer workbench `dev`/`profile`/`bench`/`crash` + verified emulator fetch + MCP
-  parity (S123), SDK docs/skills truth check and CI workflow,
+  parity (S123), project lockfile + verified SDK manager/cache + Linux/WSL2 host matrix
+  (S128), SDK docs/skills truth check and CI workflow,
   the unified `playos` CLI (`templates/new/validate/check/build/run/test/ci/deploy/logs/
   doctor/sdk info`, JSON + exit codes), `.gpk` packaging/signing + static store v1 tooling
   (`pkg`, `store`, `publish`; see [`docs/packaging.md`](docs/packaging.md)), the standalone
@@ -127,8 +131,7 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 - **On-device store**: `.gpk` install/update client, worker and Shell Store screens are
   implemented in S24/S119/S121; the official store is `store.playos.dev`.
 - **Planned (future SDK sprints)**: S124/S125 hardware runtime APIs, S126 publisher
-  self-service, S127 cloud saves, S128 lockfile/versioning, S129 engine/language starters,
-  optional S130/S131. See
+  self-service, S127 cloud saves, S129 engine/language starters, optional S130/S131. See
   `playos-spec/src/sprints/roadmap.md`; do not document them as available before they
   ship.
 

@@ -14,12 +14,35 @@ API_MINOR_RE = re.compile(r"^\s*#define\s+PLAYOS_API_VERSION_MINOR\s+(\d+)", re.
 PC_VERSION_RE = re.compile(r"^Version:\s*(\S+)", re.M)
 
 
+def _sdk_manager_root(env):
+    """Return the active cached SDK root from `playos sdk use`, or None."""
+    xdg = env.get("XDG_CACHE_HOME")
+    base = (Path(xdg).expanduser() if xdg else Path.home() / ".cache")
+    cache = base / "playos" / "sdk"
+    try:
+        version = (cache / "current").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not version or "/" in version or "\\" in version or version in (".", ".."):
+        return None
+    root = cache / version / "sdk"
+    bundle = cache / version
+    if ((root / "bin" / "playos").is_file()
+            and (bundle / "sdk-manifest.json").is_file()
+            and (bundle / "templates").is_dir()):
+        return root.resolve()
+    return None
+
+
 def resolve_sdk_root(env=None):
-    """Return (sdk_root_path, source) where source is 'PLAYOS_SDK' or 'launcher'."""
+    """Return (sdk_root_path, source): PLAYOS_SDK > active cache > launcher."""
     env = os.environ if env is None else env
     value = env.get("PLAYOS_SDK")
     if value:
         return Path(value).expanduser().resolve(), "PLAYOS_SDK"
+    active = _sdk_manager_root(env)
+    if active is not None:
+        return active, "sdk_manager"
     return DEFAULT_SDK_ROOT, "launcher"
 
 

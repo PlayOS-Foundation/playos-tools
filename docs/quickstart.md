@@ -38,6 +38,20 @@ cd /path/to/playos-refdistro
 scripts/export-sdk.sh output/ally
 ```
 
+### Option C: install a release SDK bundle
+
+```sh
+playos sdk install 0.3.52           # dev-latest release + .sha256 sidecar
+playos sdk install playos-sdk-0.3.52-linux-x86_64.tar.xz --sha256 <64-hex>
+playos sdk use 0.3.52               # active cache (PLAYOS_SDK still overrides)
+playos sdk list
+playos sdk update                   # refresh from cwd lockfile/active
+```
+
+Installed bundles cache under `$XDG_CACHE_HOME/playos/sdk` (or `~/.cache/playos/sdk`) and are
+verified before activation (SHA-256, safe extraction, manifest/checksum validation).
+`playos sdk use --unset` returns to the launcher/workspace SDK.
+
 Verify either SDK:
 
 ```sh
@@ -49,7 +63,12 @@ playos templates list               # canonical templates
 Host prerequisites (Ubuntu/Debian): `pkg-config`, CMake, `meson` (>= 1.0) + `ninja`,
 `wayland-scanner`/`wayland-protocols`, host Mesa EGL/GLES/GL/Vulkan/Wayland/ALSA dev
 packages, `libdecor-0-dev`, `libxkbcommon-dev`, `glslang-tools`;
-`playos-refdistro/scripts/setup-ubuntu.sh` installs them. SDK build hosts are Linux.
+`playos-refdistro/scripts/setup-ubuntu.sh` installs them.
+
+**Host matrix:** supported primary host is **Linux x86_64**; **WSL2 Ubuntu x86_64** is the
+documented Windows workflow (use `~/` Linux paths, WSLg for desktop windows, LAN SSH to a dev
+Ally). Native Windows/macOS host builds are unsupported and fail with `unsupported_host`
+guidance; see `playos-spec/src/adr/ADR-0026-sdk-host-support-matrix.md`.
 See [`troubleshooting.md`](troubleshooting.md) if `doctor` reports a missing tool.
 
 ## 2. Create and validate a project
@@ -64,6 +83,11 @@ cd ~/playos-games/my-game
 playos validate . --json
 playos check . --json              # read-only game contract checks
 ```
+
+`playos new` also writes `playos.lock.json` recording the SDK/image/API identity. If you edit
+`manifest.json` intentionally, refresh it with `playos lock update .`. Lock mismatches are
+reported by `validate`, `build`, `test` and `doctor --project .`; legacy projects without a
+lock still work with a `lock_missing` warning.
 
 Edit `manifest.json` to set your own `id` (reverse-DNS), `name`, `version`, `description`
 and icon. Keep `assets/icon.png` (square PNG) and `bin/game` in the project when packaging.

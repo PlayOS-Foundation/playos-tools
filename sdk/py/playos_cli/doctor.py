@@ -4,7 +4,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from . import sdk_manifest
+from . import host, lock, sdk_manifest
 from .sdk_info import (api_version_from_header, resolve_refdistro_dir,
                        resolve_templates_dir, resolve_sdk_root, sdk_exported)
 from .templates import template_ids
@@ -21,7 +21,7 @@ def _which(name, path_env):
 
 
 def run(sdk_root=None, templates_dir=None, env=None, which=None,
-        verify_checksums=False):
+        verify_checksums=False, project=None, host_platform=None):
     env = dict(os.environ if env is None else env)
     sdk_root = Path(sdk_root) if sdk_root else resolve_sdk_root(env)[0]
     path_env = env.get("PATH", "")
@@ -34,6 +34,18 @@ def run(sdk_root=None, templates_dir=None, env=None, which=None,
         checks.append({"name": name, "ok": bool(ok), "required": bool(required),
                        "detail": detail})
 
+    if host_platform is None:
+        hp = host.detect(env=env)
+    elif isinstance(host_platform, dict):
+        hp = host_platform
+    else:
+        hp = host.detect(platform_name=host_platform[0],
+                         machine=host_platform[1], env=env)
+    add("host_platform", hp.get("ok", False), True,
+        hp.get("detail", "unknown host")
+        + (f"; {hp['guidance']}" if hp.get("guidance") else ""))
+    add("host_python", hp.get("python_ok", True), True,
+        f"Python {hp.get('python', '?')}")
     add("sdk_root", sdk_root.is_dir(), True, str(sdk_root))
     toolchain = sdk_root / "toolchain" / "bin" / "x86_64-buildroot-linux-musl-gcc"
     add("toolchain", toolchain.is_file(), True,
@@ -186,6 +198,30 @@ def run(sdk_root=None, templates_dir=None, env=None, which=None,
         add("emulator_image", img.is_dir(), False,
             str(img) if img.is_dir() else
             f"not built ({img}); run make emulator-build in playos-refdistro")
+
+    if project:
+        try:
+            lock_res = lock.check_project(project, sdk_root=sdk_root, env=env)
+        except Exception as exc:  # noqa: BLE001 - report as a doctor check
+            add("project_lock", False, True, str(exc))
+        else:
+            if lock_res.get("errors"):
+                detail = "; ".join(
+                    f"{e.get('code')}: {e.get('message', '')}"
+                    for e in lock_res["errors"][:5])
+                add("project_lock", False, True, detail)
+            elif lock_res.get("status") == "missing":
+                add("project_lock", True, False,
+                    "no playos.lock.json (legacy project; run 'playos lock update')")
+            else:
+                lk = lock_res.get("lock") or {}
+                detail = (f"{lock_res.get('lock_path')} ok (sdk "
+                          f"{lk.get('sdk_version')}, api "
+                          f"{lk.get('playos_api_version')}."
+                          f"{lk.get('playos_api_version_minor')})")
+                if lock_res.get("warnings"):
+                    detail += "; " + "; ".join(lock_res["warnings"])
+                add("project_lock", True, True, detail)
 
     overall = all(c["ok"] for c in checks if c["required"])
     return {

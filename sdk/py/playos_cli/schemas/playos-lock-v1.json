@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://playos.foundation/schemas/playos-lock-v1.json",
+  "title": "PlayOS Project Lockfile v1",
+  "description": "Project SDK/image/API lockfile written by playos new or playos lock update (Sprint 128). Canonical JSON; no timestamps, secrets or host paths. Unknown keys are preserved/ignored.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "game_id",
+    "manifest_sha256",
+    "sdk_version",
+    "image_version",
+    "playos_api_version",
+    "playos_api_version_minor",
+    "libplayos_version",
+    "platform",
+    "architecture"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "game_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "description": "Game manifest id the lock was generated for."
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of manifest.json canonical JSON (sorted keys, compact separators, UTF-8, no trailing newline)."
+    },
+    "sdk_version": {
+      "type": "string",
+      "pattern": "^(workspace|[0-9A-Za-z][0-9A-Za-z._+-]{0,63})$",
+      "description": "Active bundle sdk_version, or 'workspace' for a workspace export without sdk-manifest.json."
+    },
+    "image_version": {
+      "type": "string",
+      "pattern": "^(workspace|[0-9A-Za-z][0-9A-Za-z._+-]{0,63})$",
+      "description": "Originating image_version, or 'workspace'."
+    },
+    "playos_api_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "playos_api_version_minor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "libplayos_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "platform": {
+      "const": "linux-x86_64"
+    },
+    "architecture": {
+      "const": "x86_64"
+    },
+    "sdk_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Optional SHA-256 of the installed SDK bundle archive."
+    },
+    "sdk_source": {
+      "type": "string",
+      "enum": [
+        "workspace",
+        "explicit",
+        "cache",
+        "bundle"
+      ]
+    },
+    "target_channel": {
+      "type": "string",
+      "enum": [
+        "dev",
+        "prod"
+      ]
+    }
+  }
+}

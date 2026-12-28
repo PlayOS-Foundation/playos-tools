@@ -57,6 +57,11 @@ jobs:
           sdk/bin/playos bench --help >/dev/null
           sdk/bin/playos crash --help >/dev/null
           sdk/bin/playos sdk fetch-emulator --help >/dev/null
+          sdk/bin/playos sdk install --help >/dev/null
+          sdk/bin/playos sdk use --help >/dev/null
+          sdk/bin/playos sdk update --help >/dev/null
+          XDG_CACHE_HOME="$RUNNER_TEMP/playos-cache" sdk/bin/playos sdk list --json >/dev/null
+          sdk/bin/playos lock update --help >/dev/null
 
       - name: Package/store round-trip smoke (no exported SDK)
         run: |

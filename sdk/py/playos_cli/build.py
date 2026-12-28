@@ -7,6 +7,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
+from . import host, lock
 from .errors import CliError
 from .manifest import read_manifest, validate_manifest
 from .sdk_info import api_version_from_header, resolve_sdk_root
@@ -67,6 +68,7 @@ def plan_build(project, profile, *, variant=None, build_dir=None, extra_args=Non
     if not project.is_dir():
         raise CliError(f"project directory not found: {project}",
                        code="project_missing", exit_code=1)
+    host.require_supported(env=env)
     if profile not in PROFILES:
         raise CliError(f"unknown profile: {profile}", code="invalid_profile",
                        exit_code=2, hint="profiles: device, desktop, emulator")
@@ -197,13 +199,15 @@ def run_build(project, profile, *, variant=None, build_dir=None, extra_args=None
     sdk_root = resolve_sdk_root(env)[0] if sdk_root is None else Path(sdk_root)
     project = Path(project).expanduser().resolve()
     manifest = _load_and_validate(project, sdk_root)
+    lock_res = lock.require_compatible(project, sdk_root=sdk_root, env=env)
+    sdk_snapshot = lock.sdk_snapshot(sdk_root, env)
     plan = plan_build(project, profile, variant=variant, build_dir=build_dir,
                       extra_args=extra_args, sdk_root=sdk_root, env=env)
     log = sys.stderr if log_stream is None else log_stream
     child_env = dict(env)
     child_env["PLAYOS_SDK"] = str(sdk_root)
 
-    warnings = []
+    warnings = list(lock_res.get("warnings") or [])
     tail = deque(maxlen=40)
     try:
         proc = subprocess.Popen(
@@ -254,4 +258,10 @@ def run_build(project, profile, *, variant=None, build_dir=None, extra_args=None
         "warnings": warnings,
         "command": plan["cmd"],
         "log_tail": tail_list[-20:],
+        "sdk": sdk_snapshot,
+        "lock": {
+            "path": lock_res.get("lock_path"),
+            "status": lock_res.get("status"),
+            "present": bool(lock_res.get("lock")),
+        },
     }

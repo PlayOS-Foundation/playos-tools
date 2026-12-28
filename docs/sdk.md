@@ -34,6 +34,8 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Create a project | `"$PLAYOS_SDK/bin/playos" new raylib-2d-starter my-game` |
 | Validate a project | `"$PLAYOS_SDK/bin/playos" validate my-game --json` |
 | Contract checks (read-only) | `"$PLAYOS_SDK/bin/playos" check my-game --json` |
+| Install/activate a standalone SDK | `"$PLAYOS_SDK/bin/playos" sdk install 0.3.52` / `sdk use 0.3.52` |
+| Refresh the project lockfile | `"$PLAYOS_SDK/bin/playos" lock update my-game` |
 | Build for a profile | `"$PLAYOS_SDK/bin/playos" build my-game --profile device` |
 | Run desktop / emulator | `"$PLAYOS_SDK/bin/playos" run my-game --profile desktop` |
 | Test (validate + check + build) | `"$PLAYOS_SDK/bin/playos" test my-game --report report.json` |
@@ -66,11 +68,12 @@ Implemented today: the unified `playos` CLI (Sprint 91), `.gpk` packaging and st
 v1 tooling (Sprint 93), the standalone versioned SDK bundle (Sprint 92), the device
 deploy/run/log loop (Sprint 94), hosted publishing (Sprint 117), game contract checks,
 test reports and CI workflow generation (Sprint 122), the developer workbench (`dev`,
-`profile`/`bench`/`crash`, emulator fetch and MCP parity, Sprint 123), the commands above,
+`profile`/`bench`/`crash`, emulator fetch and MCP parity, Sprint 123), project lockfile,
+verified SDK manager/cache and the Linux/WSL2 host matrix (Sprint 128), the commands above,
 the five templates, the richer `raylib-2d-starter`, cookbook/API-reference/troubleshooting/
 CI/porting docs (Sprint 95), and the engine-agnostic SDK scripts. The on-device Store
 client/worker and Shell Store screens are S24/S119/S121. Future SDK follow-up sprints
-(S128 lockfile/versioning, S129 engine starters, etc.) are specified in
+(S129 engine starters, S125/S124 hardware, etc.) are specified in
 `playos-spec/src/sprints/roadmap.md` and are **not yet available**; do not document them
 as existing. See [`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
 
@@ -83,8 +86,13 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | Command | Purpose |
 |---|---|
 | `playos --version` | print the CLI version |
-| `playos sdk info [--json]` | SDK root/source, export state, `PLAYOS_API_VERSION`, `libplayos` version, templates dir, profiles |
+| `playos sdk info [--json]` | SDK root/source (`PLAYOS_SDK`, active `sdk_manager` cache, or launcher), export state, `PLAYOS_API_VERSION`, `libplayos` version, templates dir, profiles |
 | `playos sdk fetch-emulator <url\|path> --sha256 HEX [--version V] [--force] [--json]` | download/verify/safely extract an emulator payload archive into the cache (Sprint 123; see below) |
+| `playos sdk install <version\|bundle-path\|url> [--url URL] [--sha256 HEX] [--channel dev\|prod] [--force] [--json]` | download/verify/install a standalone SDK bundle into `$XDG_CACHE_HOME/playos/sdk` (or `~/.cache/playos/sdk`); checksum required (`--sha256` or `.sha256` sidecar), safe bounded extraction, manifest+checksums verified, version conflict refused unless `--force` (Sprint 128) |
+| `playos sdk use <version\|--unset> [--json]` | activate an installed SDK version (`<cache>/current`); resolution order is `PLAYOS_SDK` > active cache > launcher |
+| `playos sdk update [<version\|bundle-path>] [--url URL] [--sha256 HEX] [--channel dev\|prod] [--force] [--json]` | force-refresh an SDK version (argument, active version, or cwd lockfile); preserves the active selection |
+| `playos sdk list [--json]` | list installed SDK versions, cache dir, active version, sha/source and validity |
+| `playos lock update [dir] [--sdk-sha256 HEX] [--json]` | write/refresh `playos.lock.json` atomically from the active SDK/manifest (unknown keys preserved; reports `changed`) |
 | `playos templates list [--json]` | template ids, descriptions, variants, profiles and required files |
 | `playos new <template> <dir> [--id ID] [--name NAME] [--version VER] [--description TEXT] [--force] [--json]` | copy a canonical template, substitute manifest identity/README id+name, validate the result; refuses a non-empty target unless `--force`; default id = target directory name |
 | `playos validate [dir] [--installed] [--json]` | validate `manifest.json` (bundled `game-manifest-v1` schema: required fields, types, safe id, relative paths, icon existence, cloud arrays, `api_version` ≤ SDK `PLAYOS_API_VERSION`); `--installed` also checks id == directory name and the payload executable |
@@ -99,7 +107,7 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos check [dir] [--report FILE] [--json]` | read-only game contract checks (Sprint 122): manifest, assets, executable/build-system rule, safe paths, package hygiene, secrets, forbidden runtime access, SDK API compatibility; exit `1` only on error-severity failures (`warning` never fails) |
 | `playos test [dir] [--variant V] [--profile P]... [--report FILE] [--runtime] [--runtime-timeout S] [--json]` | run `check` then build the supported profiles (default: device + desktop for CMake, device for Meson) and report `static`/`build`/`host`/`device` tiers; `--report` writes `playos-test-report-v1`; `--runtime` runs an opt-in bounded desktop probe (timeout pass, missing display `parked`); legacy `manifest`/`profiles_tested`/`results` fields are preserved |
 | `playos ci init [dir] [--provider github] [--sdk-version VERSION] [--force] [--json]` | write a working GitHub Actions workflow at `.github/workflows/playos-ci.yml` (doctor/sdk info/validate/check/test/package verify with SDK-bundle download); idempotent, refuses non-generated files unless `--force`, contains no secrets |
-| `playos doctor [--json]` | read-only SDK + host prerequisite checks (toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, refdistro/emulator image) |
+| `playos doctor [--project DIR] [--verify-checksums] [--json]` | read-only SDK + host prerequisite checks (host platform/Python, toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, refdistro/emulator image); `--project` adds `project_lock` compatibility |
 
 **Template/profile matrix:** device = all five templates (`gl-wsi`, `raylib-game`,
 `raylib-2d-starter`, `sdl3-game`, `vulkan-wsi`); desktop = `gl-wsi`, `raylib-game`,
@@ -269,11 +277,12 @@ P="$PLAYOS_SDK/bin/playos"
 
 | Component | Current | Notes |
 |---|---|---|
-| `playos` CLI | `0.2.0` (Sprint 91/S94/S122/S123) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+; `check`/`test --report`/`ci init` (S122), `dev`/`profile`/`bench`/`crash`/`sdk fetch-emulator` (S123) |
+| `playos` CLI | `0.2.0` (Sprint 91/S94/S122/S123/S128) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+; `check`/`test --report`/`ci init` (S122), `dev`/`profile`/`bench`/`crash`/`sdk fetch-emulator` (123), `lock`/`sdk install/use/update/list` (128) |
 | `.gpk` packaging / store v1 | Sprint 93 / S24 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device Store client/worker + S119 Store screens implemented; S121 adds cached Store icons |
 | Marketplace publishing API | Sprint 117 | `marketplaced` (playos-marketplace): publisher upload/verify/store + store-key-signed catalog; `playos publish --store <url> --token`; hosted VPS deploy is Sprint 118 (`store.playos.dev`; `playos-marketplace/docs/vps-deploy.md`) |
 | Device deploy/run/log | Sprint 94 | `playos deploy`/`run --profile device`/`logs`; devd `game_tar` + `games_deploy` (dev images only); atomic swap, `.gpk` verify+extract |
 | Developer workbench / MCP parity | Sprint 123 | `playos dev` watch loop, `profile`/`bench`/`crash` queries, `sdk fetch-emulator` verified cache, MCP `dev_select` + parity fields |
+| Lockfile / SDK manager / host matrix | Sprint 128 | `playos.lock.json` v1, compatibility checks in validate/build/test/doctor, `sdk install/use/update/list`, Linux/WSL2 host matrix, ADR-0026 |
 | Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
 | `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 9` (S121 adds `playos_store_icon_path`) |
@@ -404,6 +413,55 @@ returns `{"ok": true, "command": "select", "target": {...}}`. CLI ↔ MCP mappin
 remains stdio-only and dev-target only. Tests: `sdk/tests/test_playos_workbench.py`
 (dev watch, device queries, emulator fetch/cache/run) and
 `tools/playos-dev/tests/test_workbench.py` (tool catalog, select, parity).
+
+## Lockfile, SDK manager and host support (Sprint 128)
+
+**Lockfile:** `playos new` writes `playos.lock.json` (schema
+`schemas/playos-lock-v1.json`, pinned SHA-256) recording `game_id`, canonical
+`manifest_sha256`, `sdk_version`/`image_version` (`"workspace"` for a workspace export without
+`sdk-manifest.json`), API major/minor, `libplayos_version`, platform/architecture and optional
+`sdk_sha256`/`sdk_source`/`target_channel`. No timestamps, secrets or host paths; unknown keys
+are preserved. `playos lock update` is the only writer after `new` (atomic; `changed` flag).
+
+`validate`, `build`/`run`/`dev` (via `run_build`), `test` and `doctor --project DIR` compare
+the lock against the active SDK/manifest. Missing lock is a `lock_missing` warning for legacy
+projects; incompatibilities return structured errors/hints: `lock_invalid`,
+`lock_game_mismatch`, `lock_manifest_mismatch`, `lock_platform_mismatch`, `lock_api_mismatch`
+(major mismatch or lock minor > SDK minor), `lock_sdk_mismatch` (concrete
+version/image/libplayos mismatch) and warning `lock_sdk_newer_minor`. Build reports include an
+`sdk` snapshot (`sdk_version`, `image_version`, API, libplayos, platform/arch,
+`manifest_present`, `manifest_sha256`, `source`) and a `lock` summary (`path`, `status`,
+`present`).
+
+```sh
+playos lock update my-game
+playos sdk install 0.3.52                       # dev-latest URL + .sha256 sidecar
+playos sdk install playos-sdk-0.3.52-linux-x86_64.tar.xz --sha256 <hex>
+playos sdk use 0.3.52
+playos sdk list
+playos sdk update                               # refresh from cwd lockfile/active (force)
+```
+
+**SDK manager:** cache `$XDG_CACHE_HOME/playos/sdk` (fallback `~/.cache/playos/sdk`) with
+`<version>/` extracted bundle, `meta/<version>.json` and `current` pointer. Resolution order
+is `PLAYOS_SDK` > active cache (`sdk_root_source: sdk_manager`) > launcher checkout. Default
+version URLs: `--channel dev` (default)
+`https://github.com/PlayOS-Foundation/playos-refdistro/releases/download/dev-latest/playos-sdk-<version>-linux-x86_64.tar.xz`,
+`--channel prod` `.../releases/download/v<version>/...`; override with `--url`,
+`PLAYOS_SDK_BASE_URL`, a local archive or `file://`. Install requires SHA-256 (`--sha256` or
+`.sha256` sidecar), checks it before extraction, bounds download/extract (2 GiB / 4 GiB /
+30000 entries), rejects absolute/`..`/link/special tar entries, verifies bundle manifest
+schema, cross-check and `checksums.sha256`, rejects `dev`/mismatched/unsupported-platform
+bundles, refuses a version conflict unless `--force`, and never runs bundle scripts during
+install.
+
+**Host support matrix:** **Linux x86_64** is the primary supported host; **WSL2 Ubuntu x86_64**
+is documented and supported (WSLg for desktop windows, Linux filesystem paths, LAN SSH to a
+dev Ally for device work). Native Windows/macOS host builds are out of scope (ADR-0026):
+`doctor` reports a required `host_platform` check plus `host_python`, and host-dependent
+actions (`build`, `sdk install`) fail with `unsupported_host` and guidance to use WSL2 or a
+Linux x86_64 VM. No native Windows/macOS SDK bundle is claimed. Spec details:
+`playos-spec/src/sdk-lockfile.md` and `ADR-0026`.
 
 ## Layout
 
