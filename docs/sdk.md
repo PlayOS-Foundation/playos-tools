@@ -73,7 +73,7 @@ verified SDK manager/cache and the Linux/WSL2 host matrix (Sprint 128), the comm
 the five templates, the richer `raylib-2d-starter`, cookbook/API-reference/troubleshooting/
 CI/porting docs (Sprint 95), and the engine-agnostic SDK scripts. The on-device Store
 client/worker and Shell Store screens are S24/S119/S121. Future SDK follow-up sprints
-(S129 engine starters, S125/S124 hardware, etc.) are specified in
+(S129 Raylib/SDL starter expansion, S125/S124 hardware, etc.) are specified in
 `playos-spec/src/sprints/roadmap.md` and are **not yet available**; do not document them
 as existing. See [`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
 
@@ -613,7 +613,7 @@ templates with:
 ```
 
 See [graphics.md](graphics.md) for the full capability matrix, template table and
-framework-porting guide (SDL/GLFW/Godot/custom engines).
+framework-porting guide (Raylib/SDL3/GLFW/custom engines).
 
 ## Build a game
 

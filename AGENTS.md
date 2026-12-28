@@ -97,7 +97,7 @@ package format) is specified in `playos-spec`; this repository implements the to
 ## Planned (future SDK sprints) — not implemented
 
 - S124 haptics/input, S125 power/thermal/display runtime, S126 publisher onboarding/channels,
-  S127 cloud saves, S129 engine/language starters; optional S130/S131. See
+  S127 cloud saves, S129 Raylib/SDL starter expansion; optional S130/S131. See
   `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
   S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch) and S128
   (lockfile/SDK manager/host matrix) are implemented and tested.

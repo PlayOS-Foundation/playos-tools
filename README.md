@@ -131,7 +131,7 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 - **On-device store**: `.gpk` install/update client, worker and Shell Store screens are
   implemented in S24/S119/S121; the official store is `store.playos.dev`.
 - **Planned (future SDK sprints)**: S124/S125 hardware runtime APIs, S126 publisher
-  self-service, S127 cloud saves, S129 engine/language starters, optional S130/S131. See
+  self-service, S127 cloud saves, S129 Raylib/SDL starter expansion, optional S130/S131. See
   `playos-spec/src/sprints/roadmap.md`; do not document them as available before they
   ship.
 

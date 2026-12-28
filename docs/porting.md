@@ -79,7 +79,7 @@ or `zig`; treat them as external toolchains and document their versions in your 
 - Full Rust/Zig starter templates remain a future sprint; this guide is the supported
   integration contract today.
 
-## SDL3 / GLFW / Godot / LOVE / custom engines
+## SDL3 / GLFW / Raylib / custom engines
 
 - **SDL3:** use the SDK `sdk/frameworks/sdl3` framework and static `playos_sdl` bridge
   (input/lifecycle/hints/storage mapping). `templates/sdl3-game` is the Meson starter;
@@ -89,12 +89,13 @@ or `zig`; treat them as external toolchains and document their versions in your 
   Vulkan surfaces and link only the needed core SDK libraries. Prefer an existing raw
   template (`gl-wsi`, `vulkan-wsi`) as a starting point; handle input/lifecycle/storage
   through `libplayos`.
-- **Godot/LOVE/Unity (future kit):** no engine runtime is shipped in the PlayOS image.
-  Export a Linux x86_64/musl-compatible build with its runtime libraries inside the game
-  directory, set a fullscreen Wayland surface per the contract, replace platform services
-  with `libplayos`, then package as a normal `.gpk`. A tested engine export kit is planned
-  for a later SDK accessibility sprint; until then use this checklist and the SDL3
-  playbook as the reference.
+- **Third-party engines (Godot/LOVE/Unity or others):** out of scope for the current SDK
+  starter track; no engine runtime is shipped in the PlayOS image/SDK, and no engine
+  export kit is promised. If an engine is considered later, it needs a separate
+  timeboxed spike/ADR (musl export template, Wayland/GL/audio bring-up, packaging) before
+  support is claimed. For an existing Linux/musl-compatible build, set a fullscreen
+  Wayland surface per the contract, replace platform services with `libplayos`, then
+  package as a normal `.gpk` and audit it.
 - Always audit the resulting game directory with the same rules: only `libplayos` for
   platform services, no secrets/build junk in `.gpk`, manifest/icon/executable valid, and
   no raw device/socket access.
