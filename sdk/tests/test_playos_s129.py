@@ -143,6 +143,32 @@ class FfiAndDoctorTest(unittest.TestCase):
             self.assertIn("PARKED rust-game: cargo not found", r.stdout)
             self.assertIn("PARKED zig-game: zig", r.stdout)
 
+    def test_ffi_check_parks_broken_toolchain_shim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            sdk = tmp / "sdk"
+            (sdk / "include" / "playos").mkdir(parents=True)
+            (sdk / "include" / "playos" / "playos.h").write_text("#define PLAYOS_API_VERSION 1\n")
+            bindir = tmp / "bin"
+            bindir.mkdir()
+            dirname = subprocess.run(["sh", "-c", "command -v dirname"],
+                                     capture_output=True, text=True).stdout.strip()
+            if dirname:
+                os.symlink(dirname, bindir / "dirname")
+            for tool in ("cargo", "zig"):
+                p = bindir / tool
+                p.write_text("#!/bin/sh\nexit 1\n")
+                p.chmod(0o755)
+            r = subprocess.run(
+                ["/bin/sh", str(SDK_ROOT / "scripts" / "check-ffi-starters.sh")],
+                env={"PATH": str(bindir), "PLAYOS_SDK": str(sdk),
+                     "PLAYOS_TEMPLATES_DIR": str(TEMPLATES_DIR)},
+                capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("PARKED rust-game: cargo installed but not usable", r.stdout)
+            self.assertIn("PARKED zig-game: zig installed but not usable", r.stdout)
+            self.assertIn("checked=0 parked=2", r.stdout)
+
     def test_doctor_sdl3_desktop_check(self):
         with tempfile.TemporaryDirectory() as tmp:
             sdk = Path(tmp) / "sdk"
