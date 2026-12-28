@@ -41,6 +41,10 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   `playos sdk info` manifest fields, `playos doctor --verify-checksums`; built by
   `playos-refdistro/scripts/export-sdk-bundle.sh`; docs `docs/quickstart.md`,
   `docs/THIRD_PARTY_NOTICES.md`.
+- Delta and patch-based app updates (Sprint 132): `playos pkg delta` /
+  `verify-delta`, `playos publish --delta-from/--no-delta`, signed `.gpd`
+  (`gpd-1`) and `deltas.json` (`store-deltas-v1`); `catalog-v1`/GPK1 unchanged,
+  worker delta-first with full `.gpk` fallback; schemas/tests in `sdk/`.
 - Raylib and SDL3 starter expansion (Sprint 129): host SDL3 desktop framework
   (`sdk/frameworks/sdl3/desktop`) + desktop `playos.pc`, Meson desktop profile in
   `build-desktop.sh`, `doctor` `sdl3_desktop`, `cpp-game`/`rust-game`/`zig-game`

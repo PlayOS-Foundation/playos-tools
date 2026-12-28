@@ -76,6 +76,25 @@ and failure (diagnostics on stderr). See `docs/sdk.md` for the general CLI contr
 - Signing/verification streams the signed range and file payloads (no whole-package
   load); Ed25519 is a vendored stdlib-only RFC 8032 implementation.
 
+## Delta packages and `deltas.json` (Sprint 132)
+
+Signed delta updates (`.gpd`, `gpd-1`) are built with `playos pkg delta
+--from old.gpk --to new.gpk -o delta.gpd [--key KEY]` and verified with
+`playos pkg verify-delta delta.gpd [--base-dir INSTALLED_DIR]`. Deltas use
+content-defined chunk copy/insert recipes, bind the base/target package SHA-256
+and Merkle root, and are signed with the platform/package key.
+
+- `playos publish --store <https-url|static-dir> new.gpk` automatically
+  generates/uploads `deltas.json` (`store-deltas-v1`) entries and `.gpd` files
+  when a previous version exists; `--delta-from old.gpk`, `--no-delta`, and
+  `--delta-key` control the behavior. `playos store add`/`publish` static stores
+  write `deltas/<app_id>/<from>-to-<to>.gpd` + signed `deltas.json`; `playos
+  store verify` validates `deltas.json` signature/schema and local `.gpd`
+  hashes when present.
+- `catalog-v1` is unchanged: older devices ignore `deltas.json` and keep using
+  full `.gpk` downloads. Device worker fallback and `base_mismatch`/
+  `catalog_mismatch` handling are specified in Part X §7.1 / Part XII.
+
 ## Keys and dev-key compatibility
 
 - Secret key files are Ed25519 seeds as 64 hex characters + newline (mode `0600`),

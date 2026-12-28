@@ -988,3 +988,40 @@ See [`troubleshooting.md`](troubleshooting.md) for the long-form failure guide.
 - The public ABI is frozen at `PLAYOS_API_VERSION 1` — do not change headers.
 - Games use `libplayos` for platform services; do not touch `/run/playos`, DRM/KMS,
   reserved buttons or raw evdev directly. Audio goes through ALSA / platform API.
+
+
+## Delta and patch-based app updates (Sprint 132)
+
+The PlayOS Store supports signed delta updates (`.gpd`, `gpd-1`) while keeping
+`gpk-1` packages and `catalog-v1` unchanged. Deltas are advertised in a separate
+store-signed `deltas.json` (`store-deltas-v1`) sibling of `catalog.json`; older
+clients never fetch it and continue downloading full packages.
+
+- `playos pkg delta --from old.gpk --to new.gpk -o app-<from>-to-<to>.gpd [--key KEY]`
+  builds a deterministic Ed25519-signed delta using content-defined chunking
+  (`cdc-gear64`, min 16 KiB / average 64 KiB / max 256 KiB) and copy/insert
+  recipes; unchanged files are copied from the installed base, changed files
+  reuse base byte ranges and insert only new bytes. No compression is used in
+  v1; the delta generator verifies both input `.gpk` packages first.
+- `playos pkg verify-delta <file.gpd> [--key PUB] [--base-dir DIR]` verifies
+  container structure/header/compatibility/signature/insert blobs; with
+  `--base-dir` it validates the installed base files, replays recipes into a
+  temporary target and verifies target file hashes, target Merkle root and
+  canonical manifest. Delta errors use `base_mismatch`/`catalog_mismatch` plus
+  the canonical package error names.
+- `playos publish --store <url|dir> new.gpk` automatically selects previous
+  version(s) (hosted catalog lookup or local prior `.gpk` files) and uploads
+  signed deltas after the full package; `--delta-from old.gpk` (repeatable)
+  supplies explicit bases, `--no-delta` disables deltas, `--delta-key` selects
+  the delta signing seed (hosted `--key` may also be used), and
+  `--no-publish` skips delta upload for drafts. Auto mode skips deltas larger
+  than 90% of the target package. Delta failures never block full publish and
+  report `delta_skipped`. Hosted JSON adds a `deltas` list; local static stores
+  write `deltas.json` and `deltas/<app_id>/<from>-to-<to>.gpd` and
+  `playos store verify` validates them when present.
+- On device, `playos-store-worker update` fetches the optional sibling
+  `deltas.json`, matches the installed version and entitlement package sha,
+  downloads/applies the `.gpd` into `.new`, verifies target hashes/Merkle/
+  manifest and atomically swaps; any missing/mismatched base or delta failure
+  transparently falls back to the full `.gpk` path. Shell Store UI/events and
+  `PLAYOS_API_VERSION` are unchanged.

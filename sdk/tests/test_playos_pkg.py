@@ -637,6 +637,10 @@ class TestStore(unittest.TestCase):
                          package.CATALOG_SCHEMA_SHA256)
         self.assertEqual(package.bundled_schema_sha256("gpk-header-v1.json"),
                          package.HEADER_SCHEMA_SHA256)
+        self.assertEqual(package.bundled_schema_sha256("gpd-header-v1.json"),
+                         package.GPD_HEADER_SCHEMA_SHA256)
+        self.assertEqual(package.bundled_schema_sha256("store-deltas-v1.json"),
+                         package.STORE_DELTAS_SCHEMA_SHA256)
         spec_dir = SDK.parent.parent / "playos-spec" / "schemas"
         if (spec_dir / "catalog-v1.json").is_file():
             self.assertEqual(package.bundled_schema_bytes("catalog-v1.json"),
@@ -644,6 +648,10 @@ class TestStore(unittest.TestCase):
         if (spec_dir / "gpk-header-v1.json").is_file():
             self.assertEqual(package.bundled_schema_bytes("gpk-header-v1.json"),
                              (spec_dir / "gpk-header-v1.json").read_bytes())
+        for name in ("gpd-header-v1.json", "store-deltas-v1.json"):
+            if (spec_dir / name).is_file():
+                self.assertEqual(package.bundled_schema_bytes(name),
+                                 (spec_dir / name).read_bytes())
         good = {
             "catalog_version": 1, "store_id": "s",
             "generated_at": "2026-12-26T00:00:00Z", "items": [], "signature": "",

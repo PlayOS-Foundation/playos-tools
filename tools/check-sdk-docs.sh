@@ -79,6 +79,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/lock.py sdk/py/playos_cli/sdk_manager.py \
          sdk/py/playos_cli/host.py \
          sdk/py/playos_cli/ed25519.py sdk/py/playos_cli/package.py \
+         sdk/py/playos_cli/delta.py \
          sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
          sdk/py/playos_cli/device.py sdk/py/playos_cli/deploy.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
@@ -86,11 +87,14 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/schemas/catalog-v1.json \
          sdk/py/playos_cli/schemas/sdk-manifest-v1.json \
          sdk/py/playos_cli/schemas/playos-lock-v1.json \
+         sdk/py/playos_cli/schemas/gpd-header-v1.json \
+         sdk/py/playos_cli/schemas/store-deltas-v1.json \
          sdk/tests/test_playos_cli.py sdk/tests/test_playos_pkg.py \
          sdk/tests/test_playos_bundle.py sdk/tests/test_playos_device.py \
          sdk/tests/test_playos_publish_hosted.py sdk/tests/test_playos_check.py \
          sdk/tests/test_playos_workbench.py sdk/tests/test_playos_lock_sdk.py \
          sdk/tests/test_playos_s129.py \
+         sdk/tests/test_playos_s132.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh sdk/scripts/check-ffi-starters.sh \
@@ -188,6 +192,8 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'emulator-run.sh' 'test_playos_workbench.py' 'cpp-game' 'rust-game' \
            'zig-game' 'SDL3 desktop' 'sdl3_desktop' 'check-ffi-starters.sh' \
            'Raylib and SDL3 starter expansion' \
+           'playos pkg delta' 'playos pkg verify-delta' 'deltas.json' \
+           'Sprint 132' 'gpd-1' 'store-deltas-v1' \
            'playos.lock.json' 'playos lock update' 'sdk install' 'sdk use' \
            'sdk update' 'sdk list' 'WSL2' 'ADR-0026' 'unsupported_host' \
            'host_platform' 'lock_api_mismatch' 'lock_missing' 'Exit codes' \
@@ -203,7 +209,8 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
            'ed25519' '.pkgignore' 'invalid_signature' 'store verify' 'gpk-1' \
-           'playos deploy' 'extract_package'; do
+           'playos deploy' 'extract_package' 'playos pkg delta' \
+           'playos pkg verify-delta' 'deltas.json' 'gpd-1'; do
     has_token docs/packaging.md "$tok"
 done
 for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci init' \
@@ -211,6 +218,7 @@ for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci i
            'sdk fetch-emulator' 'sdk install' 'sdk use' 'playos lock update' \
            'cpp-game' 'rust-game' 'zig-game' 'SDL3 desktop' \
            'check-ffi-starters.sh' \
+           'playos pkg delta' 'playos pkg verify-delta' 'deltas.json' \
            'WSL2' 'ADR-0026' 'sdk-manifest.json' 'checksums.sha256' \
            'validate-templates.sh' 'smoke.sh' 'playos deploy'; do
     has_token docs/quickstart.md "$tok"

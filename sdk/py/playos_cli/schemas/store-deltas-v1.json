@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://playos.foundation/schemas/store-deltas-v1.json",
+  "title": "PlayOS Store delta index v1",
+  "description": "Signed delta index served as deltas.json beside catalog.json (Part XI §7.2). Signed with the store key over canonical JSON with signature omitted; catalog-v1 is unchanged.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "deltas_version",
+    "store_id",
+    "generated_at",
+    "items",
+    "signature"
+  ],
+  "properties": {
+    "deltas_version": { "const": 1 },
+    "store_id": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "app_id",
+          "from_version",
+          "from_sha256",
+          "to_version",
+          "to_sha256",
+          "format",
+          "size",
+          "sha256",
+          "url"
+        ],
+        "properties": {
+          "app_id": { "type": "string" },
+          "from_version": { "type": "string" },
+          "from_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "to_version": { "type": "string" },
+          "to_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "format": { "const": "gpd-1" },
+          "size": { "type": "integer", "minimum": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "url": { "type": "string", "format": "uri" }
+        }
+      }
+    },
+    "signature": { "type": "string" }
+  }
+}

@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import (__version__, build, check, ci_init, deploy, doctor, emulator,
+from . import (__version__, build, check, ci_init, delta, deploy, doctor, emulator,
                host, lock, manifest, package, run, sdk_info, sdk_manager,
                store, templates, workbench)
 from .errors import CliError
@@ -318,6 +318,29 @@ def build_parser():
                                help="print only the file list")
     _add_json(p_pkg_inspect)
 
+    p_pkg_delta = pkg_sub.add_parser(
+        "delta", help="build a deterministic signed .gpd delta between two .gpk packages")
+    p_pkg_delta.add_argument("--from", dest="from_pkg", required=True,
+                             help="base .gpk package")
+    p_pkg_delta.add_argument("--to", dest="to_pkg", required=True,
+                             help="target .gpk package")
+    p_pkg_delta.add_argument("-o", "--output", required=True,
+                             help="output .gpd path")
+    p_pkg_delta.add_argument("--key", dest="key",
+                             help="Ed25519 signing seed file (default: PLAYOS_DEV_KEY / ~/.playos/dev-key.sec)")
+    _add_json(p_pkg_delta)
+
+    p_pkg_verify_delta = pkg_sub.add_parser(
+        "verify-delta", help="verify a .gpd delta package")
+    p_pkg_verify_delta.add_argument("file", help="delta package (.gpd)")
+    p_pkg_verify_delta.add_argument("--key", dest="key",
+                                    help="Ed25519 public key file (default: bundled dev key)")
+    p_pkg_verify_delta.add_argument("--base-dir", dest="base_dir",
+                                    help="installed base app directory to validate/apply against")
+    p_pkg_verify_delta.add_argument("--arch", default="x86_64",
+                                    help="expected target architecture (default: x86_64)")
+    _add_json(p_pkg_verify_delta)
+
     # store keygen|init|add|sign-catalog|verify|serve
     p_store = sub.add_parser("store", help="static store v1 tooling")
     store_sub = p_store.add_subparsers(dest="store_action", required=True,
@@ -339,6 +362,12 @@ def build_parser():
                         help="base URL for package URLs (default: kept/default local URL)")
     p_sadd.add_argument("--key", dest="key",
                         help="package verification public key (default: dev key)")
+    p_sadd.add_argument("--delta-from", dest="delta_from", action="append", default=[],
+                        help="base .gpk file to generate a delta from (repeatable)")
+    p_sadd.add_argument("--delta-key", dest="delta_key",
+                        help="delta signing seed file (default: PLAYOS_DEV_KEY / ~/.playos/dev-key.sec)")
+    p_sadd.add_argument("--no-delta", dest="no_delta", action="store_true",
+                        help="do not generate delta packages")
     _add_json(p_sadd)
 
     p_ssign = store_sub.add_parser("sign-catalog", help="re-sign catalog.json")
@@ -368,11 +397,17 @@ def build_parser():
     p_publish.add_argument("--base-url", dest="base_url",
                            help="v1 static store: override package base URL")
     p_publish.add_argument("--key", dest="key",
-                           help="v1 static store: package verification public key")
+                           help="v1 static store: package verification public key; hosted: delta signing seed file")
     p_publish.add_argument("--token",
                            help="hosted store: Keycloak access token (or PLAYOS_MARKETPLACE_TOKEN)")
     p_publish.add_argument("--no-publish", action="store_true",
                            help="hosted store: upload as draft without publishing")
+    p_publish.add_argument("--delta-from", dest="delta_from", action="append", default=[],
+                           help="base .gpk file to generate a delta from (repeatable)")
+    p_publish.add_argument("--delta-key", dest="delta_key",
+                           help="delta signing seed file (default: PLAYOS_DEV_KEY / ~/.playos/dev-key.sec)")
+    p_publish.add_argument("--no-delta", dest="no_delta", action="store_true",
+                           help="skip delta package generation/upload")
     _add_json(p_publish)
 
     return parser
@@ -1113,6 +1148,33 @@ def cmd_pkg(args, env):
             for entry in payload["files"]:
                 print(f"  {entry['size']:>12}  {entry['sha256']}  {entry['path']}")
         return EXIT_OK
+    if action == "delta":
+        payload = delta.generate_delta(args.from_pkg, args.to_pkg, args.output,
+                                       key=args.key, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"delta {payload['from_version']} -> {payload['to_version']}: "
+                  f"{payload['output']} ({payload['size']} bytes, "
+                  f"{payload['ops']} ops, savings {payload['savings_percent']}%)")
+            print(f"sha256: {payload['sha256']}")
+            print(f"signing key: {payload['signing_key']} "
+                  f"(public {payload['public_key_b64']})")
+        return EXIT_OK
+    if action == "verify-delta":
+        payload = delta.verify_delta(args.file, key=args.key,
+                                     base_dir=args.base_dir,
+                                     expected_arch=args.arch, env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"gpd: {payload['app_id']} {payload['from_version']} -> "
+                  f"{payload['to_version']} format=gpd-1 files={payload['files']} "
+                  f"size={payload['size']}")
+            for check in payload["checks"]:
+                detail = f" ({check['detail']})" if check.get("detail") else ""
+                print(f"  {check['name']}  OK{detail}")
+        return EXIT_OK
     raise CliError(f"unknown pkg action: {action}", code="usage",
                    exit_code=EXIT_USAGE)
 
@@ -1138,7 +1200,10 @@ def cmd_store(args, env):
         return EXIT_OK
     if action == "add":
         payload = store.store_add(args.store_dir, args.file, base_url=args.base_url,
-                                  package_key=args.key, env=env)
+                                  package_key=args.key, env=env,
+                                  delta_from=args.delta_from,
+                                  delta_key=args.delta_key,
+                                  no_delta=args.no_delta)
         if args.as_json:
             _json_out(payload)
         else:
@@ -1187,7 +1252,10 @@ def cmd_publish(args, env):
                 code="usage", exit_code=EXIT_USAGE,
                 hint="get a Keycloak access token for a publisher client and pass --token")
         payload = store.publish_hosted(
-            store_arg, args.file, token, publish=not args.no_publish, env=env)
+            store_arg, args.file, token, publish=not args.no_publish, env=env,
+            delta_from=args.delta_from,
+            delta_key=args.delta_key if args.delta_key else args.key,
+            no_delta=args.no_delta)
         if args.as_json:
             _json_out(payload)
         else:
@@ -1205,7 +1273,10 @@ def cmd_publish(args, env):
                        code="usage", exit_code=EXIT_USAGE,
                        hint="omit --token for a v1 static store directory")
     payload = store.publish_package(args.store, args.file, base_url=args.base_url,
-                                    package_key=args.key, env=env)
+                                    package_key=args.key, env=env,
+                                    delta_from=args.delta_from,
+                                    delta_key=args.delta_key,
+                                    no_delta=args.no_delta)
     if args.as_json:
         _json_out(payload)
     else:

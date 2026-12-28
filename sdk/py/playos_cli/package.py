@@ -32,6 +32,8 @@ HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 SCHEMA_DIR = Path(__file__).resolve().parent / "schemas"
 HEADER_SCHEMA_SHA256 = "692ff3fe9da709438e743482a116368a62d7154a258850301de4c5f1727f6f2b"
 CATALOG_SCHEMA_SHA256 = "27bc34fe00d3c5cc343a51dd6ac1785e03f1bc6eb184867993938ad39a4ea008"
+GPD_HEADER_SCHEMA_SHA256 = "9545366b447305dcefc210801a60fbd1cd3f256a810f3073f2f1c52ff31c2265"
+STORE_DELTAS_SCHEMA_SHA256 = "1e27966f9587a70e3cdd650b5695cb13f83705890fd51f041c5563996a7df1f2"
 
 # Development manifest key embedded in playos-init (src/security/game_key.h) and
 # playos-refdistro/keys/dev/manifest-key.pub. Tests assert equality when present.

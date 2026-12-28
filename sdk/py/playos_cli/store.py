@@ -15,9 +15,10 @@ import ssl
 import sys
 import tempfile
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
-from . import ed25519
+from . import delta, ed25519
 from .errors import CliError
 from .manifest import is_safe_id
 from .package import (CATALOG_SCHEMA_SHA256, canonical_json, decode_public_key,
@@ -27,6 +28,8 @@ from .package import (CATALOG_SCHEMA_SHA256, canonical_json, decode_public_key,
 STORE_KEY_SEC = "store.key.sec"
 STORE_KEY_PUB = "store.key.pub"
 CATALOG_FILE = "catalog.json"
+DELTAS_FILE = "deltas.json"
+DELTAS_DIR = "deltas"
 DEFAULT_BASE_URL = "http://127.0.0.1:8080/"
 
 TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -360,8 +363,148 @@ def _infer_base_url(catalog):
     return DEFAULT_BASE_URL
 
 
+def _version_cmp(a, b):
+    """Dotted numeric version comparison matching libplayos ps_version_cmp."""
+    pa = a.split(".") if a else []
+    pb = b.split(".") if b else []
+    i = 0
+    while i < len(pa) or i < len(pb):
+        xa = pa[i] if i < len(pa) else ""
+        xb = pb[i] if i < len(pb) else ""
+        if xa.isdigit() and xb.isdigit():
+            ia, ib = int(xa), int(xb)
+            if ia != ib:
+                return -1 if ia < ib else 1
+        else:
+            if xa != xb:
+                return -1 if xa < xb else 1
+        i += 1
+    return 0
+
+
+def _delta_rel_path(app_id, from_version, to_version):
+    return f"{DELTAS_DIR}/{app_id}/{from_version}-to-{to_version}.gpd"
+
+
+def _load_deltas_doc(store_dir):
+    path = Path(store_dir) / DELTAS_FILE
+    if not path.is_file():
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise CliError(f"cannot read {path}: {exc}", code="invalid_deltas_index",
+                       exit_code=1)
+    errors = delta.validate_deltas_index(doc)
+    if errors:
+        raise CliError("deltas index validation failed", code="invalid_deltas_index",
+                       exit_code=1, extra={"errors": errors})
+    return doc
+
+
+def _generate_store_deltas(store_dir, gpk_path, app_id, version, base_url,
+                           store_seed, store_id, *, delta_from=None,
+                           delta_key=None, no_delta=False, generated_at=None,
+                           env=None):
+    if no_delta:
+        return {"deltas": [], "delta_skipped": None}
+    explicit = [Path(x).expanduser() for x in (delta_from or [])]
+    skipped = None
+    candidates = []
+    if explicit:
+        for path in explicit:
+            if not path.is_file():
+                raise CliError(f"delta base package not found: {path}",
+                               code="file_not_found", exit_code=1)
+            candidates.append((path, True))
+    else:
+        target_ver = version
+        prev = []
+        for path in Path(store_dir).glob(f"{app_id}-*.gpk"):
+            name = path.name
+            prefix = f"{app_id}-"
+            if not name.startswith(prefix) or not name.endswith(".gpk"):
+                continue
+            ver = name[len(prefix):-4]
+            if ver == target_ver:
+                continue
+            prev.append((ver, path))
+        prev.sort(key=functools.cmp_to_key(lambda x, y: _version_cmp(x[0], y[0])),
+                  reverse=True)
+        for ver, path in prev[:3]:
+            candidates.append((path, False))
+        if not candidates:
+            skipped = "no previous version"
+    target_path = Path(gpk_path)
+    target_size = target_path.stat().st_size
+    generated = []
+    new_entries = []
+    for base_path, is_explicit in candidates:
+        fd, tmp_name = tempfile.mkstemp(dir=str(target_path.parent),
+                                        prefix=".playos-store-delta-", suffix=".gpd")
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            info = delta.generate_delta(base_path, target_path, tmp_path,
+                                        key=delta_key, env=env)
+            if not is_explicit and target_size and info["size"] > 0.9 * target_size:
+                skipped = "delta not smaller than 90% of package"
+                continue
+            rel = _delta_rel_path(app_id, info["from_version"], info["to_version"])
+            dest = Path(store_dir) / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp_store = dest.with_name(dest.name + ".tmp")
+            shutil.copyfile(str(tmp_path), str(tmp_store))
+            os.replace(str(tmp_store), str(dest))
+            os.chmod(str(dest), 0o644)
+            url = base_url + rel
+            entry = {
+                "app_id": app_id,
+                "from_version": info["from_version"],
+                "from_sha256": info["from_sha256"],
+                "to_version": info["to_version"],
+                "to_sha256": info["to_sha256"],
+                "format": "gpd-1",
+                "size": info["size"],
+                "sha256": info["sha256"],
+                "url": url,
+            }
+            new_entries.append(entry)
+            generated.append({"from_version": info["from_version"],
+                              "to_version": info["to_version"],
+                              "sha256": info["sha256"], "size": info["size"],
+                              "status": "stored", "url": url})
+        except CliError as exc:
+            skipped = f"delta skipped: {exc.message}"
+        finally:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+    if new_entries:
+        doc = _load_deltas_doc(store_dir)
+        if doc is None:
+            doc = {"deltas_version": 1, "store_id": store_id,
+                   "generated_at": _now_ts(generated_at, env), "items": []}
+        items = [it for it in doc.get("items", [])
+                 if not (it.get("app_id") == app_id and
+                         it.get("to_version") == version)]
+        items.extend(new_entries)
+        items.sort(key=lambda it: (it.get("app_id", ""), it.get("from_version", ""),
+                                   it.get("to_version", "")))
+        doc = dict(doc)
+        doc["deltas_version"] = 1
+        doc["store_id"] = store_id
+        doc["generated_at"] = _now_ts(generated_at, env)
+        doc["items"] = items
+        signed = delta.sign_deltas_index(doc, store_seed)
+        _atomic_write(Path(store_dir) / DELTAS_FILE, canonical_json(signed))
+    return {"deltas": generated, "delta_skipped": skipped}
+
+
 def store_add(store_dir, gpk_path, *, base_url=None, package_key=None,
-              generated_at=None, env=None):
+              generated_at=None, env=None, delta_from=None, delta_key=None,
+              no_delta=False):
     store_dir = Path(store_dir)
     catalog = _load_catalog(store_dir)
     errors = validate_catalog(catalog)
@@ -420,7 +563,12 @@ def store_add(store_dir, gpk_path, *, base_url=None, package_key=None,
     catalog["generated_at"] = _now_ts(generated_at, env)
     catalog = _sign_catalog_document(catalog, seed)
     _write_catalog(store_dir, catalog)
-    return {
+    delta_res = _generate_store_deltas(
+        store_dir, dest, app_id, info["version"], base_url, seed,
+        catalog.get("store_id", ""), delta_from=delta_from,
+        delta_key=delta_key, no_delta=no_delta, generated_at=generated_at,
+        env=env)
+    result = {
         "ok": True,
         "store_dir": str(store_dir.resolve()),
         "app_id": app_id,
@@ -428,11 +576,15 @@ def store_add(store_dir, gpk_path, *, base_url=None, package_key=None,
         "filename": filename,
         "item": item,
         "catalog": catalog,
+        "deltas": delta_res["deltas"],
         "generated_at": catalog["generated_at"],
         "public_key_b64": pubkey_b64(ed25519.public_key(seed)),
         "signature_fingerprint": pubkey_fingerprint(ed25519.public_key(seed)),
         "package": info,
     }
+    if delta_res.get("delta_skipped"):
+        result["delta_skipped"] = delta_res["delta_skipped"]
+    return result
 
 
 def store_sign_catalog(store_dir, *, generated_at=None, env=None):
@@ -447,6 +599,13 @@ def store_sign_catalog(store_dir, *, generated_at=None, env=None):
     catalog["generated_at"] = _now_ts(generated_at, env)
     catalog = _sign_catalog_document(catalog, seed)
     _write_catalog(store_dir, catalog)
+    deltas_path = store_dir / DELTAS_FILE
+    if deltas_path.is_file():
+        deltas_doc = _load_deltas_doc(store_dir)
+        deltas_doc = dict(deltas_doc)
+        deltas_doc["generated_at"] = _now_ts(generated_at, env)
+        signed_deltas = delta.sign_deltas_index(deltas_doc, seed)
+        _atomic_write(deltas_path, canonical_json(signed_deltas))
     pub = ed25519.public_key(seed)
     return {
         "ok": True,
@@ -497,6 +656,42 @@ def store_verify(store_dir, *, key=None):
         checked += 1
         checks.append({"name": f"item {item['app_id']}", "ok": True,
                        "detail": f"size+sha256 ok ({filename})"})
+    deltas_count = 0
+    deltas_checked = 0
+    deltas_skipped = 0
+    deltas_path = store_dir / DELTAS_FILE
+    if deltas_path.is_file():
+        try:
+            deltas_doc = json.loads(deltas_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            raise CliError(f"cannot read {deltas_path}: {exc}",
+                           code="invalid_deltas_index", exit_code=1)
+        delta.verify_deltas_index(deltas_doc, pub)
+        checks.append({"name": "deltas_schema", "ok": True,
+                       "detail": "store-deltas-v1 valid"})
+        checks.append({"name": "deltas_signature", "ok": True, "detail": key_label})
+        for item in deltas_doc.get("items", []):
+            deltas_count += 1
+            rel = _delta_rel_path(item["app_id"], item["from_version"],
+                                  item["to_version"])
+            local = store_dir / rel
+            if not local.is_file():
+                deltas_skipped += 1
+                checks.append({"name": f"delta {item['app_id']}", "ok": True,
+                               "detail": "delta file not present locally (skipped)"})
+                continue
+            size = local.stat().st_size
+            if size != item["size"]:
+                raise CliError(f"delta {item['app_id']} size mismatch: "
+                               f"catalog {item['size']} != {size}",
+                               code="size_mismatch", exit_code=1)
+            sha = sha256_file(local)
+            if sha != item["sha256"]:
+                raise CliError(f"delta {item['app_id']} SHA-256 mismatch",
+                               code="hash_mismatch", exit_code=1)
+            deltas_checked += 1
+            checks.append({"name": f"delta {item['app_id']}", "ok": True,
+                           "detail": f"size+sha256 ok ({rel})"})
     return {
         "ok": True,
         "store_dir": str(store_dir.resolve()),
@@ -506,6 +701,9 @@ def store_verify(store_dir, *, key=None):
         "items": len(catalog.get("items", [])),
         "items_checked": checked,
         "items_skipped": skipped,
+        "deltas": deltas_count,
+        "deltas_checked": deltas_checked,
+        "deltas_skipped": deltas_skipped,
         "checks": checks,
     }
 
@@ -576,7 +774,8 @@ HOSTED_ERROR_CODES = {
     "manifest_mismatch", "manifest_missing", "unsupported_format",
     "unsupported_type", "api_too_new", "arch_mismatch", "size_mismatch",
     "hash_mismatch", "bad_merkle", "unsafe_path", "duplicate_path",
-    "invalid_structure", "invalid_header",
+    "invalid_structure", "invalid_header", "delta_target_mismatch",
+    "delta_base_missing", "delta_conflict", "delta_too_large",
 }
 
 
@@ -626,7 +825,7 @@ def _hosted_error(status, body):
     elif status == 404:
         mapped = "not_found"
     elif status == 409:
-        mapped = "package_conflict"
+        mapped = code if code == "delta_conflict" else "package_conflict"
     elif status == 413:
         mapped = "payload_too_large"
     elif status in (400, 422):
@@ -727,8 +926,24 @@ def _hosted_upload_file(url, token, gpk_path, timeout=60):
     return doc
 
 
+def _hosted_get_bytes(url, timeout=60):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        raise CliError(f"unsupported URL: {url}", code="store_error", exit_code=1)
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status < 200 or resp.status >= 300:
+                raise CliError(f"HTTP {resp.status} fetching {url}",
+                               code="store_error", exit_code=1)
+            return resp.read(HOSTED_RESPONSE_MAX * 16)
+    except CliError:
+        raise
+    except Exception as exc:
+        raise CliError(f"cannot fetch {url}: {exc}", code="store_error", exit_code=1)
+
+
 def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
-                   timeout=60):
+                   timeout=60, delta_from=None, delta_key=None, no_delta=False):
     """Publish a .gpk to an API-first marketplace (Sprint 117)."""
     token = (token or "").strip()
     if not token:
@@ -769,11 +984,109 @@ def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
     }
     if upload.get("duplicate"):
         result["duplicate"] = True
+
+    deltas_summary = []
+    delta_skipped = None
+    if no_delta:
+        pass
+    elif not publish:
+        delta_skipped = "draft publish"
+    else:
+        auto = not bool(delta_from)
+        tmp_files = []
+        bases = []
+        try:
+            if delta_from:
+                for item in delta_from:
+                    bp = Path(item).expanduser()
+                    if not bp.is_file():
+                        delta_skipped = f"delta base not found: {bp}"
+                        continue
+                    bases.append((bp, True))
+            else:
+                try:
+                    cat = json.loads(_hosted_get_bytes(
+                        api_base + "/catalog.json", timeout=timeout).decode("utf-8"))
+                    items = cat.get("items", []) if isinstance(cat, dict) else []
+                    prev = []
+                    for it in items:
+                        if not isinstance(it, dict) or it.get("app_id") != app_id:
+                            continue
+                        if not isinstance(it.get("version"), str):
+                            continue
+                        if it.get("version") == version:
+                            continue
+                        prev.append((it["version"], it.get("url")))
+                    prev.sort(key=functools.cmp_to_key(
+                        lambda x, y: _version_cmp(x[0], y[0])), reverse=True)
+                    for ver, url in prev[:3]:
+                        if not isinstance(url, str) or not url:
+                            continue
+                        data = _hosted_get_bytes(url, timeout=timeout)
+                        fd, tmp_name = tempfile.mkstemp(prefix=".playos-prev-gpk-",
+                                                        suffix=".gpk")
+                        with os.fdopen(fd, "wb") as f:
+                            f.write(data)
+                        tmp_files.append(Path(tmp_name))
+                        bases.append((Path(tmp_name), False))
+                except CliError as exc:
+                    delta_skipped = f"previous versions unavailable: {exc.message}"
+                except Exception as exc:
+                    delta_skipped = f"previous versions unavailable: {exc}"
+            if bases:
+                try:
+                    target_pkg = Path(gpk_path).expanduser()
+                    target_size = target_pkg.stat().st_size
+                    quoted_app = urllib.parse.quote(app_id, safe="")
+                    quoted_ver = urllib.parse.quote(version, safe="")
+                    for base_path, is_explicit in bases:
+                        fd, tmp_name = tempfile.mkstemp(prefix=".playos-delta-",
+                                                        suffix=".gpd")
+                        os.close(fd)
+                        tmp_delta = Path(tmp_name)
+                        try:
+                            info = delta.generate_delta(base_path, target_pkg,
+                                                        tmp_delta,
+                                                        key=delta_key, env=env)
+                            if auto and target_size and info["size"] > 0.9 * target_size:
+                                delta_skipped = "delta not smaller than 90% of package"
+                                continue
+                            up = _hosted_upload_file(
+                                f"{api_base}/packages/{quoted_app}/{quoted_ver}/deltas",
+                                token, tmp_delta, timeout=timeout)
+                            deltas_summary.append({
+                                "from_version": info["from_version"],
+                                "to_version": info["to_version"],
+                                "sha256": info["sha256"],
+                                "size": info["size"],
+                                "status": up.get("status", "stored"),
+                                "download_url": up.get("download_url"),
+                            })
+                        except CliError as exc:
+                            delta_skipped = f"delta skipped: {exc.message}"
+                        finally:
+                            try:
+                                tmp_delta.unlink()
+                            except OSError:
+                                pass
+                except CliError as exc:
+                    delta_skipped = f"delta skipped: {exc.message}"
+        finally:
+            for tf in tmp_files:
+                try:
+                    tf.unlink()
+                except OSError:
+                    pass
+    if deltas_summary:
+        result["deltas"] = deltas_summary
+    if delta_skipped:
+        result["delta_skipped"] = delta_skipped
     return result
 
 
 def publish_package(store_dir, gpk_path, *, base_url=None, package_key=None,
-                    generated_at=None, env=None):
+                    generated_at=None, env=None, delta_from=None,
+                    delta_key=None, no_delta=False):
     raw = str(store_dir)
     if "://" in raw or raw.startswith("git@") or raw.startswith("ssh:"):
         raise CliError(
@@ -790,5 +1103,7 @@ def publish_package(store_dir, gpk_path, *, base_url=None, package_key=None,
                        code="store_not_initialized", exit_code=1,
                        hint=f"run: playos store init {sdir}")
     result = store_add(sdir, gpk_path, base_url=base_url, package_key=package_key,
-                       generated_at=generated_at, env=env)
+                       generated_at=generated_at, env=env,
+                       delta_from=delta_from, delta_key=delta_key,
+                       no_delta=no_delta)
     return result

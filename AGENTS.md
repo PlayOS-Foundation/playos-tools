@@ -74,6 +74,10 @@ package format) is specified in `playos-spec`; this repository implements the to
   `validate-templates.sh`, `check-ffi-starters.sh`, `test-playos-sdl.sh`,
   `validate-manifest.py` (manifest v1 + `leaderboards`/`achievements`, S112; delegates to
   `playos_cli.manifest`), `lib-meson-device.sh`.
+- **Delta updates (Sprint 132)**: `playos_cli/delta.py` implements `gpd-1` delta
+  generation/verification and `store-deltas-v1`; `playos pkg delta`,
+  `verify-delta`, and `publish --delta-from/--no-delta/--delta-key`; schemas
+  `gpd-header-v1.json`/`store-deltas-v1.json`; tests `test_playos_s132.py`.
 - **Templates**: eight canonical starters — `gl-wsi`, `raylib-game`, `raylib-2d-starter`,
   `cpp-game` (C++17 + Raylib), `sdl3-game` (Meson, device/desktop/emulator), `vulkan-wsi`,
   `rust-game` and `zig-game` (external Cargo/Zig FFI starters). `raylib-2d-starter` is the

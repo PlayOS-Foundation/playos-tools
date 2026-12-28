@@ -19,7 +19,10 @@ the tooling.
     → SDL3). A project that uses neither never sees them.
   - **Cloud services**: leaderboards and achievements through `playos_cloud.h` (manifest
     definitions validated by `sdk/scripts/validate-manifest.py`).
-  - **Device builds**: CMake or Meson (`sdk/meson/playos-cross.ini.in`); `build-device.sh`
+  - **Delta updates (Sprint 132)**: `playos pkg delta`/`playos pkg verify-delta` and
+  `playos publish` delta flow build signed `.gpd` copies for the Store; `catalog-v1`
+  is unchanged and the worker falls back to full `.gpk` downloads.
+- **Device builds**: CMake or Meson (`sdk/meson/playos-cross.ini.in`); `build-device.sh`
     picks Meson when there is no `CMakeLists.txt`.
 - **`templates/`** — eight canonical starter projects: `gl-wsi` (raw GLES3/GL46),
   `vulkan-wsi` (raw Vulkan + host-compiled SPIR-V), `raylib-game` (ES3/GL43),

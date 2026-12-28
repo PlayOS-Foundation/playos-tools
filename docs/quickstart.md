@@ -113,6 +113,14 @@ playos sdk fetch-emulator playos-emulator-0.3.52-linux-x86_64.tar.xz \
   --sha256 <64-hex> --version 0.3.52
 playos run . --profile emulator
 
+# Build a signed delta between two package versions (optional)
+playos pkg delta --from my-game-1.0.0.gpk --to my-game-1.0.1.gpk \
+  -o my-game-1.0.0-to-1.0.1.gpd --json
+playos pkg verify-delta my-game-1.0.0-to-1.0.1.gpd --json
+
+# Publish full + automatic deltas (store deltas.json + .gpd; or --no-delta / --delta-from old.gpk)
+playos publish --store https://store.playos.dev --token "$TOKEN" my-game-1.0.1.gpk --json
+
 # Validate + contract-check + build supported profiles in one command
 playos test .
 playos test . --report report.json          # deterministic playos-test-report-v1 report
