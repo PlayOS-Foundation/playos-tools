@@ -48,6 +48,10 @@ jobs:
           for t in templates/*/; do
             sdk/bin/playos validate "$t" --json
           done
+          sdk/bin/playos check templates/raylib-2d-starter --json
+          mkdir -p "$RUNNER_TEMP/s122"
+          sdk/bin/playos ci init "$RUNNER_TEMP/s122" --json
+          test -f "$RUNNER_TEMP/s122/.github/workflows/playos-ci.yml"
 
       - name: Package/store round-trip smoke (no exported SDK)
         run: |

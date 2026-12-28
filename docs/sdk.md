@@ -33,9 +33,11 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | List templates | `"$PLAYOS_SDK/bin/playos" templates list --json` |
 | Create a project | `"$PLAYOS_SDK/bin/playos" new raylib-2d-starter my-game` |
 | Validate a project | `"$PLAYOS_SDK/bin/playos" validate my-game --json` |
+| Contract checks (read-only) | `"$PLAYOS_SDK/bin/playos" check my-game --json` |
 | Build for a profile | `"$PLAYOS_SDK/bin/playos" build my-game --profile device` |
 | Run desktop / emulator | `"$PLAYOS_SDK/bin/playos" run my-game --profile desktop` |
-| Test (validate + build) | `"$PLAYOS_SDK/bin/playos" test my-game` |
+| Test (validate + check + build) | `"$PLAYOS_SDK/bin/playos" test my-game --report report.json` |
+| Generate CI workflow | `"$PLAYOS_SDK/bin/playos" ci init my-game` |
 | Check SDK/host health | `"$PLAYOS_SDK/bin/playos" doctor --json` |
 | SDK info | `"$PLAYOS_SDK/bin/playos" sdk info --json` |
 | Build a `.gpk` package | `"$PLAYOS_SDK/bin/playos" pkg package my-game my-game.gpk` |
@@ -59,14 +61,14 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 
 Implemented today: the unified `playos` CLI (Sprint 91), `.gpk` packaging and static store
 v1 tooling (Sprint 93), the standalone versioned SDK bundle (Sprint 92), the device
-deploy/run/log loop (Sprint 94), hosted publishing (Sprint 117), the commands above, the
-five templates, the richer `raylib-2d-starter`, cookbook/API-reference/troubleshooting/
-CI/porting docs (Sprint 95), and the engine-agnostic SDK scripts. The on-device Store
+deploy/run/log loop (Sprint 94), hosted publishing (Sprint 117), game contract checks,
+test reports and CI workflow generation (Sprint 122), the commands above, the five
+templates, the richer `raylib-2d-starter`, cookbook/API-reference/troubleshooting/CI/
+porting docs (Sprint 95), and the engine-agnostic SDK scripts. The on-device Store
 client/worker and Shell Store screens are S24/S119/S121. Future SDK follow-up sprints
-(S122 contract checks/CI, S123 workbench, S128 lockfile/versioning, S129 engine starters,
-etc.) are specified in `playos-spec/src/sprints/roadmap.md` and are **not yet available**;
-do not document them as existing. See [`../README.md`](../README.md) and
-[`quickstart.md`](quickstart.md).
+(S123 workbench, S128 lockfile/versioning, S129 engine starters, etc.) are specified in
+`playos-spec/src/sprints/roadmap.md` and are **not yet available**; do not document them
+as existing. See [`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
 
 ## playos CLI (Sprint 91)
 
@@ -85,7 +87,9 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos run [dir] --profile desktop\|emulator\|device [--build\|--no-build] [--timeout S] [--lines N] [--host HOST] [--replace-running] [--display MODE] [--gamepad DEV] [--keep] [--json]` | desktop runs the built binary from the project cwd (needs a display); emulator stages `game-payload` and delegates to `emulator-run.sh`; device builds/deploys to a dev device, launches via devd and follows logs for `--timeout` seconds (`0` = return after launch) |
 | `playos deploy <project\|file.gpk> [--host HOST] [--direct --port P] [--token T] [--key PUB] [--build\|--no-build] [--variant V] [--build-dir DIR] [--replace-running] [--json]` | dev image only: stage the project (or verify + extract a `.gpk`) into a ustar, push `game_tar`, call devd `games_deploy` (atomic `/data/games/<id>` install); SSH tunnel + per-boot token by default |
 | `playos logs <id> --profile device [--lines N] [--follow] [--level L] [--grep TEXT] [--since-boot] [--host HOST] [--json]` | show or follow a game's log (`/data/log/game-<id>-stderr.log` via devd `logs`); `--follow` streams lines until Ctrl-C |
-| `playos test [dir] [--variant V] [--json]` | validate then build the supported profiles (device always; desktop for CMake projects) and report per-profile results |
+| `playos check [dir] [--report FILE] [--json]` | read-only game contract checks (Sprint 122): manifest, assets, executable/build-system rule, safe paths, package hygiene, secrets, forbidden runtime access, SDK API compatibility; exit `1` only on error-severity failures (`warning` never fails) |
+| `playos test [dir] [--variant V] [--profile P]... [--report FILE] [--runtime] [--runtime-timeout S] [--json]` | run `check` then build the supported profiles (default: device + desktop for CMake, device for Meson) and report `static`/`build`/`host`/`device` tiers; `--report` writes `playos-test-report-v1`; `--runtime` runs an opt-in bounded desktop probe (timeout pass, missing display `parked`); legacy `manifest`/`profiles_tested`/`results` fields are preserved |
+| `playos ci init [dir] [--provider github] [--sdk-version VERSION] [--force] [--json]` | write a working GitHub Actions workflow at `.github/workflows/playos-ci.yml` (doctor/sdk info/validate/check/test/package verify with SDK-bundle download); idempotent, refuses non-generated files unless `--force`, contains no secrets |
 | `playos doctor [--json]` | read-only SDK + host prerequisite checks (toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, refdistro/emulator image) |
 
 **Template/profile matrix:** device = all five templates (`gl-wsi`, `raylib-game`,
@@ -123,6 +127,51 @@ export PLAYOS_SDK=/path/to/playos-tools/sdk
 "$PLAYOS_SDK/bin/playos" build ~/playos-games/my-game --profile device --variant gl43
 "$PLAYOS_SDK/bin/playos" test ~/playos-games/my-game
 ```
+
+## Contract checks, test reports and CI generation (Sprint 122)
+
+`playos check` is read-only and confirms a project is shippable before a build or device
+run. It emits every fixed check ID in this order:
+
+| Check ID | Severity | Checks |
+|---|---|---|
+| `manifest.valid` | error | bundled `game-manifest-v1` schema and `api_version` compatibility |
+| `manifest.assets` | error | icon declared, safe relative path, file present |
+| `manifest.executable` | error | missing executable with no build system; `warning` (`executable_not_staged`) for a CMake/Meson source project whose `bin/game` is not staged |
+| `paths.safe` | error | package-collection symlink/path rules |
+| `package.hygiene` | warning | build directories, stray `.gpk` files, files over 64 MiB |
+| `security.secrets` | error | `.env`, private keys and credential-like filenames |
+| `source.forbidden_runtime` | error | hard markers (`/run/playos`, `control.sock`, `compositor.sock`, `/dev/dri`, `drmOpen`, `DRM_IOCTL_`, private `playos_*_v1` protocol interfaces) in comment-stripped C/C++/Rust/Zig sources; raw `/dev/input` is a warning |
+| `sdk.api_compatibility` | error | `api_version`/minor against SDK headers or bundle manifest; records `sdk.exported` |
+
+Check status is `pass`, `fail`, `warn`, `parked` or `skip` (dependent checks are skipped
+when an earlier required check fails). `ok` is true iff no `error`-severity check failed;
+warnings do not fail the command. `--report FILE` writes the same versioned JSON.
+
+`playos test` runs the static checks first (a static failure skips builds), then builds
+the requested profiles (`--profile` is repeatable; default device + desktop for CMake,
+device for Meson) and assembles a deterministic `playos-test-report-v1` report:
+
+- top level: `schema`, `ok`, `command`, `project` (`id`, `name`, `version`, `root`,
+  `build_system`), `sdk` (`version`, `libplayos_version`, `api_version`, `api_minor`,
+  `exported`), `tiers` (`static`, `build`, `host`, `device`), `checks`, `profiles`,
+  `warnings`, `parked`; no timestamps.
+- legacy fields `manifest`, `profiles_tested`, `results` remain for existing consumers.
+- `--runtime [--runtime-timeout S]` adds an opt-in bounded desktop startup probe
+  (`host.runtime`, default 3 s) using the current display or `xvfb-run -a`; a timeout
+  without a crash is a pass, a nonzero exit or signal is a fail, and a missing
+  display/`xvfb-run` is `parked`. `device.lifecycle` is always `parked` — device checks
+  use explicit `playos deploy`/`playos run --profile device`/`playos logs`.
+
+`playos ci init` writes `.github/workflows/playos-ci.yml` with a generated marker and a
+`workflow_dispatch`-overridable `SDK_VERSION` (default current SDK manifest version, or
+`0.3.51` when no bundle is present). The workflow downloads and verifies the standalone
+SDK bundle, then runs `doctor --verify-checksums`, `sdk info`, `validate`, `check`,
+`test --report`, a clean staged `pkg package` and `pkg verify`. Re-running is idempotent
+(`unchanged`); an existing non-generated workflow is refused (`workflow_exists`, exit 1)
+unless `--force` is passed. Generated files contain no secrets and never run device jobs.
+
+The report schema and check IDs are specified in `playos-spec/src/testing.md`.
 
 ## Standalone SDK bundle (Sprint 92)
 
@@ -209,7 +258,7 @@ P="$PLAYOS_SDK/bin/playos"
 
 | Component | Current | Notes |
 |---|---|---|
-| `playos` CLI | `0.2.0` (Sprint 91/S94) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
+| `playos` CLI | `0.2.0` (Sprint 91/S94/S122) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+; `check`/`test --report`/`ci init` (S122) |
 | `.gpk` packaging / store v1 | Sprint 93 / S24 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device Store client/worker + S119 Store screens implemented; S121 adds cached Store icons |
 | Marketplace publishing API | Sprint 117 | `marketplaced` (playos-marketplace): publisher upload/verify/store + store-key-signed catalog; `playos publish --store <url> --token`; hosted VPS deploy is Sprint 118 (`store.playos.dev`; `playos-marketplace/docs/vps-deploy.md`) |
 | Device deploy/run/log | Sprint 94 | `playos deploy`/`run --profile device`/`logs`; devd `game_tar` + `games_deploy` (dev images only); atomic swap, `.gpk` verify+extract |

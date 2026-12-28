@@ -62,6 +62,7 @@ available too (`gl-wsi`, `raylib-game`, `sdl3-game`, `vulkan-wsi`).
 playos new raylib-2d-starter ~/playos-games/my-game
 cd ~/playos-games/my-game
 playos validate . --json
+playos check . --json              # read-only game contract checks
 ```
 
 Edit `manifest.json` to set your own `id` (reverse-DNS), `name`, `version`, `description`
@@ -82,8 +83,10 @@ playos run . --profile desktop
 playos build . --profile emulator --json
 playos run . --profile emulator          # PLAYOS_REFDISTRO=/path/to/playos-refdistro if needed
 
-# Validate + build supported profiles in one command
+# Validate + contract-check + build supported profiles in one command
 playos test .
+playos test . --report report.json          # deterministic playos-test-report-v1 report
+playos test . --runtime --runtime-timeout 3 # optional bounded desktop startup probe
 ```
 
 One source should build for all profiles; do not fork source. See
@@ -122,7 +125,20 @@ playos publish --store https://store.playos.dev --token "$TOKEN" my-game.gpk --j
 codes. On-device installation and catalog icons are handled by the PlayOS Store
 worker/shell (S24/S119/S121).
 
-## 5. Where to go next
+## 5. Generate a CI workflow
+
+```sh
+playos ci init .                  # writes .github/workflows/playos-ci.yml
+playos ci init . --sdk-version 0.3.51 --json
+```
+
+The generated workflow downloads and verifies the standalone SDK bundle, then runs
+`playos doctor --verify-checksums`, `playos sdk info`, `validate`, `check`,
+`test --report`, and a clean staged `pkg package`/`pkg verify` round-trip. Re-running is
+idempotent; an existing non-generated workflow is refused unless `--force` is passed.
+See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
+
+## 6. Where to go next
 
 - [`cookbook.md`](cookbook.md) — lifecycle, input, saves, audio, assets/shaders, power/
   display, cloud, perf and packaging recipes with code.

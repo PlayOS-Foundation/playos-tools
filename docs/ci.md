@@ -1,20 +1,28 @@
 # Continuous integration for PlayOS SDK games
 
 This guide shows a portable GitHub Actions workflow using the **published standalone SDK
-bundle** and the existing `playos` CLI. It requires no PlayOS workspace, Buildroot
-checkout, secrets or hardware. The workflow validates, builds (device/desktop), runs the
-SDK's unit/doc checks and packages/verifies a `.gpk`. Device/emulator jobs are optional
-and belong on a self-hosted/dev runner.
+bundle** and the `playos` CLI. It requires no PlayOS workspace, Buildroot checkout,
+secrets or hardware. The workflow validates the game contract, builds (device/desktop),
+runs the SDK's static checks and packages/verifies a `.gpk`. Device/emulator jobs are
+optional and belong on a self-hosted/dev runner.
 
-> Executable `playos ci init` workflow generation and the full game-contract test kit are
-> planned for Sprint 122; until then copy the workflow below and adjust the SDK/version
-> download source.
+Generate the workflow with the CLI (Sprint 122):
+
+```sh
+playos ci init .                       # writes .github/workflows/playos-ci.yml
+playos ci init . --sdk-version 0.3.51 --json
+```
+
+The generated file carries a marker and is idempotent: re-running with the same inputs
+reports `unchanged`; a hand-written `.github/workflows/playos-ci.yml` is refused
+(`workflow_exists`, exit 1) unless `--force` is passed. It contains no secrets.
 
 ## Workflow example
 
-Replace `<version>` with the SDK/image version you target (for example `0.3.51`). Assets
-are attached to GitHub releases by `playos-refdistro` release/dev-release workflows; use
-the matching `playos-sdk-<version>-linux-x86_64.tar.xz` and `.sha256` files.
+Replace `0.3.51` with the SDK/image version you target. Assets live on GitHub releases
+published by `playos-refdistro` (`v<version>` for production, or the SDK bundle artifact
+on the dev channel); set `sdk_bundle_url` in a manual run to point at a custom bundle
+location. The default inputs follow `dev-v<version>`.
 
 ```yaml
 name: playos-ci
@@ -22,12 +30,23 @@ name: playos-ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: PlayOS SDK release version
+        required: false
+        default: "0.3.51"
+      sdk_bundle_url:
+        description: Optional direct SDK bundle URL
+        required: false
+        default: ""
+
+env:
+  SDK_VERSION: ${{ github.event.inputs.sdk_version || '0.3.51' }}
 
 jobs:
-  build-and-package:
+  check-build-package:
     runs-on: ubuntu-24.04
-    env:
-      SDK_VERSION: "0.3.51"
     steps:
       - uses: actions/checkout@v4
 
@@ -43,68 +62,95 @@ jobs:
 
       - name: Download and verify standalone SDK
         env:
-          GH_TOKEN: ${{ github.token }}
+          SDK_BUNDLE_URL: ${{ github.event.inputs.sdk_bundle_url }}
         run: |
           set -euo pipefail
-          base="https://github.com/PlayOS-Foundation/playos-refdistro/releases/download"
-          # Use the tag that carries the SDK bundle for your version:
-          #   dev-v<version> for dev channel or v<version> for production.
-          tag="dev-v${SDK_VERSION}"
-          curl -fL -o "playos-sdk-${SDK_VERSION}-linux-x86_64.tar.xz" \
-            "$base/$tag/playos-sdk-${SDK_VERSION}-linux-x86_64.tar.xz"
-          curl -fL -o "playos-sdk-${SDK_VERSION}-linux-x86_64.tar.xz.sha256" \
-            "$base/$tag/playos-sdk-${SDK_VERSION}-linux-x86_64.tar.xz.sha256"
-          sha256sum -c "playos-sdk-${SDK_VERSION}-linux-x86_64.tar.xz.sha256"
-          tar -xf "playos-sdk-${SDK_VERSION}-linux-x86_64.tar.xz"
-          echo "PLAYOS_SDK=$PWD/playos-sdk-${SDK_VERSION}-linux-x86_64/sdk" >> "$GITHUB_ENV"
-          echo "PATH=$PWD/playos-sdk-${SDK_VERSION}-linux-x86_64/sdk/bin:$PATH" >> "$GITHUB_ENV"
+          base="https://github.com/PlayOS-Foundation/playos-refdistro/releases/download/dev-v${SDK_VERSION}"
+          url="${SDK_BUNDLE_URL:-$base/playos-sdk-${SDK_VERSION}-linux-x86_64.tar.xz}"
+          filename="$(basename "$url")"
+          curl -fsSL -o "$filename" "$url"
+          curl -fsSL -o "$filename.sha256" "$url.sha256"
+          sha256sum -c "$filename.sha256"
+          tar -xf "$filename"
+          bundle="${filename%.tar.xz}"
+          echo "PLAYOS_SDK=$PWD/$bundle/sdk" >> "$GITHUB_ENV"
+          echo "PATH=$PWD/$bundle/sdk/bin:$PATH" >> "$GITHUB_ENV"
 
-      - name: Verify SDK and project
+      - name: Verify project contract
         run: |
           set -euo pipefail
-          playos doctor --json
+          playos doctor --verify-checksums --json
           playos sdk info --json
-          playos validate --json
-          playos test . --json
+          playos validate . --json
+          playos check . --json
 
-      - name: Build device and desktop artifacts explicitly
+      - name: Test and build supported profiles
         run: |
           set -euo pipefail
-          playos build . --profile device --json
-          playos build . --profile desktop --json
+          playos test . --report playos-test-report.json --json
 
       - name: Package and verify .gpk
         run: |
           set -euo pipefail
-          # Use the repository's development signing key or a CI secret path via
-          # PLAYOS_DEV_KEY / --key; never commit a production signing key.
-          playos pkg package . dist/game.gpk --key "$HOME/.playos/dev-key.sec" --json
-          playos pkg verify dist/game.gpk --json
-          playos pkg inspect dist/game.gpk --files
+          stage="$RUNNER_TEMP/playos-package"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          tar --exclude=.git --exclude='build-*' --exclude='dist' \
+              --exclude='*.gpk' --exclude='.playos-ci*' -cf - . \
+            | tar -xf - -C "$stage"
+          if [ -f build-device/bin/game ]; then
+            mkdir -p "$stage/bin"
+            cp build-device/bin/game "$stage/bin/game"
+          fi
+          playos pkg package "$stage" dist/game.gpk --json
+          playos pkg verify dist/game.gpk \
+            --key "$HOME/.playos/dev-key.pub" --json
 
-      - name: Upload package artifact
+      - name: Upload package and report artifacts
         uses: actions/upload-artifact@v4
         with:
           name: playos-gpk
-          path: dist/game.gpk
+          path: |
+            dist/game.gpk
+            playos-test-report.json
 ```
 
 Notes:
 
+- `playos check . --json` runs the read-only Sprint 122 contract checks (manifest,
+  assets, executable/build-system rule, safe paths, package hygiene, secrets, forbidden
+  runtime access, SDK API compatibility). `ok` is true iff no error-severity check failed;
+  warnings do not fail the job. `playos test` runs the same static checks before building.
+- `playos test . --report playos-test-report.json` writes the deterministic
+  `playos-test-report-v1` report with `static`/`build`/`host`/`device` tiers. Device
+  checks stay `parked`; host runtime probing is opt-in (`--runtime`), so the default CI
+  job is compile-only.
 - `playos pkg package` prefers `--key <seed-file>` or `PLAYOS_DEV_KEY`. If neither is set
-  the CLI creates a local `~/.playos/dev-key.sec` on first use (dev-only). For a stable CI
-  identity, provide a dedicated development key via a repository/CI secret and never
-  commit it.
-- `playos test . --json` runs manifest validation and the supported device/desktop builds;
-  see [`sdk.md`](sdk.md) for exit codes (`0` success, `1` validation/build failure, `2`
-  usage/unsupported).
+  the CLI creates a local `~/.playos/dev-key.sec` on first use (dev-only) and its sibling
+  `~/.playos/dev-key.pub` verifies the package. For a stable CI identity, provide a
+  dedicated development key via a repository/CI secret and never commit it.
+- Package from a clean staged copy that excludes build directories and stray `.gpk`
+  files; place the staged device binary at the manifest's `executable` path
+  (`bin/game` for the shipped templates).
 - `--profile desktop` needs a display only for **running**; compile builds work headless
-  in CI. If you run a desktop smoke, wrap it with `xvfb-run -a` and a timeout.
+  in CI. If you run a desktop smoke, wrap it with `xvfb-run -a` and a timeout (what
+  `playos test --runtime` does).
 - Emulator/device jobs need extra resources (emulator image or a dev Ally with
   `playos-devd`). Keep them in a separate manually dispatched job and never put device
   SSH keys/tokens in PR workflows. Document expected parked checks instead of faking them.
-- `sdl3-game` (Meson) supports `device`/`emulator` builds, not `desktop`; omit the desktop
-  build for that template.
+- `sdl3-game` (Meson) supports `device`/`emulator` builds, not `desktop`; pass
+  `--profile device` to `playos test` for that template.
+- Exit codes: `0` success, `1` validation/check/build failure, `2` usage/unsupported.
+  See [`sdk.md`](sdk.md) for details.
+
+## Exported-SDK CI in `playos-refdistro`
+
+The dev and production release workflows build the standalone SDK bundle and immediately
+run an exported-SDK smoke against that artifact before upload: `doctor
+--verify-checksums`, `sdk info`, `playos check` on a template, `smoke.sh`, `playos test
+--report` on `sdk-reference`, and a clean package/verify round-trip with the dev key.
+They record the SDK version and upload the report with the release artifacts. No Ally is
+required.
 
 ## Hosted publishing (optional release job)
 
@@ -130,7 +176,8 @@ and `playos-marketplace/docs/selfhost.md` for hosted-store details.
 
 ```sh
 playos validate . --json
-playos test .
+playos check . --json
+playos test . --report report.json
 playos build . --profile device --json
 playos pkg package . game.gpk --json
 playos pkg verify game.gpk

@@ -16,10 +16,13 @@ package format) is specified in `playos-spec`; this repository implements the to
   `scripts/`, `sdk/pkgconfig/playos.pc`, `sdk/perf/`), optional **raylib 6.0** (ES3 +
   desktop GL 4.3) and **SDL3 3.4.20** frameworks with closure + cglm 0.9.7 + static
   `playos_sdl` bridge.
-- **CLI (S91)**: `sdk/bin/playos` (executable Python 3 launcher) + `sdk/py/playos_cli/`
-  (stdlib only) with `templates list`, `new`, `validate` (`--installed`), `build`, `run`
-  (desktop/emulator/device), `deploy`, `logs`, `test`, `doctor`, `sdk info`; `--json` emits one JSON object on stdout
+- **CLI (S91/S122)**: `sdk/bin/playos` (executable Python 3 launcher) + `sdk/py/playos_cli/`
+  (stdlib only) with `templates list`, `new`, `validate` (`--installed`), `check`,
+  `build`, `run` (desktop/emulator/device), `deploy`, `logs`, `test` (`--profile`/
+  `--report`/`--runtime`), `ci init`, `doctor`, `sdk info`; `--json` emits one JSON object on stdout
   for success and failure; stable exit codes (0/1/2). Tests in `sdk/tests/`.
+  `check.py` implements the fixed contract check IDs and `playos-test-report-v1` report;
+  `ci_init.py` generates `.github/workflows/playos-ci.yml`.
   `sdk/py/playos_cli/manifest.py` is the single manifest validator (bundled
   `schemas/game-manifest-v1.json`); `sdk/scripts/validate-manifest.py` is a thin
   compatible wrapper.
@@ -76,10 +79,11 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned (future SDK sprints) — not implemented
 
-- S122 contract test kit/CI, S123 developer workbench, S124 haptics/input, S125 power/
-  thermal/display runtime, S126 publisher onboarding/channels, S127 cloud saves, S128
-  lockfile/versioning/hosts, S129 engine/language starters; optional S130/S131. See
+- S123 developer workbench, S124 haptics/input, S125 power/thermal/display runtime,
+  S126 publisher onboarding/channels, S127 cloud saves, S128 lockfile/versioning/hosts,
+  S129 engine/language starters; optional S130/S131. See
   `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
+  S122 (contract checks/CI) is implemented and tested.
 
 ## Golden rules
 
