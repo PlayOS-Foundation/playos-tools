@@ -15,7 +15,8 @@ package format) is specified in `playos-spec`; this repository implements the to
   `playos-refdistro/scripts/export-sdk.sh`; committed `cmake/`, `meson/`, `frameworks-src/`,
   `scripts/`, `sdk/pkgconfig/playos.pc`, `sdk/perf/`), optional **raylib 6.0** (ES3 +
   desktop GL 4.3) and **SDL3 3.4.20** frameworks with closure + cglm 0.9.7 + static
-  `playos_sdl` bridge.
+  `playos_sdl` bridge (host SDL3 desktop framework under `frameworks/sdl3/desktop`,
+  desktop `playos.pc` under `desktop/install/pkgconfig`).
 - **CLI (S91/S122/S123/S128)**: `sdk/bin/playos` (executable Python 3 launcher) +
   `sdk/py/playos_cli/` (stdlib only) with `templates list`, `new`, `validate`
   (`--installed`), `check`, `build`, `run` (desktop/emulator/device), `dev`
@@ -69,13 +70,16 @@ package format) is specified in `playos-spec`; this repository implements the to
   quickstart, templates, samples, sanitized toolchain); docs `docs/quickstart.md`,
   `docs/THIRD_PARTY_NOTICES.md`.
 - **Build scripts**: `sdk/scripts/build-{device,desktop,emulator}.sh` (CMake, or Meson for
-  device/emulator when there is no `CMakeLists.txt`), `smoke.sh`,
-  `validate-templates.sh`, `test-playos-sdl.sh`, `validate-manifest.py` (manifest v1 +
-  `leaderboards`/`achievements`, S112; delegates to `playos_cli.manifest`),
-  `lib-meson-device.sh`.
-- **Templates**: five canonical starters — `gl-wsi`, `raylib-game`, `raylib-2d-starter`,
-  `sdl3-game` (Meson), `vulkan-wsi`. `raylib-2d-starter` is the richer lifecycle/input/
-  saves/audio/assets/perf example (S95).
+  device/emulator/desktop when there is no `CMakeLists.txt`), `smoke.sh`,
+  `validate-templates.sh`, `check-ffi-starters.sh`, `test-playos-sdl.sh`,
+  `validate-manifest.py` (manifest v1 + `leaderboards`/`achievements`, S112; delegates to
+  `playos_cli.manifest`), `lib-meson-device.sh`.
+- **Templates**: eight canonical starters — `gl-wsi`, `raylib-game`, `raylib-2d-starter`,
+  `cpp-game` (C++17 + Raylib), `sdl3-game` (Meson, device/desktop/emulator), `vulkan-wsi`,
+  `rust-game` and `zig-game` (external Cargo/Zig FFI starters). `raylib-2d-starter` is the
+  richer lifecycle/input/saves/audio/assets/perf example (S95); S129 adds the host SDL3
+  desktop framework, Meson desktop profile, `doctor` `sdl3_desktop` and
+  `sdk/scripts/check-ffi-starters.sh`.
 - **Docs**: `docs/sdk.md`, `docs/quickstart.md`, `docs/cookbook.md`,
   `docs/api-reference.md`, `docs/porting.md`, `docs/ci.md`, `docs/troubleshooting.md`,
   `docs/packaging.md`, `docs/graphics.md`, `docs/sdl3-porting.md`,
@@ -97,10 +101,10 @@ package format) is specified in `playos-spec`; this repository implements the to
 ## Planned (future SDK sprints) — not implemented
 
 - S124 haptics/input, S125 power/thermal/display runtime, S126 publisher onboarding/channels,
-  S127 cloud saves, S129 Raylib/SDL starter expansion; optional S130/S131. See
-  `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
-  S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch) and S128
-  (lockfile/SDK manager/host matrix) are implemented and tested.
+  S127 cloud saves; optional S130/S131. See `playos-spec/src/sprints/roadmap.md`. Do not
+  document planned commands as available. S122 (contract checks/CI), S123 (developer
+  workbench/MCP/emulator fetch), S128 (lockfile/SDK manager/host matrix) and S129 (Raylib
+  and SDL3 starter expansion) are implemented and tested.
 
 ## Golden rules
 

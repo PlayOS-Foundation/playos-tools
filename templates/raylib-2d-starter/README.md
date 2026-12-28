@@ -16,8 +16,7 @@ public platform contract end to end:
   layout that scales with the window/panel size.
 - **Telemetry** — optional `playos_perf.h` integration guarded by `PLAYOS_HAVE_PERF`.
 
-One of the five canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`,
-`sdl3-game`, `vulkan-wsi`); see [docs/graphics.md](../../docs/graphics.md),
+One of the eight canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`); see [docs/graphics.md](../../docs/graphics.md),
 [docs/cookbook.md](../../docs/cookbook.md) and [docs/sdk.md](../../docs/sdk.md).
 
 ## Build

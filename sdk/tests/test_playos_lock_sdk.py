@@ -22,7 +22,7 @@ if str(SDK_PY) not in sys.path:
 from playos_cli import doctor, host, lock, sdk_info, sdk_manager, sdk_manifest  # noqa: E402
 from playos_cli.errors import CliError  # noqa: E402
 
-TEMPLATE_IDS = ["gl-wsi", "raylib-game", "raylib-2d-starter", "sdl3-game", "vulkan-wsi"]
+TEMPLATE_IDS = ["gl-wsi", "raylib-game", "raylib-2d-starter", "cpp-game", "sdl3-game", "vulkan-wsi", "rust-game", "zig-game"]
 COMMIT_KEYS = list(sdk_manifest.SOURCE_COMMIT_KEYS)
 BUILD_SCRIPT = """#!/bin/sh
 set -eu

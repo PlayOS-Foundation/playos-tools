@@ -22,7 +22,7 @@ from playos_cli import build, doctor, manifest, run, sdk_info, templates  # noqa
 from playos_cli.errors import CliError  # noqa: E402
 
 TEMPLATES_DIR = SDK.parent / "templates"
-TEMPLATE_IDS = ["gl-wsi", "raylib-game", "raylib-2d-starter", "sdl3-game", "vulkan-wsi"]
+TEMPLATE_IDS = ["gl-wsi", "raylib-game", "raylib-2d-starter", "cpp-game", "sdl3-game", "vulkan-wsi", "rust-game", "zig-game"]
 
 
 def run_cli(*args, env=None, cwd=None):
@@ -160,7 +160,10 @@ class TestSdkInfoAndTemplates(unittest.TestCase):
         self.assertEqual(by_id["raylib-game"]["variants"], ["es3", "gl43"])
         self.assertEqual(by_id["raylib-2d-starter"]["variants"], ["es3", "gl43"])
         self.assertEqual(by_id["raylib-2d-starter"]["profiles"], ["device", "desktop", "emulator"])
-        self.assertEqual(by_id["sdl3-game"]["profiles"], ["device", "emulator"])
+        self.assertEqual(by_id["cpp-game"]["variants"], ["es3", "gl43"])
+        self.assertEqual(by_id["sdl3-game"]["profiles"], ["device", "desktop", "emulator"])
+        self.assertEqual(by_id["rust-game"]["build_system"], "cargo")
+        self.assertEqual(by_id["zig-game"]["build_system"], "zig")
         self.assertEqual(by_id["sdl3-game"]["build_system"], "meson")
         for t in payload["templates"]:
             self.assertTrue((Path(t["template_dir"]) / "manifest.json").is_file())
@@ -377,7 +380,12 @@ class TestNewProject(unittest.TestCase):
                 self.assertEqual(m["id"], "my-game")
                 self.assertEqual(m["name"], "my-game")
                 self.assertEqual(m["version"], "1.0.0")
-                self.assertTrue((dest / "src" / "main.c").is_file())
+                expected_src = {
+                    "cpp-game": dest / "src" / "main.cpp",
+                    "rust-game": dest / "src" / "main.rs",
+                    "zig-game": dest / "src" / "main.zig",
+                }.get(tpl, dest / "src" / "main.c")
+                self.assertTrue(expected_src.is_file(), tpl)
                 self.assertTrue((dest / "assets" / "icon.png").is_file())
                 old_id = json.loads((TEMPLATES_DIR / tpl / "manifest.json")
                                     .read_text(encoding="utf-8"))["id"]
@@ -448,9 +456,12 @@ class TestBuildPlanningAndRun(unittest.TestCase):
         self.assertTrue(plan["build_dir"].endswith("raylib-game/build-emulator"))
         plan = build.plan_build(tpl / "raylib-game", "desktop")
         self.assertIn("build-desktop.sh", plan["script"])
+        plan = build.plan_build(tpl / "sdl3-game", "desktop")
+        self.assertEqual(plan["build_system"], "meson")
+        self.assertIn("build-desktop.sh", plan["script"])
         with self.assertRaises(CliError) as cm:
-            build.plan_build(tpl / "sdl3-game", "desktop")
-        self.assertEqual(cm.exception.code, "unsupported_profile")
+            build.plan_build(tpl / "rust-game", "device")
+        self.assertEqual(cm.exception.code, "unsupported_build_system")
         self.assertEqual(cm.exception.exit_code, 2)
         with self.assertRaises(CliError) as cm:
             build.plan_build(tpl / "vulkan-wsi", "device", variant="gles3")
@@ -540,9 +551,10 @@ class TestBuildPlanningAndRun(unittest.TestCase):
             proj = make_project(tmp, build_system="meson")
             r = run_cli("build", str(proj), "--profile", "desktop", "--json",
                         env={"PLAYOS_SDK": str(sdk)})
-            self.assertEqual(r.returncode, 2)
-            self.assertEqual(json.loads(r.stdout)["error"]["code"],
-                             "unsupported_profile")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            payload = json.loads(r.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["profile"], "desktop")
         with tempfile.TemporaryDirectory() as tmp:
             sdk = make_fake_sdk(tmp, {"build-device.sh": ARTIFACT_SCRIPT})
             proj = make_project(tmp)
@@ -628,12 +640,13 @@ class TestBuildPlanningAndRun(unittest.TestCase):
             self.assertEqual(payload["profiles_tested"], ["device", "desktop"])
             self.assertTrue(all(x["ok"] for x in payload["results"]))
         with tempfile.TemporaryDirectory() as tmp:
-            sdk = make_fake_sdk(tmp, {"build-device.sh": ARTIFACT_SCRIPT})
+            sdk = make_fake_sdk(tmp, {"build-device.sh": ARTIFACT_SCRIPT,
+                                      "build-desktop.sh": ARTIFACT_SCRIPT})
             proj = make_project(tmp, build_system="meson")
             r = run_cli("test", str(proj), "--json", env={"PLAYOS_SDK": str(sdk)})
             self.assertEqual(r.returncode, 0, r.stderr)
             payload = json.loads(r.stdout)
-            self.assertEqual(payload["profiles_tested"], ["device"])
+            self.assertEqual(payload["profiles_tested"], ["device", "desktop"])
 
 
 class TestDoctor(unittest.TestCase):

@@ -189,6 +189,30 @@ def run(sdk_root=None, templates_dir=None, env=None, which=None,
         add("host_dev_libs", False, False,
             "pkg-config not available; cannot check host graphics/audio packages")
 
+    desktopsdl = sdk_root / "frameworks" / "sdl3" / "desktop"
+    desktop_ok = (
+        (desktopsdl / "pkgconfig" / "sdl3.pc").is_file()
+        and (desktopsdl / "lib" / "libplayos_sdl.a").is_file()
+        and (sdk_root / "desktop" / "install" / "pkgconfig" / "playos.pc").is_file()
+    )
+    if desktop_ok:
+        add("sdl3_desktop", True, False,
+            f"{desktopsdl} (host SDL3 + playos_sdl bridge)")
+    else:
+        host_ok = False
+        if pc:
+            try:
+                res = subprocess.run([pc, "--exists", "sdl3", "playos-sdl"],
+                                     env=host_env, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                host_ok = res.returncode == 0
+            except OSError:
+                host_ok = False
+        add("sdl3_desktop", host_ok, False,
+            "host sdl3/playos-sdl pkg-config present" if host_ok else
+            "desktop SDL3 framework missing; run export-sdk.sh or install host "
+            "sdl3 + playos-sdl pkg-config")
+
     refdistro = resolve_refdistro_dir(sdk_root, env)
     add("refdistro", refdistro is not None, False,
         str(refdistro) if refdistro else

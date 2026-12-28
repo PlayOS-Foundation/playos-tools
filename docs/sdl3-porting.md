@@ -21,6 +21,10 @@ Buildroot package, defconfig, image or `versions.lock` change is required. Taise
 - An SDL3 game builds against `sdk/frameworks/sdl3` (`sdl3.pc` + dependency closure +
   `cglm.pc` + optional static `playos-sdl` bridge). Use the SDK's shared libraries; never
   download a second SDL3 via Meson wraps.
+- For host desktop iteration, the S129 SDK export also provides a host SDL3 desktop
+  framework under `sdk/frameworks/sdl3/desktop` and a desktop `playos.pc` under
+  `sdk/desktop/install/pkgconfig`; `build-desktop.sh` uses them for Meson projects
+  (`templates/sdl3-game`) and `playos doctor` reports `sdl3_desktop`.
 
 ## 1. Pin and build
 

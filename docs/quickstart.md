@@ -23,7 +23,7 @@ Bundle layout:
 ```text
 playos-sdk-<version>-linux-x86_64/
 ├── sdk/                    # PLAYOS_SDK points here (toolchain, libs, pkgconfig, CLI, ...)
-├── templates/              # gl-wsi, raylib-game, raylib-2d-starter, sdl3-game, vulkan-wsi
+├── templates/              # gl-wsi, raylib-game, raylib-2d-starter, cpp-game, sdl3-game, vulkan-wsi, rust-game, zig-game
 ├── docs/                   # all SDK docs + quickstart + licenses/ + THIRD_PARTY_NOTICES
 ├── samples/                # sdk-reference, gl-wsi-demo, vulkan-wsi-demo
 ├── sdk-manifest.json       # version/identity/inventory manifest (sdk-manifest-v1)
@@ -74,8 +74,10 @@ See [`troubleshooting.md`](troubleshooting.md) if `doctor` reports a missing too
 ## 2. Create and validate a project
 
 The richer starter exercises lifecycle, controller input, atomic saves/cache, audio,
-assets, fractional layout and optional frame telemetry. Minimal/engine templates are
-available too (`gl-wsi`, `raylib-game`, `sdl3-game`, `vulkan-wsi`).
+assets, fractional layout and optional frame telemetry. Eight canonical starters are
+available: `gl-wsi`, `raylib-game`, `raylib-2d-starter`, `cpp-game` (C++17 + Raylib),
+`sdl3-game` (SDL3/Meson), `vulkan-wsi`, `rust-game` and `zig-game` (FFI templates with
+external Cargo/Zig toolchains).
 
 ```sh
 playos new raylib-2d-starter ~/playos-games/my-game
@@ -102,6 +104,7 @@ playos build . --profile device --json
 # Desktop preview (needs DISPLAY or WAYLAND_DISPLAY)
 playos build . --profile desktop --json
 playos run . --profile desktop
+# SDL3 desktop builds resolve the SDK host SDL3 desktop framework (or host sdl3)
 
 # Emulator (device musl build inside the minimal QEMU image)
 playos build . --profile emulator --json
@@ -196,13 +199,18 @@ See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
 - [`cloud-services.md`](cloud-services.md) — local-first leaderboards/achievements.
 - [`troubleshooting.md`](troubleshooting.md) — common failures and fixes.
 - Full validation: `"$PLAYOS_SDK/scripts/validate-templates.sh"` and
-  `"$PLAYOS_SDK/scripts/smoke.sh"` (exported SDK; manual/self-hosted).
+  `"$PLAYOS_SDK/scripts/smoke.sh"` (exported SDK; manual/self-hosted);
+  `sdk/scripts/check-ffi-starters.sh` compile-checks `rust-game`/`zig-game` when Cargo/Zig
+  are installed and reports `PARKED` otherwise.
 - Agent skill: `playos-skills/skills/playos/SKILL.md` + `references/`.
 
 ## Limits and environment notes
 
-- `sdl3-game` uses Meson and supports device/emulator only (no desktop profile); the
-  desktop profile is CMake/raylib/raw-GL.
+- `sdl3-game` uses Meson and supports device/desktop/emulator; desktop builds use the SDK
+  host SDL3 desktop framework (`sdk/frameworks/sdl3/desktop`) or a host `sdl3` +
+  `playos-sdl` installation.
+- `rust-game`/`zig-game` need external `cargo`/`zig` toolchains; `playos build` reports
+  `unsupported_build_system` and the starter scripts park when the toolchain is absent.
 - Emulator runs need a separate `playos-refdistro` checkout/emulator image; it is not in
   the SDK bundle.
 - Audio hardware may be absent under QEMU/CI; check `IsAudioDeviceReady()` and fall back

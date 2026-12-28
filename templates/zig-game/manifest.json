@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-zig-game",
+  "name": "Zig FFI Game Template",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "gles3",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "Zig FFI starter skeleton for PlayOS: @cImport libplayos + SDL3 headers, external Zig toolchain, device/desktop build notes.",
+  "icon": "assets/icon.png"
+}

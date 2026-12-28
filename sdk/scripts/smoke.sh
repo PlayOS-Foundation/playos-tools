@@ -182,6 +182,19 @@ file "$WORK/sdl3-framework-smoke" | grep -q 'ld-musl' \
     || fail "SDL3 framework compile/link smoke is not musl-linked"
 echo "smoke: SDL3 framework pkg-config + compile/link ok"
 
+# Host desktop SDL3 framework + host playos_sdl bridge (Sprint 129)
+SDL_DESKTOP="$SDL_FW/desktop"
+if [ -f "$SDL_DESKTOP/pkgconfig/sdl3.pc" ] && [ -f "$SDL_DESKTOP/lib/libplayos_sdl.a" ] \
+   && [ -f "$SDK/desktop/install/pkgconfig/playos.pc" ]; then
+    PKG_CONFIG_LIBDIR="$SDL_DESKTOP/pkgconfig:$SDK/desktop/install/pkgconfig" \
+    PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR= \
+        pkg-config --exists sdl3 playos-sdl playos \
+        || fail "desktop SDL3 pkg-config cannot resolve sdl3/playos-sdl/playos"
+    echo "smoke: desktop SDL3 framework pkg-config ok"
+else
+    fail "desktop SDL3 framework missing under $SDL_DESKTOP (re-run export-sdk.sh)"
+fi
+
 # ── 1b. toolchain LTO plugin ──────────────────────────────────────────────────
 LTO_W="$WORK/lto"
 mkdir -p "$LTO_W"
@@ -265,6 +278,7 @@ fi
 TEMPLATES_DIR="${PLAYOS_TEMPLATES_DIR:-$SDK/../templates}"
 [ -d "$TEMPLATES_DIR" ] || fail "templates directory missing: $TEMPLATES_DIR (set PLAYOS_TEMPLATES_DIR)"
 "$HERE/validate-templates.sh" "$TEMPLATES_DIR" "$WORK/templates"
+"$HERE/check-ffi-starters.sh"
 
 # ── 5. C++11 public-header compile/link/run (Sprint 95) ───────────────────────
 "$HERE/check-cpp-headers.sh" "$WORK/cpp-headers"

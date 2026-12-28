@@ -41,8 +41,12 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   `playos sdk info` manifest fields, `playos doctor --verify-checksums`; built by
   `playos-refdistro/scripts/export-sdk-bundle.sh`; docs `docs/quickstart.md`,
   `docs/THIRD_PARTY_NOTICES.md`.
-- `templates/` — `gl-wsi`, `raylib-game`, `raylib-2d-starter`, `sdl3-game` (Meson),
-  `vulkan-wsi`.
+- Raylib and SDL3 starter expansion (Sprint 129): host SDL3 desktop framework
+  (`sdk/frameworks/sdl3/desktop`) + desktop `playos.pc`, Meson desktop profile in
+  `build-desktop.sh`, `doctor` `sdl3_desktop`, `cpp-game`/`rust-game`/`zig-game`
+  templates, `sdk/scripts/check-ffi-starters.sh`; no engine kits.
+- `templates/` — `gl-wsi`, `raylib-game`, `raylib-2d-starter`, `cpp-game`, `sdl3-game`
+  (Meson), `vulkan-wsi`, `rust-game`, `zig-game`.
 - `docs/` — `sdk.md`, `quickstart.md`, `cookbook.md`, `api-reference.md`, `porting.md`,
   `ci.md`, `troubleshooting.md`, `graphics.md`, `sdl3-porting.md`, `cloud-services.md`,
   `packaging.md`, `benchmarking.md`, `THIRD_PARTY_NOTICES.md`.
@@ -53,11 +57,11 @@ Also read `AGENTS.md` and `docs/sdk.md`.
 
 ## Planned (future SDK sprints, not implemented yet)
 
-S124/S125 hardware runtime APIs, S126 publisher self-service, S127 cloud saves, S129
-engine starters, optional S130/S131 (see `playos-spec/src/sprints/roadmap.md`). Do not
-present them as available; S122 contract checks/CI, S123 developer workbench/MCP/emulator
-fetch, S128 lockfile/SDK manager/host matrix and on-device `.gpk` install/worker/Store UI
-are already implemented.
+S124/S125 hardware runtime APIs, S126 publisher self-service, S127 cloud saves, optional
+S130/S131 (see `playos-spec/src/sprints/roadmap.md`). Do not present them as available;
+S122 contract checks/CI, S123 developer workbench/MCP/emulator fetch, S128 lockfile/SDK
+manager/host matrix, S129 Raylib and SDL3 starter expansion and on-device `.gpk`
+install/worker/Store UI are already implemented.
 
 ## Rules for changes here
 

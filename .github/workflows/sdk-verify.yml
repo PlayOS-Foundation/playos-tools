@@ -140,6 +140,9 @@ jobs:
           print("bundle manifest fixture smoke ok")
           PY
 
+      - name: FFI starter checks (park without exported SDK/toolchains)
+        run: sdk/scripts/check-ffi-starters.sh
+
       - name: SDK doc/path/skill/syntax check
         run: bash tools/check-sdk-docs.sh
 

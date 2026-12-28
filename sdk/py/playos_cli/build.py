@@ -27,6 +27,18 @@ def detect_build_system(project):
         return "cmake"
     if (project / "meson.build").is_file():
         return "meson"
+    if (project / "Cargo.toml").is_file():
+        raise CliError(
+            "Rust/Cargo projects use the external Cargo toolchain, not playos build",
+            code="unsupported_build_system", exit_code=2,
+            hint="see the rust-game README and sdk/scripts/check-ffi-starters.sh",
+        )
+    if (project / "build.zig").is_file():
+        raise CliError(
+            "Zig projects use the external Zig toolchain, not playos build",
+            code="unsupported_build_system", exit_code=2,
+            hint="see the zig-game README and sdk/scripts/check-ffi-starters.sh",
+        )
     raise CliError(
         f"no CMakeLists.txt or meson.build in project: {project}",
         code="build_system_missing", exit_code=1,
@@ -74,13 +86,6 @@ def plan_build(project, profile, *, variant=None, build_dir=None, extra_args=Non
                        exit_code=2, hint="profiles: device, desktop, emulator")
 
     build_system = detect_build_system(project)
-    if build_system == "meson" and profile == "desktop":
-        raise CliError(
-            "desktop profile is not supported for Meson projects (e.g. sdl3-game): "
-            "build-desktop.sh is CMake-only",
-            code="unsupported_profile", exit_code=2,
-            hint="use --profile device or --profile emulator",
-        )
 
     sdk_root = resolve_sdk_root(env)[0] if sdk_root is None else Path(sdk_root)
     if profile == "desktop":

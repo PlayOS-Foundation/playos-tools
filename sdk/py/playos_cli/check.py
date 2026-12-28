@@ -112,6 +112,10 @@ def _build_system(root):
         return "cmake"
     if (root / "meson.build").is_file():
         return "meson"
+    if (root / "Cargo.toml").is_file():
+        return "cargo"
+    if (root / "build.zig").is_file():
+        return "zig"
     return None
 
 

@@ -2,18 +2,18 @@
 # check-sdk-docs.sh — lightweight SDK documentation/path/skill truth check (Sprint 90).
 #
 # Runs without an exported SDK. Checks:
-#   - required docs, templates (all five), SDK scripts, CLI package/launcher/tests,
+#   - required docs, templates (all eight), SDK scripts, CLI package/launcher/tests,
 #     bundled manifest schema and committed scaffolding exist
 #   - active SDK docs/template READMEs contain no removed pre-Sprint-57 raylib paths,
 #     with the historical migration section in docs/sdk.md explicitly exempted
 #   - local markdown links resolve
 #   - documented active scripts/templates/cmake/meson/bin/py/tests paths exist
-#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, five templates, CLI)
+#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, eight templates, CLI)
 #   - canonical consolidated playos-skills skill is current (when sibling checkout is present)
 #   - shell syntax (`sh -n`), Python in-memory compile (no __pycache__ written), CLI
 #     launcher shebang/executable and .gitignore exception
 #   - git hygiene: no tracked/staged __pycache__, .pyc, or generated SDK payload
-#   - manifests of all five templates validate via validate-manifest.py
+#   - manifests of all eight templates validate via validate-manifest.py
 #
 # Usage: tools/check-sdk-docs.sh        Exit: 0 clean, 1 failures.
 set -uo pipefail
@@ -90,9 +90,10 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/tests/test_playos_bundle.py sdk/tests/test_playos_device.py \
          sdk/tests/test_playos_publish_hosted.py sdk/tests/test_playos_check.py \
          sdk/tests/test_playos_workbench.py sdk/tests/test_playos_lock_sdk.py \
+         sdk/tests/test_playos_s129.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
-         sdk/scripts/check-cpp-headers.sh \
+         sdk/scripts/check-cpp-headers.sh sdk/scripts/check-ffi-starters.sh \
          tools/playos-dev/tests/test_deploy.py tools/playos-dev/tests/test_workbench.py \
          docs/packaging.md docs/quickstart.md docs/THIRD_PARTY_NOTICES.md; do
     need_file "$f"
@@ -112,7 +113,13 @@ for f in gl-wsi/CMakeLists.txt gl-wsi/manifest.json gl-wsi/README.md gl-wsi/src/
          vulkan-wsi/src/main.c vulkan-wsi/assets/icon.png \
          vulkan-wsi/shaders/tri.vert vulkan-wsi/shaders/tri.frag \
          sdl3-game/meson.build sdl3-game/manifest.json sdl3-game/README.md \
-         sdl3-game/src/main.c sdl3-game/assets/icon.png; do
+         sdl3-game/src/main.c sdl3-game/assets/icon.png \
+         cpp-game/CMakeLists.txt cpp-game/manifest.json cpp-game/README.md \
+         cpp-game/src/main.cpp cpp-game/assets/icon.png \
+         rust-game/Cargo.toml rust-game/build.rs rust-game/manifest.json \
+         rust-game/README.md rust-game/src/main.rs rust-game/assets/icon.png \
+         zig-game/build.zig zig-game/manifest.json zig-game/README.md \
+         zig-game/src/main.zig zig-game/assets/icon.png; do
     need_file "templates/$f"
 done
 if [ ! -e templates/sdl3-game/CMakeLists.txt ]; then ok; else
@@ -168,7 +175,7 @@ for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
 done
 [ "$link_fail" -eq 0 ] && ok
 
-# ── 4. Coverage markers (current stack, five templates, SDL3/Meson/cloud) ────
+# ── 4. Coverage markers (current stack, eight templates, SDL3/Meson/cloud) ────
 section "documentation coverage"
 for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSION' \
            '0.9.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
@@ -178,7 +185,9 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'playos run' 'playos check' 'playos ci init' 'playos-test-report-v1' \
            'playos dev' 'playos profile' 'playos bench' 'playos crash' \
            'sdk fetch-emulator' 'dev_select' 'PLAYOS_EMULATOR_IMAGE' \
-           'emulator-run.sh' 'test_playos_workbench.py' \
+           'emulator-run.sh' 'test_playos_workbench.py' 'cpp-game' 'rust-game' \
+           'zig-game' 'SDL3 desktop' 'sdl3_desktop' 'check-ffi-starters.sh' \
+           'Raylib and SDL3 starter expansion' \
            'playos.lock.json' 'playos lock update' 'sdk install' 'sdk use' \
            'sdk update' 'sdk list' 'WSL2' 'ADR-0026' 'unsupported_host' \
            'host_platform' 'lock_api_mismatch' 'lock_missing' 'Exit codes' \
@@ -200,6 +209,8 @@ done
 for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci init' \
            'playos dev' 'playos profile' 'playos bench' 'playos crash' \
            'sdk fetch-emulator' 'sdk install' 'sdk use' 'playos lock update' \
+           'cpp-game' 'rust-game' 'zig-game' 'SDL3 desktop' \
+           'check-ffi-starters.sh' \
            'WSL2' 'ADR-0026' 'sdk-manifest.json' 'checksums.sha256' \
            'validate-templates.sh' 'smoke.sh' 'playos deploy'; do
     has_token docs/quickstart.md "$tok"
@@ -263,6 +274,10 @@ has_token templates/gl-wsi/README.md 'gl46'
 has_token templates/vulkan-wsi/README.md 'SPIR-V'
 has_token templates/sdl3-game/README.md 'Meson'
 has_token templates/sdl3-game/README.md 'playos_sdl'
+has_token templates/cpp-game/README.md 'C++17'
+has_token templates/cpp-game/README.md 'bin/playos" build'
+has_token templates/rust-game/README.md 'cargo'
+has_token templates/zig-game/README.md 'zig'
 has_token sdk/scripts/validate-templates.sh 'sdl3-game'
 has_token sdk/scripts/validate-templates.sh 'raylib-2d-starter'
 has_token sdk/scripts/smoke.sh 'check-cpp-headers.sh'
@@ -451,7 +466,7 @@ fi
 
 # ── 10. Template manifests + workflow wiring ──────────────────────────────────
 section "manifests and workflow"
-for tpl in gl-wsi raylib-game raylib-2d-starter sdl3-game vulkan-wsi; do
+for tpl in gl-wsi raylib-game raylib-2d-starter cpp-game sdl3-game vulkan-wsi rust-game zig-game; do
     if python3 sdk/scripts/validate-manifest.py "templates/$tpl/manifest.json" "templates/$tpl" >/dev/null 2>&1; then
         ok
     else
@@ -472,6 +487,7 @@ has_token .github/workflows/sdk-verify.yml 'playos dev'
 has_token .github/workflows/sdk-verify.yml 'sdk fetch-emulator'
 has_token .github/workflows/sdk-verify.yml 'lock update'
 has_token .github/workflows/sdk-verify.yml 'sdk list'
+has_token .github/workflows/sdk-verify.yml 'check-ffi-starters.sh'
 
 printf '\ncheck-sdk-docs: %d checks, %d failure(s)\n' "$checks" "$fails"
 [ "$fails" -eq 0 ]

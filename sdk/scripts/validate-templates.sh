@@ -10,7 +10,9 @@
 #   vulkan-wsi   device (host-compiled SPIR-V resources present)
 #   raylib-game  device ES3, device GL43, desktop
 #   raylib-2d-starter device ES3, device GL43, desktop (+ assets)
-#   sdl3-game    device (Meson + SDK SDL3 framework + playos-sdl bridge; no CMakeLists.txt)
+#   cpp-game     device ES3, device GL43, desktop (C++17 + Raylib)
+#   sdl3-game    device + desktop (Meson + SDK SDL3/playos-sdl; no CMakeLists.txt)
+#   rust-game / zig-game: manifest/required files only (check-ffi-starters.sh compiles them)
 set -eu
 
 SDK="${PLAYOS_SDK:?PLAYOS_SDK must point at the playos-sdk root}"
@@ -57,7 +59,7 @@ grep -q 'playos_lifecycle_poll' "$TEMPLATES/raylib-2d-starter/src/main.c" || fai
 grep -q 'playos_perf_frame' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: perf integration missing"
 
 # S112: validate manifest definitions (leaderboards/achievements) with the shared helper.
-for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter sdl3-game; do
+for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter cpp-game sdl3-game rust-game zig-game; do
     if command -v python3 >/dev/null 2>&1; then
         python3 "$HERE/validate-manifest.py" "$TEMPLATES/$tpl/manifest.json" \
             "$TEMPLATES/$tpl" >/dev/null || fail "$tpl: manifest validation failed"
@@ -87,6 +89,24 @@ if not os.path.isfile(os.path.join(root, m["icon"])):
     raise SystemExit(f"icon not found: {m['icon']}")
 PY
 fi
+
+# cpp-game: C++17 + Raylib CMake starter (separate source name main.cpp)
+CPP_TPL="$TEMPLATES/cpp-game"
+[ -d "$CPP_TPL" ] || fail "template missing: $CPP_TPL"
+for f in CMakeLists.txt src/main.cpp manifest.json README.md assets/icon.png; do
+    [ -f "$CPP_TPL/$f" ] || fail "cpp-game: $f missing"
+done
+grep -q 'CMAKE_CXX_STANDARD 17' "$CPP_TPL/CMakeLists.txt" \
+    || fail "cpp-game: CMakeLists must require C++17"
+grep -q 'playos_lifecycle_poll' "$CPP_TPL/src/main.cpp" \
+    || fail "cpp-game: libplayos lifecycle demo missing"
+
+for f in Cargo.toml build.rs src/main.rs manifest.json README.md assets/icon.png; do
+    [ -f "$TEMPLATES/rust-game/$f" ] || fail "rust-game: $f missing"
+done
+for f in build.zig src/main.zig manifest.json README.md assets/icon.png; do
+    [ -f "$TEMPLATES/zig-game/$f" ] || fail "zig-game: $f missing"
+done
 
 for f in resources/quad_gles3.vs resources/quad_gles3.fs resources/quad_gl46.vs resources/quad_gl46.fs; do
     [ -f "$TEMPLATES/gl-wsi/$f" ] || fail "gl-wsi: missing $f"
@@ -232,7 +252,30 @@ needed_has "$BIN" "libraylib.so"
 needed_not "$BIN" "libraylib-gl43" "raylib-2d-starter desktop"
 ok "raylib-2d-starter desktop"
 
-# 8: sdl3-game (Meson + SDK SDL3 framework)
+# 7e-7g: cpp-game (C++17 + Raylib)
+SRC="$CPP_TPL"
+run_build "$WORK/cpp-es3.log" "$HERE/build-device.sh" "$SRC" "$WORK/cpp-es3"
+BIN=$(find_bin "$WORK/cpp-es3")
+check_musl "$BIN" "cpp-game es3"
+needed_has "$BIN" "libraylib.so.600"
+needed_not "$BIN" "libraylib-gl43" "cpp-game es3"
+ok "cpp-game device es3"
+
+run_build "$WORK/cpp-gl43.log" "$HERE/build-device.sh" "$SRC" "$WORK/cpp-gl43" -DPLAYOS_RAYLIB_VARIANT=gl43
+BIN=$(find_bin "$WORK/cpp-gl43")
+check_musl "$BIN" "cpp-game gl43"
+needed_has "$BIN" "libraylib-gl43.so.600"
+needed_not "$BIN" "libraylib\.so" "cpp-game gl43"
+ok "cpp-game device gl43"
+
+run_build "$WORK/cpp-desktop.log" "$HERE/build-desktop.sh" "$SRC" "$WORK/cpp-desktop"
+BIN=$(find_bin "$WORK/cpp-desktop")
+check_host "$BIN" "cpp-game desktop"
+needed_has "$BIN" "libraylib.so"
+needed_not "$BIN" "libraylib-gl43" "cpp-game desktop"
+ok "cpp-game desktop"
+
+# 8: sdl3-game (Meson + SDK SDL3 framework; device + desktop)
 SRC="$SDL_TPL"
 run_build "$WORK/sdl3-device.log" "$HERE/build-device.sh" "$SRC" "$WORK/sdl3-device"
 BIN=$(find_bin "$WORK/sdl3-device")
@@ -265,4 +308,18 @@ grep -q "$SDK/toolchain/bin/x86_64-buildroot-linux-musl-gcc" \
     || fail "sdl3-game: cross file does not point at the SDK musl toolchain"
 ok "sdl3-game device (Meson)"
 
-echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, raylib-2d-starter es3/gl43/desktop, sdl3-game device)"
+run_build "$WORK/sdl3-desktop.log" "$HERE/build-desktop.sh" "$SRC" "$WORK/sdl3-desktop"
+BIN=$(find_bin "$WORK/sdl3-desktop")
+check_host "$BIN" "sdl3-game desktop"
+needed_has "$BIN" "libSDL3.so.0"
+needed_not "$BIN" "libraylib" "sdl3-game desktop"
+nm "$BIN" 2>/dev/null | grep -q ' T playos_sdl_init$' \
+    || fail "sdl3-game desktop: playos_sdl_init symbol missing (bridge not linked)"
+nm "$BIN" 2>/dev/null | grep -q ' T playos_sdl_update$' \
+    || fail "sdl3-game desktop: playos_sdl_update symbol missing (bridge not linked)"
+if readelf -d "$BIN" 2>/dev/null | grep -q 'libplayos_sdl'; then
+    fail "sdl3-game desktop: libplayos_sdl must be static"
+fi
+ok "sdl3-game desktop (Meson + SDK host SDL3)"
+
+echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, raylib-2d-starter es3/gl43/desktop, cpp-game es3/gl43/desktop, sdl3-game device/desktop)"

@@ -52,8 +52,9 @@ int main() {
 }
 ```
 
-- Use a CMake project like `templates/raylib-game`/`raylib-2d-starter` and select a raylib
-  variant (`es3` or `gl43`) or raw GL/Vulkan template.
+- Use a CMake project like `templates/cpp-game` (C++17 + Raylib), `templates/raylib-game`/
+  `raylib-2d-starter` and select a raylib variant (`es3` or `gl43`), or a raw GL/Vulkan
+  template.
 - Keep C ABI structs/headers unchanged when wrapping in C++; an ABI change requires an ADR
   and SONAME decision (`platform-api.md`).
 - Do not link host glibc libs into device builds; `build-device.sh` isolates SDK
@@ -76,15 +77,18 @@ or `zig`; treat them as external toolchains and document their versions in your 
   raw DRM/evdev.
 - **FFI safety:** keep callback/ownership rules simple (the C API uses process-lifetime
   path strings and caller-freed JSON from cloud calls); validate all game/manifest ids.
-- Full Rust/Zig starter templates remain a future sprint; this guide is the supported
-  integration contract today.
+- **Starters:** `templates/rust-game` (Cargo + `build.rs`) and `templates/zig-game`
+  (`build.zig`) are copyable FFI starters; the SDK does not bundle `cargo` or `zig`.
+  `sdk/scripts/check-ffi-starters.sh` compile-checks them when the toolchains are present
+  and prints `PARKED` otherwise (run by `smoke.sh`/CI).
 
 ## SDL3 / GLFW / Raylib / custom engines
 
-- **SDL3:** use the SDK `sdk/frameworks/sdl3` framework and static `playos_sdl` bridge
-  (input/lifecycle/hints/storage mapping). `templates/sdl3-game` is the Meson starter;
-  `sdl3-porting.md` describes the full porting loop and Taisei example. The bridge is
-  optional for non-SDL engines.
+- **SDL3:** use the SDK `sdk/frameworks/sdl3` framework (plus the host desktop
+  `sdk/frameworks/sdl3/desktop` for desktop iteration) and static `playos_sdl` bridge
+  (input/lifecycle/hints/storage mapping). `templates/sdl3-game` is the Meson starter
+  with device/desktop/emulator profiles; `sdl3-porting.md` describes the full porting loop
+  and Taisei example. The bridge is optional for non-SDL engines.
 - **GLFW/custom engines:** follow `game-window-contract.md` for Wayland/EGL/GLES/GL/
   Vulkan surfaces and link only the needed core SDK libraries. Prefer an existing raw
   template (`gl-wsi`, `vulkan-wsi`) as a starting point; handle input/lifecycle/storage

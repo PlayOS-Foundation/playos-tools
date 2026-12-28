@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-rust-game",
+  "name": "Rust FFI Game Template",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "gles3",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "Rust FFI starter skeleton for PlayOS: libplayos + SDL3 C ABI, external Cargo toolchain, device/desktop build notes.",
+  "icon": "assets/icon.png"
+}

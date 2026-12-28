@@ -21,10 +21,11 @@ the tooling.
     definitions validated by `sdk/scripts/validate-manifest.py`).
   - **Device builds**: CMake or Meson (`sdk/meson/playos-cross.ini.in`); `build-device.sh`
     picks Meson when there is no `CMakeLists.txt`.
-- **`templates/`** — five canonical starter projects: `gl-wsi` (raw GLES3/GL46),
+- **`templates/`** — eight canonical starter projects: `gl-wsi` (raw GLES3/GL46),
   `vulkan-wsi` (raw Vulkan + host-compiled SPIR-V), `raylib-game` (ES3/GL43),
   `raylib-2d-starter` (richer lifecycle/input/saves/audio/assets/perf starter),
-  `sdl3-game` (SDL3 + Meson + `playos_sdl`).
+  `cpp-game` (C++17 + Raylib CMake), `sdl3-game` (SDL3 + Meson + `playos_sdl`,
+  device/desktop/emulator), `rust-game` (Cargo FFI) and `zig-game` (Zig FFI).
 - **`ports/`** — engine ports built entirely with the SDK; `ports/taisei` is the SDL3
   worked example.
 - **`sdk/bin/playos`** + **`sdk/py/playos_cli/`** — the unified PlayOS CLI (Sprint 91):
@@ -113,9 +114,11 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 
 ## Implemented now vs planned
 
-- **Available now (S92–S95/S117–S128)**: layered SDK export, three build profiles,
-  CMake/Meson device builds, raylib ES3/GL43 and SDL3 frameworks, `playos_sdl` bridge,
-  cloud manifest validation, five templates including `raylib-2d-starter`, Taisei port,
+- **Available now (S92–S95/S117–S129)**: layered SDK export, three build profiles,
+  CMake/Meson device builds and SDL3 desktop builds, raylib ES3/GL43 and SDL3 frameworks,
+  `playos_sdl` bridge, cloud manifest validation, eight templates including
+  `raylib-2d-starter`, `cpp-game`, `rust-game`, `zig-game` and the S129 Raylib and SDL3
+  starter expansion, Taisei port,
   cookbook/API-reference/porting/CI/troubleshooting docs (S95), game contract checks,
   deterministic `playos-test-report-v1` reports and `playos ci init` workflow generation
   (S122), developer workbench `dev`/`profile`/`bench`/`crash` + verified emulator fetch + MCP
@@ -131,7 +134,7 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 - **On-device store**: `.gpk` install/update client, worker and Shell Store screens are
   implemented in S24/S119/S121; the official store is `store.playos.dev`.
 - **Planned (future SDK sprints)**: S124/S125 hardware runtime APIs, S126 publisher
-  self-service, S127 cloud saves, S129 Raylib/SDL starter expansion, optional S130/S131. See
+  self-service, S127 cloud saves, optional S130/S131. See
   `playos-spec/src/sprints/roadmap.md`; do not document them as available before they
   ship.
 

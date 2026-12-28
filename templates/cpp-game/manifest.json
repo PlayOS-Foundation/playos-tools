@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-cpp-game",
+  "name": "C++ Raylib Game Template",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "gles3",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "C++17 + Raylib 6.0 starter template for PlayOS (ES3 default or PLAYOS_RAYLIB_VARIANT=gl43). Demonstrates libplayos C ABI from C++.",
+  "icon": "assets/icon.png"
+}

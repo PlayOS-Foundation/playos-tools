@@ -44,7 +44,7 @@ def base_manifest(**overrides):
         "sdl3_version": "3.4.20",
         "cglm_version": "0.9.7",
         "frameworks": ["raylib", "sdl3"],
-        "templates": ["gl-wsi", "raylib-game", "raylib-2d-starter", "sdl3-game", "vulkan-wsi"],
+        "templates": ["gl-wsi", "raylib-game", "raylib-2d-starter", "cpp-game", "sdl3-game", "vulkan-wsi", "rust-game", "zig-game"],
         "source_commits": dict(SOURCE_COMMITS),
         "inventory": {"file_count": 1, "total_bytes": 1,
                       "checksums_file": "checksums.sha256"},

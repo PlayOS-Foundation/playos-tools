@@ -206,7 +206,7 @@ def build_parser():
     p_test.add_argument("--variant", help="build variant")
     p_test.add_argument("--profile", action="append", dest="profiles",
                         choices=["device", "desktop", "emulator"],
-                        help="profile to build (repeatable; default device+desktop for CMake, device for Meson)")
+                        help="profile to build (repeatable; default device+desktop)")
     p_test.add_argument("--report", help="write playos-test-report-v1 JSON report to FILE")
     p_test.add_argument("--runtime", action="store_true",
                         help="run a bounded desktop host runtime probe")
@@ -881,6 +881,12 @@ def _host_runtime_check(project, result, timeout):
                 "evidence": {"artifact": artifact}}
     out = proc.stdout or ""
     tail = out.splitlines()[-10:]
+    if (proc.returncode != 0 and not env.get("WAYLAND_DISPLAY")
+            and "wayland not available" in out.lower()):
+        return {"id": "host.runtime", "severity": "warning", "status": "parked",
+                "message": "desktop artifact requires a Wayland session (set WAYLAND_DISPLAY); host runtime probe skipped",
+                "evidence": {"artifact": artifact, "exit": proc.returncode,
+                             "log_tail": tail}}
     if proc.returncode == 0:
         return {"id": "host.runtime", "severity": "error", "status": "pass",
                 "message": "desktop artifact exited cleanly",
@@ -1016,15 +1022,9 @@ def cmd_test(args, env):
         for p in args.profiles:
             if p not in requested:
                 requested.append(p)
-        for p in requested:
-            if p == "desktop" and build_system == "meson":
-                raise CliError(
-                    "desktop profile is not supported for Meson projects (e.g. sdl3-game)",
-                    code="unsupported_profile", exit_code=EXIT_USAGE,
-                    hint="use --profile device or --profile emulator")
         profiles = requested
     else:
-        profiles = ["device"] + (["desktop"] if build_system == "cmake" else [])
+        profiles = ["device", "desktop"]
 
     for profile in profiles:
         try:

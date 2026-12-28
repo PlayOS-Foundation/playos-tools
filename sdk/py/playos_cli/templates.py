@@ -41,14 +41,24 @@ REGISTRY = [
         "profiles": ["device", "desktop", "emulator"],
     },
     {
+        "id": "cpp-game",
+        "title": "C++ Raylib Game",
+        "description": "C++17 + Raylib 6.0 starter (ES3 default or GL43), libplayos C ABI",
+        "build_system": "cmake",
+        "variants": ["es3", "gl43"],
+        "default_variant": "es3",
+        "variant_var": "PLAYOS_RAYLIB_VARIANT",
+        "profiles": ["device", "desktop", "emulator"],
+    },
+    {
         "id": "sdl3-game",
         "title": "SDL3 Game",
-        "description": "SDL3 3.4.20 + playos_sdl bridge + Meson starter (gl33)",
+        "description": "SDL3 3.4.20 + playos_sdl bridge + Meson starter (gl33; device/emulator/desktop)",
         "build_system": "meson",
         "variants": [],
         "default_variant": None,
         "variant_var": None,
-        "profiles": ["device", "emulator"],
+        "profiles": ["device", "desktop", "emulator"],
     },
     {
         "id": "vulkan-wsi",
@@ -60,13 +70,35 @@ REGISTRY = [
         "variant_var": None,
         "profiles": ["device", "desktop", "emulator"],
     },
+    {
+        "id": "rust-game",
+        "title": "Rust FFI Game",
+        "description": "Rust skeleton using libplayos + SDL3 C ABI (external Cargo toolchain)",
+        "build_system": "cargo",
+        "variants": [],
+        "default_variant": None,
+        "variant_var": None,
+        "profiles": ["device", "desktop"],
+    },
+    {
+        "id": "zig-game",
+        "title": "Zig FFI Game",
+        "description": "Zig skeleton using @cImport libplayos + SDL3 headers (external Zig toolchain)",
+        "build_system": "zig",
+        "variants": [],
+        "default_variant": None,
+        "variant_var": None,
+        "profiles": ["device", "desktop"],
+    },
 ]
 
-_BUILD_FILE = {"cmake": "CMakeLists.txt", "meson": "meson.build"}
+_BUILD_FILE = {"cmake": "CMakeLists.txt", "meson": "meson.build",
+               "cargo": "Cargo.toml", "zig": "build.zig"}
 
 _IGNORE = shutil.ignore_patterns(
     ".git", ".gitignore", "__pycache__", "*.pyc", "build-device", "build-desktop",
-    "build-emulator", "build-*", ".playos-cross.ini",
+    "build-emulator", "build-*", ".playos-cross.ini", "target", "zig-out",
+    ".zig-cache", "zig-cache",
 )
 
 
@@ -75,6 +107,15 @@ def template_ids():
 
 
 def _required_files(meta):
+    if meta["id"] == "cpp-game":
+        return ["manifest.json", "README.md", "src/main.cpp", "assets/icon.png",
+                "CMakeLists.txt"]
+    if meta["id"] == "rust-game":
+        return ["manifest.json", "README.md", "src/main.rs", "assets/icon.png",
+                "Cargo.toml", "build.rs"]
+    if meta["id"] == "zig-game":
+        return ["manifest.json", "README.md", "src/main.zig", "assets/icon.png",
+                "build.zig"]
     files = ["manifest.json", "README.md", "src/main.c", "assets/icon.png",
              _BUILD_FILE[meta["build_system"]]]
     if meta["id"] == "gl-wsi":
@@ -205,6 +246,12 @@ def new_project(template_name, dest, *, project_id=None, name=None, version=None
             extra={"errors": errors},
         )
 
+    next_commands = [f'"$PLAYOS_SDK/bin/playos" validate "{dest}"']
+    if meta["build_system"] in ("cmake", "meson"):
+        next_commands.insert(0, f'"$PLAYOS_SDK/bin/playos" build "{dest}" --profile device')
+    else:
+        next_commands.append(
+            f"see {dest}/README.md for {meta['build_system']} toolchain build/check commands")
     return {
         "ok": True,
         "template": template_name,
@@ -215,8 +262,5 @@ def new_project(template_name, dest, *, project_id=None, name=None, version=None
         "build_system": meta["build_system"],
         "variants": meta["variants"],
         "profiles": meta["profiles"],
-        "next_commands": [
-            f'"$PLAYOS_SDK/bin/playos" build "{dest}" --profile device',
-            f'"$PLAYOS_SDK/bin/playos" validate "{dest}"',
-        ],
+        "next_commands": next_commands,
     }

@@ -106,7 +106,7 @@ chmod +x "$BUILD/bin/game"
 
 class TestCheck(unittest.TestCase):
     def test_templates_pass_with_schema(self):
-        for tpl in ("raylib-2d-starter", "raylib-game", "gl-wsi", "vulkan-wsi", "sdl3-game"):
+        for tpl in ("raylib-2d-starter", "raylib-game", "gl-wsi", "vulkan-wsi", "sdl3-game", "cpp-game", "rust-game", "zig-game"):
             r = run_cli("check", str(TEMPLATES_DIR / tpl), "--json")
             self.assertEqual(r.returncode, 0, tpl + r.stderr)
             payload = json.loads(r.stdout)
@@ -302,15 +302,17 @@ class TestTestReport(unittest.TestCase):
             self.assertEqual(host["status"], "fail")
             self.assertFalse(payload["ok"])
 
-    def test_meson_desktop_profile_rejected(self):
+    def test_meson_desktop_profile_supported(self):
         with tempfile.TemporaryDirectory() as tmp:
             sdk = self._sdk(tmp)
             proj = make_project(tmp, build_system="meson")
             r = run_cli("test", str(proj), "--profile", "desktop", "--json",
                         env={"PLAYOS_SDK": str(sdk)})
-            self.assertEqual(r.returncode, 2)
-            self.assertEqual(json.loads(r.stdout)["error"]["code"],
-                             "unsupported_profile")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            payload = json.loads(r.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["profiles_tested"], ["desktop"])
+            self.assertEqual(payload["tiers"]["build"], "pass")
 
     def test_static_failure_skips_build(self):
         with tempfile.TemporaryDirectory() as tmp:
