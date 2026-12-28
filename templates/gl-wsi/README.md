@@ -27,7 +27,7 @@ Or with the unified PlayOS CLI:
 
 Runtime shaders are in `resources/` (loaded relative to the game working directory). Stage a
 device payload with `bin/game`, `manifest.json`, `assets/icon.png`, and `resources/` under
-`/data/games/<id>/` (see `playos-refdistro/.kimi-code/skills/rogallydeveloper/SKILL.md`).
+`/data/games/<id>/` (see `playos-skills/skills/playos/references/device-debug.md`).
 
 ## Behaviour
 

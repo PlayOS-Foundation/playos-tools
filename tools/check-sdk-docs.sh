@@ -9,7 +9,7 @@
 #   - local markdown links resolve
 #   - documented active scripts/templates/cmake/meson/bin/py/tests paths exist
 #   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, four templates, CLI)
-#   - canonical skills are current (when a sibling playos-refdistro checkout is present)
+#   - canonical consolidated playos-skills skill is current (when sibling checkout is present)
 #   - shell syntax (`sh -n`), Python in-memory compile (no __pycache__ written), CLI
 #     launcher shebang/executable and .gitignore exception
 #   - git hygiene: no tracked/staged __pycache__, .pyc, or generated SDK payload
@@ -249,43 +249,39 @@ ok
 
 # ── 6. Skill/sample checks (when sibling repos are present) ──────────────────
 section "skills and samples (sibling checkouts)"
-SKILLS="$ROOT/../playos-refdistro/.kimi-code/skills"
-if [ -d "$SKILLS" ]; then
-    need_file "$SKILLS/playos-raylib/SKILL.md"
-    need_file "$SKILLS/playos-sdk/SKILL.md"
-    if [ -d "$SKILLS/playos-raylib/templates" ]; then
-        if diff -r "$SKILLS/playos-raylib/templates" templates/raylib-game >/dev/null 2>&1; then
-            ok
-        else
-            fail "skill playos-raylib/templates exists and differs from canonical templates/raylib-game (remove or sync it)"
-        fi
-    else
-        ok
-    fi
-    for sk in "$SKILLS"/*/SKILL.md; do
+SKILLS="${PLAYOS_SKILLS_DIR:-$ROOT/../playos-skills}"
+if [ -d "$SKILLS/skills/playos" ]; then
+    need_file "$SKILLS/skills/playos/SKILL.md"
+    need_file "$SKILLS/skills/playos/references/sdk.md"
+    need_file "$SKILLS/skills/playos/references/raylib.md"
+    need_file "$SKILLS/skills/playos/references/marketplace.md"
+    need_file "$SKILLS/skills/playos/references/setup.md"
+    for sk in "$SKILLS/skills/playos/SKILL.md" "$SKILLS"/skills/playos/references/*.md; do
         [ -f "$sk" ] || continue
         if scan_active "$sk" | grep -Eq "$STALE_RE"; then
-            fail "$(basename "$(dirname "$sk")") skill: active stale pre-S57 raylib path"
+            fail "$(basename "$sk"): active stale pre-S57 raylib path in playos-skills"
         else
             ok
         fi
     done
-    has_token "$SKILLS/playos-raylib/SKILL.md" 'templates/raylib-game'
-    has_token "$SKILLS/playos-raylib/SKILL.md" 'frameworks/raylib'
-    has_token "$SKILLS/playos-raylib/SKILL.md" 'playos deploy'
-    has_token "$SKILLS/rogallydeveloper/SKILL.md" 'games deploy'
+    has_token "$SKILLS/skills/playos/references/raylib.md" 'templates/raylib-game'
+    has_token "$SKILLS/skills/playos/references/raylib.md" 'frameworks/raylib'
+    has_token "$SKILLS/skills/playos/references/raylib.md" 'playos deploy'
+    has_token "$SKILLS/skills/playos/references/device-debug.md" 'games deploy'
     for tok in 'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson' 'games deploy'; do
-        has_token "$SKILLS/playos-sdk/SKILL.md" "$tok"
+        has_token "$SKILLS/skills/playos/references/sdk.md" "$tok"
     done
-    has_token "$ROOT/../playos-refdistro/AGENTS.md" 'playos-sdk'
+    has_token "$SKILLS/skills/playos/references/marketplace.md" 'store.playos.dev'
+    if [ -f "$ROOT/../playos-refdistro/AGENTS.md" ]; then
+        has_token "$ROOT/../playos-refdistro/AGENTS.md" 'playos-skills'
+    fi
     if [ -d "$HOME/.kimi-code/skills" ]; then
-        need_file "$HOME/.kimi-code/skills/playos-sdk.md"
-        need_file "$HOME/.kimi-code/skills/playos-raylib.md"
+        need_file "$HOME/.kimi-code/skills/playos/SKILL.md"
     else
-        note "user skill shims (~/.kimi-code/skills) not present; skipping local shim check"
+        note "user skill install (~/.kimi-code/skills/playos) not present; skipping local skill check"
     fi
 else
-    note "sibling playos-refdistro not found; skipping canonical skill checks"
+    note "sibling playos-skills not found; skipping canonical skill checks"
 fi
 SAMPLES="$ROOT/../playos-samples"
 if [ -d "$SAMPLES" ]; then

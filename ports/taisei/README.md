@@ -143,7 +143,7 @@ NEEDED sets for two-build comparison.
 ## Deploy and test
 
 There is no `playos-dev` game-install command; deploy the bundle with the
-`rogallydeveloper` SSH-tar recipe (stop the game, stream to
+`device-debug` SSH-tar recipe in `playos-skills/` (stop the game, stream to
 `/data/games/org.taisei-project.taisei.new`, atomic swap keeping `.old`,
 `chmod -R a+rX`), then use `playos-dev --host <ally> games list|launch|terminate`,
 `logs game:org.taisei-project.taisei` and `shot`. The optional emulator smoke is

@@ -127,8 +127,8 @@ org.example.game/
 
 Build the wrapper with the SDK musl compiler; set `-s` so CRT debug strings do not embed
 the Buildroot build path (the static validator rejects host/build paths). Keep the bundle
-directory name equal to `manifest.json`'s `id`. Deploy with the `rogallydeveloper` SSH-tar
-recipe: stream to `/data/games/<id>.new`, atomically swap into `/data/games/<id>` keeping
+directory name equal to `manifest.json`'s `id`. Deploy with the `device-debug` SSH-tar
+recipe in the consolidated `playos` skill (`playos-skills/skills/playos/references/device-debug.md`): stream to `/data/games/<id>.new`, atomically swap into `/data/games/<id>` keeping
 `.old` until verified, then remove `.old` (the devd `games list` scan also reads
 `<id>.old/manifest.json` and lists the game twice).
 

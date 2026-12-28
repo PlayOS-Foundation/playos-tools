@@ -56,9 +56,10 @@ package format) is specified in `playos-spec`; this repository implements the to
   `vulkan-wsi`.
 - **Docs**: `docs/sdk.md`, `docs/graphics.md`, `docs/sdl3-porting.md`,
   `docs/cloud-services.md`, `docs/benchmarking.md`.
-- **Skills**: canonical skills live in `playos-refdistro/.kimi-code/skills/`
-  (`playos-sdk`, `playos-raylib`, `playos-build-release`, `ally-images`, `rogallydeveloper`)
-  with user shims in `~/.kimi-code/skills/`. Skills point at canonical
+- **Skills**: the consolidated agent skill lives in the separate
+  `playos-skills` repository (https://github.com/PlayOS-Foundation/playos-skills),
+  installed at `~/.kimi-code/skills/playos/SKILL.md` by its
+  `scripts/install-skill.sh`. Its `references/` files point at canonical
   `playos-tools/templates/`; do not bundle divergent templates in a skill.
 - **CI**: `.github/workflows/sdk-verify.yml` runs the CLI unit tests (incl. fake-devd
   deploy/run/log tests) + `playos-dev` host tests + headless CLI smoke,

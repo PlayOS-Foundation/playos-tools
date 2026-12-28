@@ -395,8 +395,10 @@ Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game
 (ES3 default / GL43), `sdl3-game` (SDL3 + `playos_sdl` + Meson).
 Build them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`,
 `-DPLAYOS_RAYLIB_VARIANT=gl43`); `sdl3-game` is the Meson starter (no CMakeLists.txt).
-If you use the AI-agent skills, `playos-sdk` routes across all four templates, raw
-GL/Vulkan, raylib and SDL3/Meson; `playos-raylib` is the raylib-specific recipe.
+If you use the AI-agent skill, the consolidated `playos` skill
+(`github.com/PlayOS-Foundation/playos-skills`) routes across all four templates, raw
+GL/Vulkan, raylib and SDL3/Meson through its `references/` files; `raylib.md` is the
+raylib-specific recipe.
 Compile Vulkan GLSL through `sdk/cmake/PlayOSShaders.cmake` on the host, and validate all
 templates with:
 
