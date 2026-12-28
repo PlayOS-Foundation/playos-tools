@@ -157,7 +157,7 @@ verification).
 
 Deterministic `.gpk` packages and v1 static stores are implemented by `playos pkg`,
 `playos store` and `playos publish` (full guide:
-[`packaging.md`](packaging.md)). On-device `.gpk` install remains future work (S24+).
+[`packaging.md`](packaging.md)). On-device installation is implemented by the S24 store worker + `playos_store.h` and the S119 Shell Store screens; S121 adds the cached catalog icon API/render.
 
 ```sh
 P="$PLAYOS_SDK/bin/playos"
@@ -202,13 +202,13 @@ P="$PLAYOS_SDK/bin/playos"
 | Component | Current | Notes |
 |---|---|---|
 | `playos` CLI | `0.2.0` (Sprint 91/S94) | `sdk/bin/playos` + `sdk/py/playos_cli`; stdlib Python 3.8+ |
-| `.gpk` packaging / store v1 | Sprint 93 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device install future |
+| `.gpk` packaging / store v1 | Sprint 93 / S24 | `playos pkg`/`store`/`publish`; GPK1 + signed `catalog.json`; on-device Store client/worker + S119 Store screens implemented; S121 adds cached Store icons |
 | Marketplace publishing API | Sprint 117 | `marketplaced` (playos-marketplace): publisher upload/verify/store + store-key-signed catalog; `playos publish --store <url> --token`; hosted VPS deploy is Sprint 118 (`store.playos.dev`; `playos-marketplace/docs/vps-deploy.md`) |
 | Device deploy/run/log | Sprint 94 | `playos deploy`/`run --profile device`/`logs`; devd `game_tar` + `games_deploy` (dev images only); atomic swap, `.gpk` verify+extract |
 | Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
-| `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 7` |
-| `libplayos` | `0.7.0` (`libplayos.so.0`) | cloud services (S112) added in 0.7.0 |
+| `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 9` (S121 adds `playos_store_icon_path`) |
+| `libplayos` | `0.9.0` (`libplayos.so.0`) | cloud services (S112), store client (S24) and icon path (S121) |
 | raylib framework | `6.0` — ES3 (default) and desktop GL 4.3 variants | upstream raylib pinned by `playos-refdistro/versions.lock` (`dbc56a8`) |
 | SDL3 framework | `3.4.20`, cglm `0.9.7`, static `playos_sdl` bridge | dependency closure under `frameworks/sdl3` |
 | Device stack (S84) | kernel `7.4`, Mesa `26.3.2`, wlroots `0.20.2`, wayland-protocols `1.50` | Vulkan loader `1.4.317`, RADV `1.4.363` |
