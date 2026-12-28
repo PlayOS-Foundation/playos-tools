@@ -6,10 +6,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import build
+from . import build, emulator
 from .errors import CliError
 from .manifest import read_manifest, validate_manifest
-from .sdk_info import api_version_from_header, resolve_refdistro_dir, resolve_sdk_root
+from .sdk_info import api_version_from_header, resolve_sdk_root
 
 
 def _load_manifest(project, sdk_root):
@@ -121,12 +121,13 @@ def run_emulator(project, *, build_first=True, variant=None, build_dir=None,
 
     payload = stage_payload(project, bdir, artifact)
 
-    refdistro = resolve_refdistro_dir(sdk_root, env)
+    refdistro = emulator.resolve_emulator_root(sdk_root, env)
     if refdistro is None:
         raise CliError(
-            "emulator runner not found (playos-refdistro checkout)",
+            "emulator runner not found (playos-refdistro checkout or cached payload)",
             code="emulator_runner_missing", exit_code=1,
-            hint="set PLAYOS_REFDISTRO to a playos-refdistro checkout",
+            hint="run 'playos sdk fetch-emulator URL --sha256 HEX', or set "
+                 "PLAYOS_EMULATOR_IMAGE/PLAYOS_REFDISTRO",
         )
     runner = refdistro / "scripts" / "emulator-run.sh"
     if not runner.is_file():
@@ -168,6 +169,7 @@ def run_emulator(project, *, build_first=True, variant=None, build_dir=None,
         "artifact": str(artifact),
         "payload": str(payload),
         "build_dir": str(bdir),
+        "emulator_root": str(refdistro),
         "runner": str(runner),
         "built": built,
         "exit_code": rc,

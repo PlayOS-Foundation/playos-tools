@@ -16,13 +16,15 @@ package format) is specified in `playos-spec`; this repository implements the to
   `scripts/`, `sdk/pkgconfig/playos.pc`, `sdk/perf/`), optional **raylib 6.0** (ES3 +
   desktop GL 4.3) and **SDL3 3.4.20** frameworks with closure + cglm 0.9.7 + static
   `playos_sdl` bridge.
-- **CLI (S91/S122)**: `sdk/bin/playos` (executable Python 3 launcher) + `sdk/py/playos_cli/`
+- **CLI (S91/S122/S123)**: `sdk/bin/playos` (executable Python 3 launcher) + `sdk/py/playos_cli/`
   (stdlib only) with `templates list`, `new`, `validate` (`--installed`), `check`,
-  `build`, `run` (desktop/emulator/device), `deploy`, `logs`, `test` (`--profile`/
-  `--report`/`--runtime`), `ci init`, `doctor`, `sdk info`; `--json` emits one JSON object on stdout
-  for success and failure; stable exit codes (0/1/2). Tests in `sdk/tests/`.
+  `build`, `run` (desktop/emulator/device), `dev` (desktop/device watch loop), `deploy`,
+  `logs`, `profile`/`bench`/`crash` (dev-device queries), `test` (`--profile`/`--report`/
+  `--runtime`), `ci init`, `doctor`, `sdk info`/`fetch-emulator`; `--json` emits one JSON
+  object on stdout for success and failure; stable exit codes (0/1/2). Tests in `sdk/tests/`.
   `check.py` implements the fixed contract check IDs and `playos-test-report-v1` report;
-  `ci_init.py` generates `.github/workflows/playos-ci.yml`.
+  `ci_init.py` generates `.github/workflows/playos-ci.yml`; `workbench.py` implements the
+  watch loop and device queries; `emulator.py` verifies/caches emulator payloads.
   `sdk/py/playos_cli/manifest.py` is the single manifest validator (bundled
   `schemas/game-manifest-v1.json`); `sdk/scripts/validate-manifest.py` is a thin
   compatible wrapper.
@@ -43,6 +45,12 @@ package format) is specified in `playos-spec`; this repository implements the to
   (`tools/playos-dev/playos_dev.py`), tests in `sdk/tests/test_playos_device.py` and
   `tools/playos-dev/tests/test_deploy.py` with a fake devd. Dev images only.
   Docs: `docs/sdk.md` § Device deploy, run and log loop.
+- **Developer workbench / MCP parity (S123)**: `playos dev` watch-rebuild-relaunch,
+  `playos profile`/`bench`/`crash` device wrappers, `playos sdk fetch-emulator` verified
+  cache and `PLAYOS_EMULATOR_IMAGE`/cache resolution in `run.py`; MCP `dev_select` plus
+  parity fields in `tools/playos-dev/playos_dev_mcp.py` (29 tools); refdistro
+  `scripts/export-emulator-bundle.sh`; tests `sdk/tests/test_playos_workbench.py` and
+  `tools/playos-dev/tests/test_workbench.py`. Docs: `docs/sdk.md` § Developer workbench.
 - **Standalone SDK bundle (S92)**: `sdk_manifest.py` + bundled
   `schemas/sdk-manifest-v1.json` (SHA-256 pin); `playos sdk info` reports
   `manifest`/`manifest_path`/`manifest_valid`/`manifest_errors`; `playos doctor` validates
@@ -79,11 +87,11 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned (future SDK sprints) — not implemented
 
-- S123 developer workbench, S124 haptics/input, S125 power/thermal/display runtime,
-  S126 publisher onboarding/channels, S127 cloud saves, S128 lockfile/versioning/hosts,
-  S129 engine/language starters; optional S130/S131. See
-  `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
-  S122 (contract checks/CI) is implemented and tested.
+- S124 haptics/input, S125 power/thermal/display runtime, S126 publisher onboarding/channels,
+  S127 cloud saves, S128 lockfile/versioning/hosts, S129 engine/language starters; optional
+  S130/S131. See `playos-spec/src/sprints/roadmap.md`. Do not document planned commands
+  as available. S122 (contract checks/CI) and S123 (developer workbench/MCP/emulator
+  fetch) are implemented and tested.
 
 ## Golden rules
 

@@ -29,7 +29,7 @@ from playos_cli import deploy, device, ed25519, package  # noqa: E402
 from playos_cli.errors import CliError  # noqa: E402
 
 DEFAULT_CAPS = ["doctor", "status", "push", "logs", "games", "games_launch",
-                "games_terminate", "games_deploy"]
+                "games_terminate", "games_deploy", "profile", "bench", "crashes"]
 TOKEN = "a" * 64
 
 
@@ -43,6 +43,12 @@ class FakeDevd:
             "model": "Fake Ally", "architecture": "x86_64", "api_version": 1}
         self.log_lines = list(log_lines or [])
         self.uploads = {}
+        self.profile_requests = []
+        self.bench_requests = []
+        self.crash_requests = []
+        self.downloads = []
+        self.download_files = {}
+        self.download_payloads = {}
         self.tars = []
         self.deploys = []
         self.requests = []
@@ -174,6 +180,41 @@ class FakeDevd:
                     elif op == "logs_stop":
                         self.send({"v": 1, "id": rid, "ok": True,
                                    "result": {"stopped": True}})
+                    elif op == "profile":
+                        fake.profile_requests.append(dict(args))
+                        rid_p = "p-fake-1"
+                        fake.download_payloads["reports/p-fake-1.json"] = b'{"report":1}\n'
+                        fake.download_payloads["reports/p-fake-1.csv"] = b"t_ms,role\n0,shell\n"
+                        self.send({"v": 1, "id": rid, "ok": True, "result": {
+                            "report_id": rid_p,
+                            "path": "reports/p-fake-1.json",
+                            "csv_path": "reports/p-fake-1.csv",
+                            "duration_ms": args.get("duration_ms", 10000),
+                            "summary": {"shell": {"fps_avg": 7.4}}}})
+                    elif op == "bench":
+                        fake.bench_requests.append(dict(args))
+                        self.send({"v": 1, "id": rid, "ok": True, "result": {
+                            "duration_ms": args.get("duration_ms", 2000),
+                            "target": args.get("target", "shell"),
+                            "source": "metrics", "fps_avg": 7.4,
+                            "frame_ms_p95": 135.1}})
+                    elif op == "crashes":
+                        fake.crash_requests.append(dict(args))
+                        self.send({"v": 1, "id": rid, "ok": True, "result": {
+                            "dmesg": ["klog line"],
+                            "dmesg_available": True,
+                            "coredumps": [],
+                            "context": {"shell": [], "compositor": [],
+                                        "init": []}}})
+                    elif op == "download":
+                        fake.downloads.append(dict(args))
+                        data = fake.download_payloads.get(args.get("path"), b"")
+                        off = int(args.get("offset", 0))
+                        length = int(args.get("length", 65536))
+                        chunk = data[off:off + length]
+                        self.send({"v": 1, "id": rid, "ok": True, "result": {
+                            "data": base64.b64encode(chunk).decode("ascii"),
+                            "eof": off + len(chunk) >= len(data)}})
                     else:
                         self.error(rid, "unsupported", f"unknown op {op}")
 

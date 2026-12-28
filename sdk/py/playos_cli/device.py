@@ -225,15 +225,15 @@ class Client:
             raise CliError(
                 f"device devd does not support {capability} (too old?)",
                 code="not_a_dev_device", exit_code=DEVICE_EXIT,
-                hint="update the dev image so playos-devd advertises games_deploy",
+                hint=f"update the dev image so playos-devd advertises {capability}",
             )
 
-    def request(self, op, args=None):
+    def request(self, op, args=None, timeout=30.0):
         self.rid += 1
         rid = self.rid
         self._send({"v": 1, "id": rid, "op": op, "args": args or {}})
         while True:
-            r = self._recv()
+            r = self._recv(timeout=timeout)
             if r.get("id") == rid:
                 if not r.get("ok"):
                     e = r.get("error", {})
@@ -242,6 +242,18 @@ class Client:
                                    exit_code=DEVICE_EXIT,
                                    extra={"devd_error": e})
                 return r.get("result", {})
+
+    def download(self, path, out):
+        off = 0
+        with open(out, "wb") as f:
+            while True:
+                r = self.request("download", {
+                    "path": path, "offset": off, "length": 65536})
+                data = base64.b64decode(r.get("data", ""))
+                f.write(data)
+                off += len(data)
+                if r.get("eof") or not data:
+                    break
 
     def push(self, path, kind, name=None, mode=0o644):
         size = os.path.getsize(path)

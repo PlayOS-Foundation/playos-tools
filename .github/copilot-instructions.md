@@ -11,12 +11,14 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   cglm 0.9.7, static `playos_sdl` bridge; CMake/Meson device builds; cloud manifest
   validation (`sdk/scripts/validate-manifest.py`); `smoke.sh`, `validate-templates.sh`,
   `test-playos-sdl.sh`.
-- `sdk/bin/playos` + `sdk/py/playos_cli/` — unified CLI (Sprint 91/S94/S122): `templates
-  list`, `new`, `validate`, `check`, `build`, `run` (desktop/emulator/device), `deploy`,
-  `logs`, `test` (`--profile`/`--report`/`--runtime`), `ci init`, `doctor`, `sdk info`;
-  stdlib only; `--json` one-object contract; exit 0/1/2; tests in `sdk/tests/`.
-  `check.py` defines the fixed contract check IDs and `playos-test-report-v1`;
-  `ci_init.py` generates `.github/workflows/playos-ci.yml`.
+- `sdk/bin/playos` + `sdk/py/playos_cli/` — unified CLI (Sprint 91/S94/S122/S123):
+  `templates list`, `new`, `validate`, `check`, `build`, `run` (desktop/emulator/device),
+  `dev` (watch loop), `deploy`, `logs`, `profile`/`bench`/`crash`, `test` (`--profile`/
+  `--report`/`--runtime`), `ci init`, `doctor`, `sdk info`/`fetch-emulator`; stdlib only;
+  `--json` one-object contract; exit 0/1/2; tests in `sdk/tests/`. `check.py` defines the
+  fixed contract check IDs and `playos-test-report-v1`; `ci_init.py` generates
+  `.github/workflows/playos-ci.yml`; `workbench.py` implements watch/dev queries;
+  `emulator.py` verifies/caches emulator payloads.
 - `.gpk` packaging and static stores (S93/S117): `playos pkg package|verify|inspect`,
   `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish` (local static
   store or hosted `--store https://... --token`); vendored stdlib Ed25519; docs
@@ -27,6 +29,9 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   deploy action; devd `game_tar` upload + `games_deploy` atomic install; `.gpk` inputs
   verify + extract (`package.extract_package`); fake-devd tests in `sdk/tests/` and
   `tools/playos-dev/tests/`.
+- Developer workbench/MCP/emulator (Sprint 123): `playos dev`, `profile`/`bench`/`crash`,
+  `sdk fetch-emulator`, `PLAYOS_EMULATOR_IMAGE`/cache resolution; MCP `dev_select` and
+  parity fields (29 tools); refdistro `scripts/export-emulator-bundle.sh`.
 - Standalone SDK bundle (Sprint 92): root `sdk-manifest.json` (schema v1) + `checksums.sha256`,
   `playos sdk info` manifest fields, `playos doctor --verify-checksums`; built by
   `playos-refdistro/scripts/export-sdk-bundle.sh`; docs `docs/quickstart.md`,
@@ -43,10 +48,11 @@ Also read `AGENTS.md` and `docs/sdk.md`.
 
 ## Planned (future SDK sprints, not implemented yet)
 
-S123 workbench, S124/S125 hardware runtime APIs, S126 publisher self-service, S127 cloud
-saves, S128 lockfile/versioning, S129 engine starters, optional S130/S131 (see
+S124/S125 hardware runtime APIs, S126 publisher self-service, S127 cloud saves, S128
+lockfile/versioning, S129 engine starters, optional S130/S131 (see
 `playos-spec/src/sprints/roadmap.md`). Do not present them as available; S122 contract
-checks/CI and on-device `.gpk` install/worker/Store UI are already implemented.
+checks/CI, S123 developer workbench/MCP/emulator fetch and on-device `.gpk`
+install/worker/Store UI are already implemented.
 
 ## Rules for changes here
 

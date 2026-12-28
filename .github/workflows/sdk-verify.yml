@@ -52,6 +52,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/s122"
           sdk/bin/playos ci init "$RUNNER_TEMP/s122" --json
           test -f "$RUNNER_TEMP/s122/.github/workflows/playos-ci.yml"
+          sdk/bin/playos dev --help >/dev/null
+          sdk/bin/playos profile --help >/dev/null
+          sdk/bin/playos bench --help >/dev/null
+          sdk/bin/playos crash --help >/dev/null
+          sdk/bin/playos sdk fetch-emulator --help >/dev/null
 
       - name: Package/store round-trip smoke (no exported SDK)
         run: |

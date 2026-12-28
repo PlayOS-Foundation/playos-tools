@@ -17,7 +17,8 @@ from playos_dev import (Client, DevError, Transport, _make_ustar,
                         discover_targets, execute_tests, find_target,
                         games_deploy,
                         load_baseline, load_targets, request_profile,
-                        resolve_suite, run_suite, select_targets, target_key)
+                        resolve_host, resolve_suite, run_suite, select_targets,
+                        target_key)
 
 TOOLS = [
     ("dev_doctor", "Run the device doctor checks (includes the active local profile)", {}),
@@ -56,6 +57,8 @@ TOOLS = [
     ("dev_slots", "Read A/B slots or request rollback",
      {"action": "show|rollback"}),
     ("dev_discover", "Listen for devd discovery beacons", {}),
+    ("dev_select", "Select the dev target used by subsequent MCP calls (id, host or last)",
+     {"target": "id, host or last (optional; default last)"}),
     ("dev_targets", "List the target registry, optionally refreshing from beacons",
      {"refresh": "bool"}),
     ("dev_deploy_all", "Deploy compositor+shell+overlay from the Buildroot output",
@@ -69,7 +72,8 @@ TOOLS = [
       "baseline": "path (optional)", "update_baseline": "path (optional)",
       "baseline_target_class": "string (optional)",
       "tolerance_pct": "number (optional)", "tolerance_temp": "number (optional)"}),
-    ("dev_crashes", "Crash triage: dmesg, coredumps, log context", {}),
+    ("dev_crashes", "Crash triage: dmesg, coredumps, log context",
+     {"lines": "int"}),
     ("dev_perf", "Frame percentiles, service CPU/RSS and GPU data", {}),
     ("dev_stream", "Capture a short screen stream to PNG frames",
      {"seconds": "int", "fps": "int", "out": "directory"}),
@@ -101,19 +105,84 @@ def _tool_list():
     return out
 
 
+_SELECTED_TARGET = None
+
+
+def _connection_params(args):
+    host = getattr(args, "host", None)
+    port = getattr(args, "port", 7788)
+    ssh_user = getattr(args, "ssh_user", "root")
+    ssh_port = getattr(args, "ssh_port", 22)
+    selected = _SELECTED_TARGET
+    if selected and (not host or host == "last"):
+        host = selected.get("host", host)
+        port = selected.get("port", port)
+        ssh_user = selected.get("ssh_user", ssh_user)
+        ssh_port = selected.get("ssh_port", ssh_port)
+    elif not host or host == "last":
+        host = resolve_host(host)
+    return {
+        "host": host,
+        "direct": bool(getattr(args, "direct", False)),
+        "port": port,
+        "token": getattr(args, "token", None),
+        "token_file": getattr(args, "token_file", None),
+        "ssh_user": ssh_user,
+        "ssh_known_hosts": getattr(args, "ssh_known_hosts", None),
+        "ssh_option": getattr(args, "ssh_option", []),
+        "ssh_port": ssh_port,
+    }
+
+
 def _connect(args):
-    tr = Transport(args.host, direct=args.direct, port=args.port,
-                   token=args.token, token_file=args.token_file,
-                   ssh_user=args.ssh_user,
-                   ssh_known_hosts=args.ssh_known_hosts,
-                   ssh_options=args.ssh_option).open()
+    params = _connection_params(args)
+    tr = Transport(params["host"], direct=params["direct"],
+                   port=params["port"], token=params["token"],
+                   token_file=params["token_file"], ssh_user=params["ssh_user"],
+                   ssh_known_hosts=params["ssh_known_hosts"],
+                   ssh_options=params["ssh_option"],
+                   ssh_port=params["ssh_port"]).open()
     cli = Client(tr)
     cli.hello()
     return tr, cli
 
 
+def _request_timeout(cli, op, args, timeout):
+    sock = getattr(cli, "sock", None)
+    old = sock.gettimeout() if sock else None
+    if sock:
+        sock.settimeout(timeout)
+    try:
+        return cli.request(op, args)
+    finally:
+        if sock and old is not None:
+            sock.settimeout(old)
+
+
 def _call(args, name, arguments):
     # Registry and multi-target suites are host-only: no single bound transport.
+    global _SELECTED_TARGET
+    if name == "dev_select":
+        target = arguments.get("target")
+        if not target or target == "last":
+            host = resolve_host(None)
+            entry = find_target(host) or {
+                "id": "manual-" + host, "host": host,
+                "port": getattr(args, "port", 7788),
+                "ssh_port": getattr(args, "ssh_port", 22),
+                "ssh_user": getattr(args, "ssh_user", "root")}
+        else:
+            entry = find_target(str(target))
+            if not entry:
+                text = str(target)
+                if not text or any(ch.isspace() for ch in text) or "://" in text:
+                    raise DevError(f"invalid target: {target}")
+                entry = {"id": "manual-" + text, "host": text,
+                         "port": getattr(args, "port", 7788),
+                         "ssh_port": getattr(args, "ssh_port", 22),
+                         "ssh_user": getattr(args, "ssh_user", "root")}
+        _SELECTED_TARGET = dict(entry)
+        return {"ok": True, "command": "select", "target": dict(entry)}
     if name == "dev_targets":
         if arguments.get("refresh"):
             discover_targets()
@@ -130,7 +199,6 @@ def _call(args, name, arguments):
         elif ids:
             targets = select_targets(ids)
         else:
-            from playos_dev import resolve_host
             host = resolve_host(args.host)
             targets = [find_target(host) or {
                 "id": "manual-" + host, "host": host, "port": args.port,
@@ -239,7 +307,11 @@ def _call(args, name, arguments):
                 "value": arguments.get("value", 1),
                 "hold_ms": arguments.get("hold_ms", 0)})
         if name == "dev_crashes":
-            return cli.request("crashes", {})
+            lines = max(10, min(int(arguments.get("lines", 200) or 200), 500))
+            r = dict(cli.request("crashes", {"lines": lines}))
+            r["ok"] = True
+            r["command"] = "crash"
+            return r
         if name == "dev_perf":
             return cli.request("perf", {})
         if name == "dev_stream":
@@ -256,8 +328,8 @@ def _call(args, name, arguments):
                     targets = ["game"]
                 else:
                     raise DevError("invalid profile target")
-            r = request_profile(cli, arguments.get("seconds", 10), targets,
-                                arguments.get("label"))
+            r = dict(request_profile(cli, arguments.get("seconds", 10), targets,
+                                     arguments.get("label")))
             import json as _json
             if r.get("path"):
                 with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp:
@@ -265,13 +337,14 @@ def _call(args, name, arguments):
                 try:
                     cli.download(r["path"], tmp_path)
                     with open(tmp_path) as f:
-                        r = dict(r)
                         r["report"] = _json.load(f)
                 finally:
                     try:
                         os.unlink(tmp_path)
                     except OSError:
                         pass
+            r["ok"] = True
+            r["command"] = "profile"
             return r
         if name == "dev_monitor":
             seconds = max(1, min(int(arguments.get("seconds", 3) or 3), 30))
@@ -288,10 +361,16 @@ def _call(args, name, arguments):
                 pass
             return {"samples": samples}
         if name == "dev_bench":
-            req = {"duration_ms": arguments.get("duration_ms", 2000)}
+            duration = max(100, min(int(arguments.get("duration_ms", 2000) or 2000),
+                                    300000))
+            req = {"duration_ms": duration}
             if arguments.get("target"):
                 req["target"] = arguments["target"]
-            return cli.request("bench", req)
+            r = dict(_request_timeout(
+                cli, "bench", req, max(30.0, duration / 1000.0 + 20.0)))
+            r["ok"] = True
+            r["command"] = "bench"
+            return r
         if name == "dev_update":
             bundle = arguments.get("bundle")
             if arguments.get("from_squashfs") or not bundle:
@@ -345,8 +424,11 @@ def _call(args, name, arguments):
                 path = arguments.get("path") or arguments.get("id")
                 if not path:
                     raise DevError("dev_games deploy needs a payload path")
-                return games_deploy(cli, path, arguments.get("game_id"),
-                                    bool(arguments.get("replace_running", False)))
+                r = dict(games_deploy(cli, path, arguments.get("game_id"),
+                                      bool(arguments.get("replace_running", False))))
+                r["ok"] = True
+                r["command"] = "deploy"
+                return r
             if action == "launch":
                 return cli.request("games_launch", {"id": arguments.get("id", "")})
             if action == "terminate":

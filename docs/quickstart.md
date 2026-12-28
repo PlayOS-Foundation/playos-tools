@@ -79,9 +79,12 @@ playos build . --profile device --json
 playos build . --profile desktop --json
 playos run . --profile desktop
 
-# Emulator (device musl build inside the minimal QEMU image; needs a refdistro/emulator image)
+# Emulator (device musl build inside the minimal QEMU image)
 playos build . --profile emulator --json
-playos run . --profile emulator          # PLAYOS_REFDISTRO=/path/to/playos-refdistro if needed
+# Use PLAYOS_EMULATOR_IMAGE, PLAYOS_REFDISTRO, or a verified cached payload:
+playos sdk fetch-emulator playos-emulator-0.3.52-linux-x86_64.tar.xz \
+  --sha256 <64-hex> --version 0.3.52
+playos run . --profile emulator
 
 # Validate + contract-check + build supported profiles in one command
 playos test .
@@ -101,6 +104,23 @@ Device deploy/run/log works only on a **dev** image running `playos-devd` over S
 playos deploy . --host <ally-ip>            # atomically install to /data/games/<id>
 playos run . --profile device --host <ally-ip> --timeout 30
 playos logs <game-id> --profile device --host <ally-ip> --lines 80
+```
+
+### Iterate with the developer workbench (Sprint 123)
+
+```sh
+# Watch sources, rebuild and relaunch on desktop, or deploy+launch on a dev Ally:
+playos dev . --profile desktop --debounce-ms 300
+playos dev . --profile device --host <ally-ip> --replace-running
+playos dev . --profile device --host <ally-ip> --once --json
+
+# Structured dev-device queries (same fields as devd + ok/command):
+playos profile --host <ally-ip> --seconds 10 --out report.json --csv report.csv
+playos bench --host <ally-ip> --duration-ms 2000 --target shell
+playos crash --host <ally-ip> --lines 200
+
+# Same operations through the playos-dev MCP server (stdio):
+#   playos-dev --host <ally-ip> mcp   (dev_select/profile/bench/crash/log/deploy tools)
 ```
 
 `--replace-running` replaces a running same-id game; use a physical controller or the
@@ -145,6 +165,7 @@ See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
 - [`api-reference.md`](api-reference.md) — per-module `libplayos` reference.
 - [`porting.md`](porting.md) — engine/C++/Rust/Zig/FFI and SDL3 guides.
 - [`ci.md`](ci.md) — GitHub Actions workflow using the SDK bundle.
+- [`sdk.md`](sdk.md) — full workbench, MCP parity and emulator payload resolution.
 - [`sdk.md`](sdk.md) — full SDK layout, pkg-config, shader compatibility, perf and ports.
 - [`graphics.md`](graphics.md) / [`sdl3-porting.md`](sdl3-porting.md) — capability matrix
   and SDL3/Taisei playbook.

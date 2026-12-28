@@ -9,8 +9,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import (__version__, build, check, ci_init, deploy, doctor, manifest,
-               package, run, sdk_info, store, templates)
+from . import (__version__, build, check, ci_init, deploy, doctor, emulator,
+               manifest, package, run, sdk_info, store, templates, workbench)
 from .errors import CliError
 
 _JSON_MODE = False
@@ -75,8 +75,8 @@ def build_parser():
     parser = PlayOSArgumentParser(
         prog="playos",
         description="PlayOS SDK project lifecycle CLI (templates, new, validate, check, "
-                    "build, run, deploy, logs, test, ci, doctor, sdk info, pkg, "
-                    "store, publish).",
+                    "build, run, dev, deploy, logs, profile, bench, crash, test, ci, "
+                    "doctor, sdk info/fetch-emulator, pkg, store, publish).",
     )
     parser.add_argument("--version", action="version", version=f"playos {__version__}")
     sub = parser.add_subparsers(dest="command", parser_class=PlayOSArgumentParser)
@@ -157,6 +157,48 @@ def build_parser():
     _add_device_args(p_logs)
     _add_json(p_logs)
 
+    # dev / profile / bench / crash (Sprint 123 workbench)
+    p_dev = sub.add_parser("dev", help="watch, rebuild and relaunch a project (desktop or dev device)")
+    p_dev.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
+    p_dev.add_argument("--profile", required=True, choices=["desktop", "device"],
+                       help="desktop preview or dev device cycle")
+    p_dev.add_argument("--variant", help="build variant when building")
+    p_dev.add_argument("--build-dir", help="build directory")
+    p_dev.add_argument("--debounce-ms", type=float, default=300.0,
+                       help="watch debounce in milliseconds (default 300)")
+    p_dev.add_argument("--once", action="store_true",
+                       help="run one build/deploy/run cycle and exit")
+    p_dev.add_argument("--max-builds", type=int, default=0,
+                       help="stop after N cycles including the initial one (0 = unlimited)")
+    _add_device_args(p_dev, replace=True)
+    _add_json(p_dev)
+
+    p_profile = sub.add_parser("profile", help="capture a cross-role performance profile from a dev device")
+    p_profile.add_argument("--seconds", type=float, default=10.0,
+                           help="capture duration seconds (1-300, default 10)")
+    p_profile.add_argument("--target", action="append", dest="targets",
+                           help="shell|game|overlay|game:<id> (repeatable; default all)")
+    p_profile.add_argument("--label", help="report label")
+    p_profile.add_argument("--out", dest="out_json",
+                           help="download the report JSON to this host path")
+    p_profile.add_argument("--csv", dest="out_csv",
+                           help="download the report CSV to this host path")
+    _add_device_args(p_profile)
+    _add_json(p_profile)
+
+    p_bench = sub.add_parser("bench", help="measure real FPS/frame stats from a dev device")
+    p_bench.add_argument("--duration-ms", type=int, default=2000,
+                         help="measurement window milliseconds (default 2000)")
+    p_bench.add_argument("--target", help="shell|compositor|overlay|game|game:<id> (default shell)")
+    _add_device_args(p_bench)
+    _add_json(p_bench)
+
+    p_crash = sub.add_parser("crash", help="crash triage from a dev device (dmesg, cores, log context)")
+    p_crash.add_argument("--lines", type=int, default=200,
+                         help="kernel log lines (10-500, default 200)")
+    _add_device_args(p_crash)
+    _add_json(p_crash)
+
     # test (Sprint 91 + S122 report/tiers)
     p_test = sub.add_parser("test", help="validate, check and build the supported profiles")
     p_test.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
@@ -196,6 +238,18 @@ def build_parser():
                                 parser_class=PlayOSArgumentParser)
     p_info = ssub.add_parser("info", help="show SDK root/version/template information")
     _add_json(p_info)
+
+    p_fetch = ssub.add_parser(
+        "fetch-emulator",
+        help="download, verify and cache an emulator payload archive")
+    p_fetch.add_argument("source",
+                         help="archive URL (https/file/loopback http) or local path")
+    p_fetch.add_argument("--sha256", required=True,
+                         help="expected SHA-256 of the archive (64 hex)")
+    p_fetch.add_argument("--version", help="cache version label (default from filename)")
+    p_fetch.add_argument("--force", action="store_true",
+                         help="re-fetch even when a valid cached payload exists")
+    _add_json(p_fetch)
 
     # pkg package|verify|inspect
     p_pkg = sub.add_parser("pkg", help="build, verify and inspect .gpk packages")
@@ -343,6 +397,26 @@ def cmd_sdk_info(args, env):
                   f"frameworks {fws} templates "
                   f"{len(manifest.get('templates', []))}")
     return EXIT_OK
+
+
+def cmd_sdk(args, env):
+    action = getattr(args, "sdk_action", "info")
+    if action == "info":
+        return cmd_sdk_info(args, env)
+    if action == "fetch-emulator":
+        payload = emulator.fetch_emulator(
+            args.source, args.sha256, version=args.version, force=args.force,
+            env=env)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            state = "cached" if payload["cached"] else "fetched"
+            print(f"emulator payload {state}: {payload['cache_dir']} "
+                  f"(version {payload['version']})")
+            print(f"runner: {payload['runner']}")
+        return EXIT_OK
+    raise CliError(f"unknown sdk action: {action}", code="usage",
+                   exit_code=EXIT_USAGE)
 
 
 def cmd_doctor(args, env):
@@ -555,6 +629,82 @@ def cmd_logs(args, env):
     elif not args.follow:
         for line in payload.get("lines", []):
             print(line)
+    return EXIT_OK
+
+
+def cmd_dev(args, env):
+    root, _ = _sdk_root(env)
+    payload = workbench.run_dev(
+        args.dir, profile=args.profile, variant=args.variant,
+        build_dir=args.build_dir, debounce_ms=args.debounce_ms,
+        once=args.once, max_builds=args.max_builds,
+        replace_running=args.replace_running, sdk_root=root, env=env,
+        device_kwargs=_device_kwargs(args), json_mode=args.as_json,
+    )
+    if args.as_json:
+        _json_out(payload)
+    else:
+        print(f"dev {payload['profile']}: {payload['builds']} build(s), "
+              f"ok={'yes' if payload['ok'] else 'no'} ({payload['stopped']})",
+              file=sys.stderr)
+    return EXIT_OK if payload["ok"] else EXIT_FAILURE
+
+
+def cmd_profile(args, env):
+    payload = workbench.device_profile(
+        seconds=args.seconds, targets=args.targets, label=args.label,
+        out_json=args.out_json, out_csv=args.out_csv, env=env,
+        device_kwargs=_device_kwargs(args),
+    )
+    if args.as_json:
+        _json_out(payload)
+    else:
+        print(f"profile {payload.get('report_id', '?')} "
+              f"({payload.get('duration_ms', 0)} ms)")
+        if payload.get("path"):
+            print(f"report: {payload['path']}")
+        if payload.get("csv_path"):
+            print(f"csv: {payload['csv_path']}")
+        if payload.get("downloaded_json"):
+            print(f"downloaded_json: {payload['downloaded_json']}")
+        if payload.get("downloaded_csv"):
+            print(f"downloaded_csv: {payload['downloaded_csv']}")
+    return EXIT_OK
+
+
+def cmd_bench(args, env):
+    payload = workbench.device_bench(
+        duration_ms=args.duration_ms, target=args.target, env=env,
+        device_kwargs=_device_kwargs(args),
+    )
+    if args.as_json:
+        _json_out(payload)
+    else:
+        def fmt(value, pattern="%.1f"):
+            return (pattern % value) if isinstance(value, (int, float)) else "-"
+        print(f"bench {payload.get('target', 'shell')}: "
+              f"fps_avg={fmt(payload.get('fps_avg'))} "
+              f"p95={fmt(payload.get('frame_ms_p95'))} "
+              f"source={payload.get('source', '-')}")
+    return EXIT_OK
+
+
+def cmd_crash(args, env):
+    payload = workbench.device_crashes(
+        lines=args.lines, env=env, device_kwargs=_device_kwargs(args),
+    )
+    if args.as_json:
+        _json_out(payload)
+    else:
+        dmesg = payload.get("dmesg") or []
+        cores = payload.get("coredumps") or []
+        context = payload.get("context") or {}
+        print(f"crash: dmesg_lines={len(dmesg)} "
+              f"dmesg_available={str(payload.get('dmesg_available')).lower()} "
+              f"coredumps={len(cores)} "
+              f"context=" + ",".join(
+                  f"{k}:{len(v) if isinstance(v, list) else 0}"
+                  for k, v in sorted(context.items())))
     return EXIT_OK
 
 
@@ -929,7 +1079,7 @@ def main(argv=None):
         if args.command == "templates":
             return cmd_templates_list(args, env)
         if args.command == "sdk":
-            return cmd_sdk_info(args, env)
+            return cmd_sdk(args, env)
         if args.command == "doctor":
             return cmd_doctor(args, env)
         if args.command == "new":
@@ -948,6 +1098,14 @@ def main(argv=None):
             return cmd_deploy(args, env)
         if args.command == "logs":
             return cmd_logs(args, env)
+        if args.command == "dev":
+            return cmd_dev(args, env)
+        if args.command == "profile":
+            return cmd_profile(args, env)
+        if args.command == "bench":
+            return cmd_bench(args, env)
+        if args.command == "crash":
+            return cmd_crash(args, env)
         if args.command == "test":
             return cmd_test(args, env)
         if args.command == "pkg":

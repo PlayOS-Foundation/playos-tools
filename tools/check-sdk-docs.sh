@@ -75,6 +75,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/doctor.py sdk/py/playos_cli/sdk_info.py \
          sdk/py/playos_cli/errors.py \
          sdk/py/playos_cli/check.py sdk/py/playos_cli/ci_init.py \
+         sdk/py/playos_cli/workbench.py sdk/py/playos_cli/emulator.py \
          sdk/py/playos_cli/ed25519.py sdk/py/playos_cli/package.py \
          sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
          sdk/py/playos_cli/device.py sdk/py/playos_cli/deploy.py \
@@ -85,10 +86,11 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/tests/test_playos_cli.py sdk/tests/test_playos_pkg.py \
          sdk/tests/test_playos_bundle.py sdk/tests/test_playos_device.py \
          sdk/tests/test_playos_publish_hosted.py sdk/tests/test_playos_check.py \
+         sdk/tests/test_playos_workbench.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh \
-         tools/playos-dev/tests/test_deploy.py \
+         tools/playos-dev/tests/test_deploy.py tools/playos-dev/tests/test_workbench.py \
          docs/packaging.md docs/quickstart.md docs/THIRD_PARTY_NOTICES.md; do
     need_file "$f"
 done
@@ -171,7 +173,9 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'cloud-services.md' 'sdl3-porting.md' 'meson/playos-cross.ini.in' \
            '## playos CLI' 'playos build' 'playos new' 'playos doctor' \
            'playos run' 'playos check' 'playos ci init' 'playos-test-report-v1' \
-           'Exit codes' \
+           'playos dev' 'playos profile' 'playos bench' 'playos crash' \
+           'sdk fetch-emulator' 'dev_select' 'PLAYOS_EMULATOR_IMAGE' \
+           'emulator-run.sh' 'test_playos_workbench.py' 'Exit codes' \
            '## Packaging and static stores' 'playos pkg' 'playos store' \
            'playos publish' 'packaging.md' 'invalid_signature' \
            '--no-publish' 'api/v1/marketplace' 'package_conflict' \
@@ -188,8 +192,9 @@ for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publi
     has_token docs/packaging.md "$tok"
 done
 for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci init' \
-           'sdk-manifest.json' 'checksums.sha256' 'validate-templates.sh' 'smoke.sh' \
-           'playos deploy'; do
+           'playos dev' 'playos profile' 'playos bench' 'playos crash' \
+           'sdk fetch-emulator' 'sdk-manifest.json' 'checksums.sha256' \
+           'validate-templates.sh' 'smoke.sh' 'playos deploy'; do
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do
@@ -456,6 +461,8 @@ has_token .github/workflows/sdk-verify.yml 'sdk-manifest.json'
 has_token .github/workflows/sdk-verify.yml 'playos-dev'
 has_token .github/workflows/sdk-verify.yml 'playos check'
 has_token .github/workflows/sdk-verify.yml 'ci init'
+has_token .github/workflows/sdk-verify.yml 'playos dev'
+has_token .github/workflows/sdk-verify.yml 'sdk fetch-emulator'
 
 printf '\ncheck-sdk-docs: %d checks, %d failure(s)\n' "$checks" "$fails"
 [ "$fails" -eq 0 ]
