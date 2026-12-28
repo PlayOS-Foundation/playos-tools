@@ -6,7 +6,7 @@ gamepad, lifecycle/SIGTERM, Wayland/ALSA/classic-joystick hints and per-profile
 XDG paths) and Meson cross-build support. It opens a fullscreen Wayland/EGL
 desktop-GL window, keeps an ALSA stream open (paused on background), reads the
 virtual gamepad through `SDL_Gamepad`, and exits on B or TERMINATE. One of the
-four canonical templates (`gl-wsi`, `raylib-game`, `sdl3-game`, `vulkan-wsi`);
+five canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `sdl3-game`, `vulkan-wsi`);
 see [docs/graphics.md](../../docs/graphics.md) for the capability matrix and
 [docs/cloud-services.md](../../docs/cloud-services.md) for cloud services.
 

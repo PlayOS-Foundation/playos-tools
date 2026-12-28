@@ -2,8 +2,8 @@
 
 Minimal raw PlayOS game using `libplayos` + Wayland/EGL/OpenGL — no raylib. It
 follows `playos-spec/src/game-window-contract.md` (fullscreen `xdg_toplevel`, configure-driven
-size, lifecycle/input via libplayos, ALSA-free visual starter). One of the four canonical
-templates (`gl-wsi`, `raylib-game`, `sdl3-game`, `vulkan-wsi`); see
+size, lifecycle/input via libplayos, ALSA-free visual starter). One of the five canonical
+templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `sdl3-game`, `vulkan-wsi`); see
 [docs/graphics.md](../../docs/graphics.md) for the capability matrix and
 [docs/sdk.md](../../docs/sdk.md) for SDK layout, profiles and commands.
 

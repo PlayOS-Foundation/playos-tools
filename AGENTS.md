@@ -30,7 +30,8 @@ package format) is specified in `playos-spec`; this repository implements the to
   (vendored stdlib RFC 8032 Ed25519, streaming hashing). Deterministic GPK1 format per
   `package-format.md`; bundled `schemas/{gpk-header-v1,catalog-v1}.json` with SHA-256 pins;
   command-specific exit codes (pkg package 0/2/3/4, verify 0/1/2, store 0/1/2, publish
-  0/1/2). Docs: `docs/packaging.md`. On-device `.gpk` install remains future work (S24+).
+  0/1/2). Docs: `docs/packaging.md`; on-device `.gpk` install/worker/store UI are
+  S24/S119/S121 (`playos_store.h`, `playos-store-worker`, Shell Store).
 - **Device deploy/run/log (S94)**: `playos deploy <project|.gpk>`, `playos run --profile
   device`, `playos logs <id> --profile device` implemented in
   `sdk/py/playos_cli/{device,deploy}.py` (stdlib devd client, SSH tunnel + per-boot token,
@@ -52,10 +53,16 @@ package format) is specified in `playos-spec`; this repository implements the to
   `validate-templates.sh`, `test-playos-sdl.sh`, `validate-manifest.py` (manifest v1 +
   `leaderboards`/`achievements`, S112; delegates to `playos_cli.manifest`),
   `lib-meson-device.sh`.
-- **Templates**: four canonical starters — `gl-wsi`, `raylib-game`, `sdl3-game` (Meson),
-  `vulkan-wsi`.
-- **Docs**: `docs/sdk.md`, `docs/graphics.md`, `docs/sdl3-porting.md`,
+- **Templates**: five canonical starters — `gl-wsi`, `raylib-game`, `raylib-2d-starter`,
+  `sdl3-game` (Meson), `vulkan-wsi`. `raylib-2d-starter` is the richer lifecycle/input/
+  saves/audio/assets/perf example (S95).
+- **Docs**: `docs/sdk.md`, `docs/quickstart.md`, `docs/cookbook.md`,
+  `docs/api-reference.md`, `docs/porting.md`, `docs/ci.md`, `docs/troubleshooting.md`,
+  `docs/packaging.md`, `docs/graphics.md`, `docs/sdl3-porting.md`,
   `docs/cloud-services.md`, `docs/benchmarking.md`.
+- **S95 checks**: `sdk/tests/cpp_headers.cpp` + `sdk/scripts/check-cpp-headers.sh` C++11 header compile/link check,
+  `!sdk/scripts/smoke.sh` exported-SDK smoke, API-symbol/doc checks in
+  `tools/check-sdk-docs.sh`; `docs/*.md` must stay in sync with `splayos-bank`?
 - **Skills**: the consolidated agent skill lives in the separate
   `playos-skills` repository (https://github.com/PlayOS-Foundation/playos-skills),
   installed at `~/.kimi-code/skills/playos/SKILL.md` by its
@@ -67,12 +74,12 @@ package format) is specified in `playos-spec`; this repository implements the to
   exported SDK). Full `smoke.sh`/`validate-templates.sh` stay manual/self-hosted until the
   SDK bundle (S92).
 
-## Planned (Sprint 95) — not implemented
+## Planned (future SDK sprints) — not implemented
 
-- Deeper cookbook/API/quickstart content and richer starters; on-device `.gpk` store
-  client (future, S24+).
-
-Do not document planned commands/tools as available; label them “planned (S95)”.
+- S122 contract test kit/CI, S123 developer workbench, S124 haptics/input, S125 power/
+  thermal/display runtime, S126 publisher onboarding/channels, S127 cloud saves, S128
+  lockfile/versioning/hosts, S129 engine/language starters; optional S130/S131. See
+  `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
 
 ## Golden rules
 
@@ -89,7 +96,9 @@ Do not document planned commands/tools as available; label them “planned (S95)
 
 - CLIs, templates, and build/deploy helpers live here.
 - Package/manifest/schema definitions live in `playos-spec`.
-- SDK guide: `docs/sdk.md`; graphics/porting: `docs/graphics.md`;
+- SDK guide: `docs/sdk.md`; quickstart: `docs/quickstart.md`; cookbook: `docs/cookbook.md`;
+  API reference: `docs/api-reference.md`; porting: `docs/porting.md`; CI: `docs/ci.md`;
+  troubleshooting: `docs/troubleshooting.md`; graphics: `docs/graphics.md`;
   SDL3: `docs/sdl3-porting.md`; cloud: `docs/cloud-services.md`.
 - Docs/skills/template changes must keep `tools/check-sdk-docs.sh` green.
 

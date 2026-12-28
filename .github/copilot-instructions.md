@@ -15,10 +15,10 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   `new`, `validate`, `build`, `run` (desktop/emulator/device), `deploy`, `logs`, `test`,
   `doctor`, `sdk info`; stdlib only; `--json` one-object contract; exit 0/1/2; tests in
   `sdk/tests/`.
-- `.gpk` packaging and static stores (Sprint 93): `playos pkg package|verify|inspect`,
-  `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish` v1 (local
-  static store only); vendored stdlib Ed25519; docs `docs/packaging.md`; no on-device
-  `.gpk` install client yet.
+- `.gpk` packaging and static stores (S93/S117): `playos pkg package|verify|inspect`,
+  `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish` (local static
+  store or hosted `--store https://... --token`); vendored stdlib Ed25519; docs
+  `docs/packaging.md`; on-device `.gpk` install/worker/Store UI are S24/S119/S121.
 - Device deploy/run/log (Sprint 94, dev images only): `playos deploy <project|.gpk>`,
   `playos run --profile device`, `playos logs <id> --profile device`
   (`sdk/py/playos_cli/{device,deploy}.py`); `playos-dev games deploy` + MCP `dev_games`
@@ -29,16 +29,22 @@ Also read `AGENTS.md` and `docs/sdk.md`.
   `playos sdk info` manifest fields, `playos doctor --verify-checksums`; built by
   `playos-refdistro/scripts/export-sdk-bundle.sh`; docs `docs/quickstart.md`,
   `docs/THIRD_PARTY_NOTICES.md`.
-- `templates/` — `gl-wsi`, `raylib-game`, `sdl3-game` (Meson), `vulkan-wsi`.
-- `docs/` — `sdk.md`, `quickstart.md`, `graphics.md`, `sdl3-porting.md`,
-  `cloud-services.md`, `packaging.md`, `benchmarking.md`, `THIRD_PARTY_NOTICES.md`.
+- `templates/` — `gl-wsi`, `raylib-game`, `raylib-2d-starter`, `sdl3-game` (Meson),
+  `vulkan-wsi`.
+- `docs/` — `sdk.md`, `quickstart.md`, `cookbook.md`, `api-reference.md`, `porting.md`,
+  `ci.md`, `troubleshooting.md`, `graphics.md`, `sdl3-porting.md`, `cloud-services.md`,
+  `packaging.md`, `benchmarking.md`, `THIRD_PARTY_NOTICES.md`.
+- S95 checks: C++ header compile/link (`sdk/tests/cpp_headers.cpp`), exported-SDK
+  `smoke.sh`, API-symbol/doc checks in `tools/check-sdk-docs.sh`.
 - `tools/check-sdk-docs.sh` — doc/path/skill/syntax truth check; CLI unit tests, fake devd
   deploy tests, `tools/playos-dev` tests and smoke run in `.github/workflows/sdk-verify.yml`.
 
-## Planned (Sprint 95, not implemented yet)
+## Planned (future SDK sprints, not implemented yet)
 
-Deeper cookbook/API/agent content and richer starters; on-device `.gpk` store client
-(S24+). Do not present them as available.
+S122 contract test kit/CI, S123 workbench, S124/S125 hardware runtime APIs, S126
+publisher self-service, S127 cloud saves, S128 lockfile/versioning, S129 engine starters,
+optional S130/S131 (see `playos-spec/src/sprints/roadmap.md`). Do not present them as
+available; on-device `.gpk` install/worker/Store UI are already S24/S119/S121.
 
 ## Rules for changes here
 

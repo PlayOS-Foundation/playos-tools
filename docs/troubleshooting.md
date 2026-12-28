@@ -1,0 +1,83 @@
+# PlayOS SDK troubleshooting
+
+Common SDK, profile, toolchain, display, device and packaging failures. For the short
+table in the SDK guide see [`sdk.md`](sdk.md) § Troubleshooting; this page gives the
+longer explanations and exact checks.
+
+## Environment and SDK layout
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `error: PLAYOS_SDK must point at the PlayOS SDK root` | `PLAYOS_SDK` not exported | `export PLAYOS_SDK=/path/to/playos-tools/sdk` (or extract the standalone bundle and point at its `sdk/`). |
+| `templates directory not found` | SDK payload/templates checkout missing | run `playos-refdistro/scripts/export-sdk.sh output/ally` or set `PLAYOS_TEMPLATES_DIR`. |
+| `playos doctor` reports missing host tools | Linux prerequisites absent | install `playos-refdistro/scripts/setup-ubuntu.sh` packages or use the standalone bundle prerequisites from [`quickstart.md`](quickstart.md). |
+| Multiple `libplayos.so.0.x` / stale versions under `sdk/lib` | Exported payload not refreshed | re-run `scripts/export-sdk.sh output/<target>` (or `scripts/export-sdk-bundle.sh` for a bundle). |
+| `sdk_manifest` FAIL in `doctor` | Bundle `sdk-manifest.json` invalid or values disagree with the extracted SDK | re-extract the archive and verify the `.sha256` sidecar; do not hand-edit generated payloads. |
+| `sdk_manifest_checksums` FAIL | `checksums.sha256` missing/mismatched/extra files | re-extract the bundle; check disk/tar corruption. |
+| Bytecode `__pycache__` directories appear in a clean bundle | Python bytecode written into the extracted SDK | run with `PLAYOS_SDK`/launcher behavior as documented; never commit generated caches. |
+
+## Build and pkg-config
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `pkg-config` cannot find `raylib-playos` / `sdl3` | SDK pkg-config not isolated | use `playos build`/`sdk/scripts/build-*.sh` (they set `PKG_CONFIG_LIBDIR=$SDK/pkgconfig` and framework `PKG_CONFIG_PATH`), or replicate that isolation. |
+| Host `pkg-config` leaks `/usr` paths into a device binary | Buildroot `host/bin/pkg-config` or ambient pkg-config used | put host `/usr/bin/pkg-config` first for desktop; device scripts already isolate; check the `.pc` prefix resolves to `$PLAYOS_SDK`. |
+| `cglm/types.h: No such file` / doubled paths | Buildroot host pkg-config injects a sysroot | use host `pkg-config` and the generated Meson cross file (no `sys_root` property). |
+| `libSDL3.so.0` links to a host SDL3 | host pkg-config leaked into device build | use `build-device.sh`/Meson cross file; `smoke.sh` checks framework pkg-config isolation. |
+| `glslangValidator not found` | Vulkan SPIR-V compiler missing on host | `apt install glslang-tools` or set `PLAYOS_SPIRV_COMPILER=/path/to/glslangValidator` (or `glslc`). No shader compiler ships in the image. |
+| Device binary fails with `not found` | Built with glibc host compiler | rebuild with `playos build --profile device`/`build-device.sh`; `file bin/game` must show `ld-musl-x86_64.so.1`. |
+| `so.0` symbol not found on device | Binary linked a stale `libplayos` or wrong variant | rebuild against current SDK; check `playos sdk info` shows `libplayos` 0.9.0/API 1 and re-export if needed. |
+| `SDLPROFILE`/SDL desktop errors | `sdl3-game` has no desktop profile | use `--profile device` or `--profile emulator`; desktop profile is CMake/raylib/raw-GL only (see `graphics.md`). |
+| Meson configure fails (`meson` too old) | system Meson older than required | install current Meson (`>=1.0`; `>=1.10` for Taisei) or use Buildroot host Meson in a workspace. |
+| `wayland-scanner` fails parsing protocol XML | host scanner too old for wayland-protocols | use a matching scanner (Buildroot host `wayland-scanner` in workspace builds). |
+| LTO archive warning `plugin needed to handle lto object` | old SDK export missing LTO bfd plugin | re-export SDK; `smoke.sh` asserts the plugin. |
+
+## Runtime / profile behavior
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `no display available for the desktop profile` | `DISPLAY`/`WAYLAND_DISPLAY` unset | run desktop in a graphical session (or `xvfb-run` for a bounded smoke); build/test works headless. |
+| Window never opens / exits immediately | Missing assets or raylib init failure | check stderr/log; verify working directory is the project/game dir so relative `assets/...` paths resolve; check `IsWindowReady()`. |
+| No controller input on desktop | Desktop shim has no real evdev controller | expected on desktop; use device/emulator or test input paths with a dev fixture. |
+| Audio warning / silence under QEMU or CI | No audio device (`IsAudioDeviceReady()` false) | expected; game must render and log fallback; do not block on audio init. |
+| OSK/touch calls report unsupported | Desktop shim or missing PlayOS Wayland backend | expected off-device; PlayOS overlay OSK requires the compositor/overlay on device. |
+| Game hangs with backgrounded CPU heat | Busy loop ignoring lifecycle | poll `playos_lifecycle_poll`/`wait`; `WaitTime` while backgrounded; pause audio; see cookbook lifecycle recipe. |
+| Saves do not appear | Wrote to install dir or constructed `/data` path | use `playos_storage_get_saves_path()` and atomic writes; saves are per-profile. |
+| Cloud calls return `-ENOTSUP`/offline | Desktop/unlinked account transport or offline | expected local-first behavior; local bests/unlocks still record; test on linked device for live sync. |
+| `PLAYOS_METRICS=1` produces no PERF lines | `playos_perf.h` not compiled in/enabled, or no rendered frames | define `PLAYOS_PERF_IMPLEMENTATION` in one TU, add `PLAYOS_HAVE_PERF` include path, call `playos_perf_frame` per rendered frame, check stderr. |
+
+## Device deploy / devd
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `not_a_dev_device` | devd older than S94 or production image (no devd) | use a dev image built from current pins; `playos-dev doctor`/`status` must advertise `games_deploy`. |
+| `device_unreachable` / `device_unauthorized` | SSH tunnel/per-boot token failure | check the Ally is on a dev image and `ssh root@<ally>` works; omit `--token` to fetch fresh token via SSH. |
+| `game_running` | Same-id game already running | close it or pass `--replace-running` to `playos run`/`deploy`. |
+| `arch_mismatch` | Package/binary is not x86_64 or wrong arch | build for the target architecture; check `manifest.architecture` and binary format. |
+| Screenshots/input fail after hot-swap | Shell restarted without virtual input attached | reattach `playos-dev input attach` (or use physical controller); clean up `/data/config/shell-debug-screen` afterwards. |
+| Logs missing | Game did not log to stderr or wrong id | use `playos logs <id> --profile device`; ensure `PLAYOS_LOG_I`/`fprintf(stderr)` output and check `/data/log/game-<id>-stderr.log`. |
+
+## Manifest, packaging and publishing
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `manifest executable not found in project files` | `bin/game` not built/staged in project before packaging | build and copy `bin/game` into the project (or stage a clean package directory) before `playos pkg package`. |
+| `manifest icon not found`/`icon_missing` | icon path absent or excluded | include `assets/icon.png`, keep it outside dotfiles/`.pkgignore`. |
+| `api_version N is greater than SDK PLAYOS_API_VERSION` | manifest targets newer API | set `api_version` to `1` (or the SDK's supported version). |
+| `invalid_signature` | Package signed with different dev key or tampered | verify with `--key <pub>` matching the package signer, or package with the repo dev key; never use production keys in tests. |
+| `package_conflict` | Same app id/version already published with different bytes | bump `manifest.version`; versions are immutable. |
+| `unauthorized` / `forbidden_publisher` | Missing/expired token or missing publisher/admin role | supply a fresh Keycloak access token for a publisher account; check role/realm. |
+| `payload_too_large` | Package exceeds hosted store limit | reduce size or ask the store operator to raise the server upload limit. |
+| `store_error` | Hosted store unreachable/5xx | check URL/network and retry; inspect HTTP status in the error message. |
+| `unsupported_store_url` | Non-http(s) URL passed to hosted publish | use `https://...` for hosted store or a local directory for static store v1. |
+| `.gpk` accidentally committed | `.gitignore` missing/existing package | remove it; `.gitignore` should cover `*.gpk`, `store.key.sec`, `store.key.pub`; never commit keys. |
+
+## Where to look next
+
+- [`cookbook.md`](cookbook.md) — correct task patterns.
+- [`api-reference.md`](api-reference.md) — symbol/return semantics.
+- [`sdk.md`](sdk.md) — CLI, profiles, compatibility matrix and full command reference.
+- [`packaging.md`](packaging.md) — `.gpk`/store contracts and error codes.
+- `playos-memorymap/08-gotchas.md` (`G-###`) — workspace-level traps (device/shell/host).
+- On device: `/data/log/game-<id>-stderr.log`, `playos-dev logs`, `playos-dev crashes` and
+  `playos-dev doctor`. Record exact image/commit hashes and log lines as evidence.

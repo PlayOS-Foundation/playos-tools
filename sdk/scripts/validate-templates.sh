@@ -9,6 +9,7 @@
 #   gl-wsi       device GLES3, device GL46, desktop
 #   vulkan-wsi   device (host-compiled SPIR-V resources present)
 #   raylib-game  device ES3, device GL43, desktop
+#   raylib-2d-starter device ES3, device GL43, desktop (+ assets)
 #   sdl3-game    device (Meson + SDK SDL3 framework + playos-sdl bridge; no CMakeLists.txt)
 set -eu
 
@@ -25,7 +26,7 @@ mkdir -p "$WORK"
 fail() { echo "templates FAIL: $*" >&2; exit 1; }
 ok() { echo "templates ok: $*"; }
 
-for tpl in gl-wsi vulkan-wsi raylib-game; do
+for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter; do
     [ -d "$TEMPLATES/$tpl" ] || fail "template missing: $TEMPLATES/$tpl"
     [ -f "$TEMPLATES/$tpl/CMakeLists.txt" ] || fail "$tpl: CMakeLists.txt missing"
     [ -f "$TEMPLATES/$tpl/src/main.c" ] || fail "$tpl: src/main.c missing"
@@ -48,8 +49,15 @@ if not os.path.isfile(os.path.join(root, m["icon"])):
 PY
     fi
 done
+# raylib-2d-starter: richer starter ships a valid icon + generated tone asset.
+[ -f "$TEMPLATES/raylib-2d-starter/assets/beep.wav" ] || fail "raylib-2d-starter: assets/beep.wav missing"
+if [ ! -s "$TEMPLATES/raylib-2d-starter/assets/beep.wav" ]; then fail "raylib-2d-starter: assets/beep.wav empty"; fi
+grep -q 'playos_storage_get_saves_path' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: saves demo missing"
+grep -q 'playos_lifecycle_poll' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: lifecycle demo missing"
+grep -q 'playos_perf_frame' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: perf integration missing"
+
 # S112: validate manifest definitions (leaderboards/achievements) with the shared helper.
-for tpl in gl-wsi vulkan-wsi raylib-game sdl3-game; do
+for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter sdl3-game; do
     if command -v python3 >/dev/null 2>&1; then
         python3 "$HERE/validate-manifest.py" "$TEMPLATES/$tpl/manifest.json" \
             "$TEMPLATES/$tpl" >/dev/null || fail "$tpl: manifest validation failed"
@@ -200,6 +208,30 @@ needed_has "$BIN" "libraylib.so"
 needed_not "$BIN" "libraylib-gl43" "raylib-game desktop"
 ok "raylib-game desktop"
 
+# 7b-7d: raylib-2d-starter (device ES3/GL43 + desktop)
+SRC="$TEMPLATES/raylib-2d-starter"
+run_build "$WORK/starter-es3.log" "$HERE/build-device.sh" "$SRC" "$WORK/starter-es3"
+BIN=$(find_bin "$WORK/starter-es3")
+check_musl "$BIN" "raylib-2d-starter es3"
+needed_has "$BIN" "libraylib.so.600"
+needed_has "$BIN" "libplayos"
+needed_not "$BIN" "libraylib-gl43" "raylib-2d-starter es3"
+ok "raylib-2d-starter device es3"
+
+run_build "$WORK/starter-gl43.log" "$HERE/build-device.sh" "$SRC" "$WORK/starter-gl43" -DPLAYOS_RAYLIB_VARIANT=gl43
+BIN=$(find_bin "$WORK/starter-gl43")
+check_musl "$BIN" "raylib-2d-starter gl43"
+needed_has "$BIN" "libraylib-gl43.so.600"
+needed_not "$BIN" "libraylib\.so" "raylib-2d-starter gl43"
+ok "raylib-2d-starter device gl43"
+
+run_build "$WORK/starter-desktop.log" "$HERE/build-desktop.sh" "$SRC" "$WORK/starter-desktop"
+BIN=$(find_bin "$WORK/starter-desktop")
+check_host "$BIN" "raylib-2d-starter desktop"
+needed_has "$BIN" "libraylib.so"
+needed_not "$BIN" "libraylib-gl43" "raylib-2d-starter desktop"
+ok "raylib-2d-starter desktop"
+
 # 8: sdl3-game (Meson + SDK SDL3 framework)
 SRC="$SDL_TPL"
 run_build "$WORK/sdl3-device.log" "$HERE/build-device.sh" "$SRC" "$WORK/sdl3-device"
@@ -233,4 +265,4 @@ grep -q "$SDK/toolchain/bin/x86_64-buildroot-linux-musl-gcc" \
     || fail "sdl3-game: cross file does not point at the SDK musl toolchain"
 ok "sdl3-game device (Meson)"
 
-echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, sdl3-game device)"
+echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, raylib-2d-starter es3/gl43/desktop, sdl3-game device)"

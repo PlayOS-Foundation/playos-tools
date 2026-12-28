@@ -1,7 +1,7 @@
 # Porting an SDL3 game to PlayOS (with Taisei as the worked example)
 
 Last verified: 2026-12-25 (Sprints 104–108) against SDL3 3.4.20, cglm 0.9.7, the static
-`playos_sdl` bridge, `PLAYOS_API_VERSION 1` / `libplayos` 0.7.0, and the S84 image stack
+`playos_sdl` bridge, `PLAYOS_API_VERSION 1` / `libplayos` 0.9.0, and the S84 image stack
 (kernel 7.4, Mesa 26.3.2).
 
 This guide is for porting an upstream SDL3 game or application to PlayOS using only the

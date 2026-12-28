@@ -1,97 +1,151 @@
-# Standalone SDK quickstart (Sprint 92)
+# PlayOS SDK quickstart
 
-The release asset `playos-sdk-<version>-linux-x86_64.tar.xz` is a self-contained PlayOS
-SDK: musl cross toolchain, `libplayos`, graphics/audio stack, raylib and SDL3 frameworks,
-the `playos` CLI, templates, docs and smoke samples. It works without a PlayOS workspace
-or Buildroot checkout.
+This guide takes a new developer or agent from a clean Linux host to a built, packaged
+PlayOS game. It works with either the standalone SDK bundle (no PlayOS workspace needed)
+or a workspace-exported SDK (`playos-refdistro/scripts/export-sdk.sh output/ally`).
 
-## Download and extract
+## 1. Get the SDK
+
+### Option A: standalone release bundle
+
+Release assets include `playos-sdk-<version>-linux-x86_64.tar.xz` and its `.sha256`
+sidecar alongside the SDK manifest/checksums:
 
 ```sh
-# Download the tarball and its .sha256 from the GitHub release (tag v<version> or dev-v<version>)
-sha256sum -c playos-sdk-0.3.50-linux-x86_64.tar.xz.sha256
-tar -xf playos-sdk-0.3.50-linux-x86_64.tar.xz
-export PLAYOS_SDK="$PWD/playos-sdk-0.3.50-linux-x86_64/sdk"
+sha256sum -c playos-sdk-0.3.51-linux-x86_64.tar.xz.sha256
+tar -xf playos-sdk-0.3.51-linux-x86_64.tar.xz
+export PLAYOS_SDK="$PWD/playos-sdk-0.3.51-linux-x86_64/sdk"
 export PATH="$PLAYOS_SDK/bin:$PATH"
 ```
 
-Bucket layout (single canonical manifest at the bundle root):
+Bundle layout:
 
 ```text
 playos-sdk-<version>-linux-x86_64/
 ├── sdk/                    # PLAYOS_SDK points here (toolchain, libs, pkgconfig, CLI, ...)
-├── templates/              # gl-wsi, raylib-game, sdl3-game, vulkan-wsi
+├── templates/              # gl-wsi, raylib-game, raylib-2d-starter, sdl3-game, vulkan-wsi
 ├── docs/                   # all SDK docs + quickstart + licenses/ + THIRD_PARTY_NOTICES
 ├── samples/                # sdk-reference, gl-wsi-demo, vulkan-wsi-demo
 ├── sdk-manifest.json       # version/identity/inventory manifest (sdk-manifest-v1)
 └── checksums.sha256        # SHA-256 of every regular bundle file
 ```
 
-## Host prerequisites
-
-Linux x86_64 with the usual host tools for the profiles you build (same list as the SDK
-docs; `playos doctor` reports what is missing):
-
-- CMake, `pkg-config`, a host C compiler (desktop profile), `tar`/`xz` (`sha256sum`)
-- `meson` (>= 1.0) + `ninja` and `wayland-scanner` (`libwayland-bin`) for `sdl3-game`/`gl-wsi`
-- `glslang-tools` (`glslangValidator`) for the Vulkan template
-- host Mesa EGL/GLES/desktop GL, Vulkan, Wayland and ALSA development packages, plus
-  `libdecor-0-dev`/`libxkbcommon-dev` for the desktop raylib profile.
-  `playos-refdistro/scripts/setup-ubuntu.sh` installs the full set.
-
-No `PLAYOS_TEMPLATES_DIR`, `PLAYOS_SAMPLES_DIR`, `PLAYOS_REFDISTRO` or workspace checkout is
-needed for the commands below.
-
-## Verify the bundle
+### Option B: workspace export
 
 ```sh
-playos doctor --verify-checksums     # manifest, SDK files, host tools, checksums.sha256
-playos sdk info --json               # manifest + exported SDK versions
-playos templates list
+export PLAYOS_SDK=/path/to/playos-tools/sdk
+cd /path/to/playos-refdistro
+scripts/export-sdk.sh output/ally
 ```
 
-`doctor` reports `sdk_manifest` and `sdk_manifest_checksums` checks; a missing manifest is
-informational outside bundles, while a corrupt/mismatched manifest or checksum mismatch
-fails.
-
-## Create, build and run
+Verify either SDK:
 
 ```sh
-playos new raylib-game ~/playos-games/my-game
-playos validate ~/playos-games/my-game
-playos build  ~/playos-games/my-game --profile device     # musl bin/game
-playos build  ~/playos-games/my-game --profile desktop    # host window
-playos run    ~/playos-games/my-game --profile desktop
+playos doctor --verify-checksums    # SDK+bundle checks and host prerequisites
+playos sdk info --json              # manifest/version/API/frameworks/inventory
+playos templates list               # canonical templates
 ```
 
-`sdl3-game` uses Meson and supports device/emulator only (no desktop profile); `gl-wsi`
-supports `--variant gles3|gl46`; `raylib-game` supports `--variant es3|gl43`.
+Host prerequisites (Ubuntu/Debian): `pkg-config`, CMake, `meson` (>= 1.0) + `ninja`,
+`wayland-scanner`/`wayland-protocols`, host Mesa EGL/GLES/GL/Vulkan/Wayland/ALSA dev
+packages, `libdecor-0-dev`, `libxkbcommon-dev`, `glslang-tools`;
+`playos-refdistro/scripts/setup-ubuntu.sh` installs them. SDK build hosts are Linux.
+See [`troubleshooting.md`](troubleshooting.md) if `doctor` reports a missing tool.
 
-Bundle scripts can be used directly:
+## 2. Create and validate a project
+
+The richer starter exercises lifecycle, controller input, atomic saves/cache, audio,
+assets, fractional layout and optional frame telemetry. Minimal/engine templates are
+available too (`gl-wsi`, `raylib-game`, `sdl3-game`, `vulkan-wsi`).
 
 ```sh
-"$PLAYOS_SDK/scripts/validate-templates.sh"   # builds all four templates
-"$PLAYOS_SDK/scripts/smoke.sh"                # samples (samples/ is auto-discovered)
+playos new raylib-2d-starter ~/playos-games/my-game
+cd ~/playos-games/my-game
+playos validate . --json
 ```
 
-## Manifest and version compatibility
+Edit `manifest.json` to set your own `id` (reverse-DNS), `name`, `version`, `description`
+and icon. Keep `assets/icon.png` (square PNG) and `bin/game` in the project when packaging.
+The generated project README lists controls and build commands.
 
-`sdk-manifest.json` (`playos-spec/schemas/sdk-manifest-v1.json`) records the SDK/image
-version (they match in v1), channel (`dev`/`prod`), `PLAYOS_API_VERSION`, `libplayos`
-version, kernel/Mesa/raylib/SDL3/cglm versions, frameworks, templates, the constituent
-source commits, and the bundle inventory. The SDK bundle is built from and compatible with
-its originating image release; `PLAYOS_API_VERSION` is the hard ABI gate. The
-compatibility table is in [`sdk.md`](sdk.md) § SDK/image compatibility.
+## 3. Build and run
 
-## Limits
+```sh
+# Device artifact (musl; shippable bin/game)
+playos build . --profile device --json
 
-- Emulator runs need a separate `playos-refdistro` checkout / emulator image
-  (`PLAYOS_REFDISTRO`); the emulator image is not bundled.
-- Device deployment targets a **dev image** running `playos-devd` over SSH (Sprint 94):
-  `playos deploy <project|.gpk> --host <ally>`, `playos run --profile device --host
-  <ally>`, `playos logs <id> --profile device --host <ally>` (see [`sdk.md`](sdk.md)
-  § Device deploy, run and log loop). On-device `.gpk`/store installation is not part of
-  the SDK bundle; `.gpk` host packaging is in [`packaging.md`](packaging.md).
-- More guides: [`sdk.md`](sdk.md), [`graphics.md`](graphics.md),
-  [`sdl3-porting.md`](sdl3-porting.md), [`cloud-services.md`](cloud-services.md),
-  [`packaging.md`](packaging.md).
+# Desktop preview (needs DISPLAY or WAYLAND_DISPLAY)
+playos build . --profile desktop --json
+playos run . --profile desktop
+
+# Emulator (device musl build inside the minimal QEMU image; needs a refdistro/emulator image)
+playos build . --profile emulator --json
+playos run . --profile emulator          # PLAYOS_REFDISTRO=/path/to/playos-refdistro if needed
+
+# Validate + build supported profiles in one command
+playos test .
+```
+
+One source should build for all profiles; do not fork source. See
+[`sdk.md`](sdk.md) for layout, pkg-config, variants (`--variant es3|gl43` for raylib
+projects, `gles3|gl46` for `gl-wsi`) and exit codes.
+
+### Run on a dev ROG Ally
+
+Device deploy/run/log works only on a **dev** image running `playos-devd` over SSH:
+
+```sh
+playos deploy . --host <ally-ip>            # atomically install to /data/games/<id>
+playos run . --profile device --host <ally-ip> --timeout 30
+playos logs <game-id> --profile device --host <ally-ip> --lines 80
+```
+
+`--replace-running` replaces a running same-id game; use a physical controller or the
+documented devd input path for UI testing. Production images have no devd/SSH; games
+reach production devices through the PlayOS Store/`.gpk` flow.
+
+## 4. Package and publish
+
+```sh
+# Build/stage bin/game + manifest.json + assets in the project, then:
+playos pkg package . my-game.gpk --json
+playos pkg verify my-game.gpk
+playos pkg inspect my-game.gpk --files
+
+# Hosted PlayOS Store release (publisher/admin Keycloak token; keep it secret):
+playos publish --store https://store.playos.dev --token "$TOKEN" my-game.gpk --json
+```
+
+`.gpk` packaging is deterministic, signed with the dev key by default (or `--key`/
+`PLAYOS_DEV_KEY`), and rejects missing/suspicious files. See
+[`packaging.md`](packaging.md) for `.pkgignore`, signing keys, static stores and error
+codes. On-device installation and catalog icons are handled by the PlayOS Store
+worker/shell (S24/S119/S121).
+
+## 5. Where to go next
+
+- [`cookbook.md`](cookbook.md) — lifecycle, input, saves, audio, assets/shaders, power/
+  display, cloud, perf and packaging recipes with code.
+- [`api-reference.md`](api-reference.md) — per-module `libplayos` reference.
+- [`porting.md`](porting.md) — engine/C++/Rust/Zig/FFI and SDL3 guides.
+- [`ci.md`](ci.md) — GitHub Actions workflow using the SDK bundle.
+- [`sdk.md`](sdk.md) — full SDK layout, pkg-config, shader compatibility, perf and ports.
+- [`graphics.md`](graphics.md) / [`sdl3-porting.md`](sdl3-porting.md) — capability matrix
+  and SDL3/Taisei playbook.
+- [`cloud-services.md`](cloud-services.md) — local-first leaderboards/achievements.
+- [`troubleshooting.md`](troubleshooting.md) — common failures and fixes.
+- Full validation: `"$PLAYOS_SDK/scripts/validate-templates.sh"` and
+  `"$PLAYOS_SDK/scripts/smoke.sh"` (exported SDK; manual/self-hosted).
+- Agent skill: `playos-skills/skills/playos/SKILL.md` + `references/`.
+
+## Limits and environment notes
+
+- `sdl3-game` uses Meson and supports device/emulator only (no desktop profile); the
+  desktop profile is CMake/raylib/raw-GL.
+- Emulator runs need a separate `playos-refdistro` checkout/emulator image; it is not in
+  the SDK bundle.
+- Audio hardware may be absent under QEMU/CI; check `IsAudioDeviceReady()` and fall back
+  gracefully. The current MVP has no general game network API; cloud services are
+  local-first through `playos_cloud.h`.
+- Do not commit generated SDK payloads (`sdk/toolchain`, `sdk/lib`, ...), `book/`, build
+  directories, `*.gpk` or secrets.

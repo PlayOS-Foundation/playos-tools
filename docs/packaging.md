@@ -5,8 +5,11 @@ manages v1 static stores (signed `catalog.json` + `.gpk` files). Normative contr
 `playos-spec/src/package-format.md` (Part X), `store-tooling.md` (Part XIII),
 `marketplace.md` (Part XI) and `store-client.md` (Part XII).
 
-On-device `.gpk` install is not implemented in this sprint; the commands below are
-host tooling for developers, CI and store operators.
+On-device `.gpk` installation is implemented by the S24 worker/`playos_store.h` and the
+S119/S121 Store shell screens (see
+[`../playos-spec/src/store-client.md`](https://github.com/PlayOS-Foundation/playos-spec/blob/main/src/store-client.md)).
+The commands below are host tooling for developers, CI and store operators; see
+[`cookbook.md`](cookbook.md) and [`ci.md`](ci.md) for usage examples.
 
 ## Quick start
 

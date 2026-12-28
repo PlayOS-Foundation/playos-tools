@@ -85,7 +85,7 @@ def build_parser():
 
     # new
     p_new = sub.add_parser("new", help="create a project from a template")
-    p_new.add_argument("template", help="template id (gl-wsi, raylib-game, sdl3-game, vulkan-wsi)")
+    p_new.add_argument("template", help="template id (gl-wsi, raylib-game, raylib-2d-starter, sdl3-game, vulkan-wsi)")
     p_new.add_argument("dir", help="target project directory")
     p_new.add_argument("--id", dest="project_id", help="manifest id (default: directory name)")
     p_new.add_argument("--name", help="manifest display name (default: directory name)")
@@ -105,7 +105,7 @@ def build_parser():
     p_build = sub.add_parser("build", help="build for device, desktop or emulator (build-only)")
     p_build.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
     p_build.add_argument("--profile", required=True, help="device, desktop or emulator")
-    p_build.add_argument("--variant", help="gles3, gl46 (gl-wsi) or es3, gl43 (raylib-game)")
+    p_build.add_argument("--variant", help="gles3, gl46 (gl-wsi) or es3, gl43 (raylib-game/raylib-2d-starter)")
     p_build.add_argument("--build-dir", help="build directory (default: <project>/build-<profile>)")
     _add_json(p_build)
 

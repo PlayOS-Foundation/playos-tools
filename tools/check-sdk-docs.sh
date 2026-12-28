@@ -2,18 +2,18 @@
 # check-sdk-docs.sh — lightweight SDK documentation/path/skill truth check (Sprint 90).
 #
 # Runs without an exported SDK. Checks:
-#   - required docs, templates (all four), SDK scripts, CLI package/launcher/tests,
+#   - required docs, templates (all five), SDK scripts, CLI package/launcher/tests,
 #     bundled manifest schema and committed scaffolding exist
 #   - active SDK docs/template READMEs contain no removed pre-Sprint-57 raylib paths,
 #     with the historical migration section in docs/sdk.md explicitly exempted
 #   - local markdown links resolve
 #   - documented active scripts/templates/cmake/meson/bin/py/tests paths exist
-#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, four templates, CLI)
+#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, five templates, CLI)
 #   - canonical consolidated playos-skills skill is current (when sibling checkout is present)
 #   - shell syntax (`sh -n`), Python in-memory compile (no __pycache__ written), CLI
 #     launcher shebang/executable and .gitignore exception
 #   - git hygiene: no tracked/staged __pycache__, .pyc, or generated SDK payload
-#   - manifests of all four templates validate via validate-manifest.py
+#   - manifests of all five templates validate via validate-manifest.py
 #
 # Usage: tools/check-sdk-docs.sh        Exit: 0 clean, 1 failures.
 set -uo pipefail
@@ -59,7 +59,8 @@ STALE_RE='(\$PLAYOS_SDK|\$SDK|sdk)/(include/(raylib|raymath|rlgl)\.h|lib/librayl
 section "required files"
 for f in README.md AGENTS.md .github/copilot-instructions.md \
          docs/sdk.md docs/graphics.md docs/sdl3-porting.md docs/cloud-services.md \
-         docs/benchmarking.md \
+         docs/benchmarking.md docs/cookbook.md docs/api-reference.md \
+         docs/porting.md docs/ci.md docs/troubleshooting.md \
          sdk/scripts/build-desktop.sh sdk/scripts/build-device.sh \
          sdk/scripts/build-emulator.sh sdk/scripts/lib-meson-device.sh \
          sdk/scripts/smoke.sh sdk/scripts/test-playos-sdl.sh \
@@ -82,7 +83,9 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/schemas/sdk-manifest-v1.json \
          sdk/tests/test_playos_cli.py sdk/tests/test_playos_pkg.py \
          sdk/tests/test_playos_bundle.py sdk/tests/test_playos_device.py \
-         sdk/tests/test_playos_publish_hosted.py \
+         sdk/tests/test_playos_publish_hosted.py sdk/tests/cpp_headers.cpp \
+         sdk/tests/test_agent_path.py \
+         sdk/scripts/check-cpp-headers.sh \
          tools/playos-dev/tests/test_deploy.py \
          docs/packaging.md docs/quickstart.md docs/THIRD_PARTY_NOTICES.md; do
     need_file "$f"
@@ -95,6 +98,9 @@ for f in gl-wsi/CMakeLists.txt gl-wsi/manifest.json gl-wsi/README.md gl-wsi/src/
          gl-wsi/resources/quad_gl46.vs gl-wsi/resources/quad_gl46.fs \
          raylib-game/CMakeLists.txt raylib-game/manifest.json raylib-game/README.md \
          raylib-game/src/main.c raylib-game/assets/icon.png \
+         raylib-2d-starter/CMakeLists.txt raylib-2d-starter/manifest.json \
+         raylib-2d-starter/README.md raylib-2d-starter/src/main.c \
+         raylib-2d-starter/assets/icon.png raylib-2d-starter/assets/beep.wav \
          vulkan-wsi/CMakeLists.txt vulkan-wsi/manifest.json vulkan-wsi/README.md \
          vulkan-wsi/src/main.c vulkan-wsi/assets/icon.png \
          vulkan-wsi/shaders/tri.vert vulkan-wsi/shaders/tri.frag \
@@ -155,11 +161,11 @@ for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
 done
 [ "$link_fail" -eq 0 ] && ok
 
-# ── 4. Coverage markers (current stack, four templates, SDL3/Meson/cloud) ────
+# ── 4. Coverage markers (current stack, five templates, SDL3/Meson/cloud) ────
 section "documentation coverage"
 for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSION' \
            '0.9.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
-           'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' \
+           'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' \
            'cloud-services.md' 'sdl3-porting.md' 'meson/playos-cross.ini.in' \
            '## playos CLI' 'playos build' 'playos new' 'playos doctor' \
            'playos run' 'Exit codes' \
@@ -185,8 +191,31 @@ done
 for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do
     has_token docs/THIRD_PARTY_NOTICES.md "$tok"
 done
+for tok in 'raylib-2d-starter' 'cookbook.md' 'api-reference.md' 'troubleshooting.md' \
+           'porting.md' 'ci.md'; do
+    has_token docs/quickstart.md "$tok"
+done
+for tok in 'playos_lifecycle_poll' 'playos_storage_atomic_write' \
+           'playos_cloud_supported' 'playos_perf_frame' 'playos_input_request_text'; do
+    has_token docs/cookbook.md "$tok"
+done
+for tok in 'playos_store_icon_path' 'playos_input_get_controller_state' \
+           'playos_cloud_supported' 'playos_device_has_capability'; do
+    has_token docs/api-reference.md "$tok"
+done
+for tok in 'SDL3' 'C++' 'Rust' 'Zig' 'Godot' 'playos_sdl' 'game-window-contract.md'; do
+    has_token docs/porting.md "$tok"
+done
+for tok in 'build-and-package' 'playos validate' 'playos test' 'playos pkg package' \
+           'playos publish' 'PLAYOS_SDK'; do
+    has_token docs/ci.md "$tok"
+done
+for tok in 'PLAYOS_SDK' 'pkg-config' 'playos doctor' 'invalid_signature' \
+           'api-reference.md'; do
+    has_token docs/troubleshooting.md "$tok"
+done
 for tok in 'Mesa 26.3.2' 'kernel 7.4' 'SDL3 3.4.20' '16 raylib samples' \
-           'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake'; do
+           'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake'; do
     has_token docs/graphics.md "$tok"
 done
 lacks_token docs/graphics.md '26.1.6'
@@ -206,17 +235,22 @@ for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh' 'sdk/bin/playos' 
            'docs/quickstart.md'; do
     has_token AGENTS.md "$tok"
 done
-for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
+for tpl in gl-wsi raylib-game raylib-2d-starter sdl3-game vulkan-wsi; do
     has_token "templates/$tpl/README.md" 'PLAYOS_SDK'
     has_token "templates/$tpl/README.md" 'docs/graphics.md'
     has_token "templates/$tpl/README.md" 'bin/playos" build'
 done
 has_token templates/raylib-game/README.md 'raylib-playos'
+has_token templates/raylib-2d-starter/README.md 'PLAYOS_SDK'
+has_token templates/raylib-2d-starter/README.md 'playos_storage_get_saves_path'
 has_token templates/gl-wsi/README.md 'gl46'
 has_token templates/vulkan-wsi/README.md 'SPIR-V'
 has_token templates/sdl3-game/README.md 'Meson'
 has_token templates/sdl3-game/README.md 'playos_sdl'
 has_token sdk/scripts/validate-templates.sh 'sdl3-game'
+has_token sdk/scripts/validate-templates.sh 'raylib-2d-starter'
+has_token sdk/scripts/smoke.sh 'check-cpp-headers.sh'
+has_token sdk/scripts/check-cpp-headers.sh 'cpp_headers.cpp'
 has_token .gitignore '!sdk/bin/playos'
 has_token .gitignore '*.gpk'
 
@@ -242,10 +276,48 @@ for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
              | sed 's|^sdk/||' | grep -vE '^-$|/$' | sort -u)
 done
 # canonical template references must exist (all four are also required files above)
-for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
+for tpl in gl-wsi raylib-game raylib-2d-starter sdl3-game vulkan-wsi; do
     need_dir "templates/$tpl"
 done
 ok
+
+# ── 5b. API reference symbol/header consistency ──────────────────────────────
+section "API reference symbols"
+API_INC="$ROOT/../playos-platform-api/include/playos"
+if [ -d "$API_INC" ]; then
+    if python3 - "$ROOT/docs/api-reference.md" "$ROOT/docs/cookbook.md" "$API_INC" <<'PY'
+import re, sys, glob, os
+api_doc, cook_doc, inc = sys.argv[1:]
+headers = sorted(glob.glob(os.path.join(inc, 'playos*.h')))
+syms = set()
+for h in headers:
+    txt = open(h, encoding='utf-8').read()
+    txt = re.sub(r'/\*.*?\*/', '', txt, flags=re.S)
+    syms |= set(re.findall(r'\b(playos_[a-z0-9_]+)\s*\(', txt))
+api = open(api_doc, encoding='utf-8').read()
+cook = open(cook_doc, encoding='utf-8').read()
+missing_headers = [os.path.basename(h) for h in headers
+                   if os.path.basename(h) not in api]
+if missing_headers:
+    print('api-reference missing headers: ' + ', '.join(missing_headers))
+missing = sorted(s for s in syms if s not in api)
+if missing:
+    print('api-reference missing symbols: ' + ', '.join(missing))
+doc_tokens = set(re.findall(r'\b(playos_[a-z0-9_]+)\b', api + '\n' + cook))
+header_modules = {os.path.splitext(os.path.basename(h))[0] for h in headers}
+unknown = sorted(t for t in doc_tokens
+                 if t not in syms and t not in header_modules
+                 and not t.startswith('playos_perf_') and t not in ('playos', 'playos_perf'))
+if unknown:
+    print('docs reference unknown playos_* symbols: ' + ', '.join(unknown))
+if missing_headers or missing or unknown:
+    sys.exit(1)
+print(f'ok ({len(headers)} headers, {len(syms)} symbols)')
+PY
+    then ok; else fail "docs/api-reference.md/cookbook.md API symbol/header consistency failed"; fi
+else
+    note "playos-platform-api sibling not present; skipping API symbol check"
+fi
 
 # ── 6. Skill/sample checks (when sibling repos are present) ──────────────────
 section "skills and samples (sibling checkouts)"
@@ -268,7 +340,7 @@ if [ -d "$SKILLS/skills/playos" ]; then
     has_token "$SKILLS/skills/playos/references/raylib.md" 'frameworks/raylib'
     has_token "$SKILLS/skills/playos/references/raylib.md" 'playos deploy'
     has_token "$SKILLS/skills/playos/references/device-debug.md" 'games deploy'
-    for tok in 'gl-wsi' 'raylib-game' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson' 'games deploy'; do
+    for tok in 'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson' 'games deploy'; do
         has_token "$SKILLS/skills/playos/references/sdk.md" "$tok"
     done
     has_token "$SKILLS/skills/playos/references/marketplace.md" 'store.playos.dev'
@@ -286,7 +358,7 @@ fi
 SAMPLES="$ROOT/../playos-samples"
 if [ -d "$SAMPLES" ]; then
     need_file "$SAMPLES/sdk-reference/README.md"
-    has_token "$SAMPLES/sdk-reference/README.md" '2026-12-26'
+    has_token "$SAMPLES/sdk-reference/README.md" '2026-12-28'
     has_token "$SAMPLES/sdk-reference/README.md" 'scripts/build-device.sh'
     lacks_token "$SAMPLES/sdk-reference/README.md" '2026-09-22)'
     need_file "$SAMPLES/cloud-demo/README.md"
@@ -363,7 +435,7 @@ fi
 
 # ── 10. Template manifests + workflow wiring ──────────────────────────────────
 section "manifests and workflow"
-for tpl in gl-wsi raylib-game sdl3-game vulkan-wsi; do
+for tpl in gl-wsi raylib-game raylib-2d-starter sdl3-game vulkan-wsi; do
     if python3 sdk/scripts/validate-manifest.py "templates/$tpl/manifest.json" "templates/$tpl" >/dev/null 2>&1; then
         ok
     else

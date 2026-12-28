@@ -1,7 +1,7 @@
 # Raylib starter template
 
 Minimal PlayOS game using the SDK raylib framework + `libplayos`. One source builds for the
-device/emulator and desktop profiles. One of the four canonical templates (`gl-wsi`,
+device/emulator and desktop profiles. One of the five canonical templates (`gl-wsi`, `raylib-2d-starter`,
 `raylib-game`, `sdl3-game`, `vulkan-wsi`); see [docs/graphics.md](../../docs/graphics.md)
 for the capability matrix and [docs/sdk.md](../../docs/sdk.md) for SDK layout and commands.
 

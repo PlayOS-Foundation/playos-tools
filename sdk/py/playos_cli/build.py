@@ -55,7 +55,7 @@ def _validate_variant(project, build_system, variant):
         raise CliError(
             f"project does not support variant {variant!r} (no {var_name} in CMakeLists.txt)",
             code="unsupported_variant", exit_code=2,
-            hint="variant is template-specific: es3/gl43 raylib-game, gles3/gl46 gl-wsi",
+            hint="variant is template-specific: es3/gl43 raylib-game/raylib-2d-starter, gles3/gl46 gl-wsi",
         )
     return [f"-D{var_name}={variant}"]
 

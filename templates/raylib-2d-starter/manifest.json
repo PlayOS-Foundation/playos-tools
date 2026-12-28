@@ -1,0 +1,13 @@
+{
+  "id": "com.example.template-raylib-2d-starter",
+  "name": "Raylib 2D Starter",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "graphics": "gles3",
+  "architecture": "x86_64",
+  "controllers": true,
+  "network": false,
+  "description": "Richer PlayOS raylib 2D starter: lifecycle, controller input, atomic saves/cache, audio, assets, fractional layout and optional frame telemetry. A interacts, X toggles audio, B exits.",
+  "icon": "assets/icon.png"
+}

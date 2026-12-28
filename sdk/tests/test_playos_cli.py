@@ -22,7 +22,7 @@ from playos_cli import build, doctor, manifest, run, sdk_info, templates  # noqa
 from playos_cli.errors import CliError  # noqa: E402
 
 TEMPLATES_DIR = SDK.parent / "templates"
-TEMPLATE_IDS = ["gl-wsi", "raylib-game", "sdl3-game", "vulkan-wsi"]
+TEMPLATE_IDS = ["gl-wsi", "raylib-game", "raylib-2d-starter", "sdl3-game", "vulkan-wsi"]
 
 
 def run_cli(*args, env=None, cwd=None):
@@ -158,6 +158,8 @@ class TestSdkInfoAndTemplates(unittest.TestCase):
         by_id = {t["id"]: t for t in payload["templates"]}
         self.assertEqual(by_id["gl-wsi"]["variants"], ["gles3", "gl46"])
         self.assertEqual(by_id["raylib-game"]["variants"], ["es3", "gl43"])
+        self.assertEqual(by_id["raylib-2d-starter"]["variants"], ["es3", "gl43"])
+        self.assertEqual(by_id["raylib-2d-starter"]["profiles"], ["device", "desktop", "emulator"])
         self.assertEqual(by_id["sdl3-game"]["profiles"], ["device", "emulator"])
         self.assertEqual(by_id["sdl3-game"]["build_system"], "meson")
         for t in payload["templates"]:

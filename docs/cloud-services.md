@@ -1,7 +1,8 @@
 # PlayOSUniverse cloud services in games (Sprint 112)
 
-Last verified: 2026-12-25 (Sprint 112) against `libplayos` 0.7.0 / `PLAYOS_API_VERSION 1`
-and the S84 image stack.
+Last verified: 2026-12-28 (Sprint 112; current stack check) against `libplayos` 0.9.0 /
+`PLAYOS_API_VERSION 1` and the S84 image stack. See [`cookbook.md`](cookbook.md) for
+task recipes and [`api-reference.md`](api-reference.md) for the full `playos_cloud.h` table.
 
 `libplayos` exposes leaderboards and achievements through `playos_cloud.h` (included by
 `playos/playos.h`). Games never see tokens, credentials, refresh secrets, `/data/config`

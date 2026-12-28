@@ -25,13 +25,13 @@ Leaderboards and achievements (PlayOSUniverse P4/P5) are documented in
 ## Quick reference
 
 All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
-2026-12-26 against the S84+ stack (see the compatibility table below).
+2026-12-28 against the S84+ stack (see the compatibility table below).
 
 | Task | Command |
 |---|---|
 | Generate/refresh the SDK | `cd playos-refdistro && scripts/export-sdk.sh output/ally` |
 | List templates | `"$PLAYOS_SDK/bin/playos" templates list --json` |
-| Create a project | `"$PLAYOS_SDK/bin/playos" new raylib-game my-game` |
+| Create a project | `"$PLAYOS_SDK/bin/playos" new raylib-2d-starter my-game` |
 | Validate a project | `"$PLAYOS_SDK/bin/playos" validate my-game --json` |
 | Build for a profile | `"$PLAYOS_SDK/bin/playos" build my-game --profile device` |
 | Run desktop / emulator | `"$PLAYOS_SDK/bin/playos" run my-game --profile desktop` |
@@ -47,20 +47,26 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Build a desktop (host) binary | `"$PLAYOS_SDK/scripts/build-desktop.sh" my-game` |
 | Build and boot in QEMU | `"$PLAYOS_SDK/scripts/build-emulator.sh" my-game` |
 | Validate one manifest | `python3 "$PLAYOS_SDK/scripts/validate-manifest.py" my-game/manifest.json my-game` |
-| Validate all four templates | `"$PLAYOS_SDK/scripts/validate-templates.sh"` |
+| Validate all five templates | `"$PLAYOS_SDK/scripts/validate-templates.sh"` |
 | Full exported-SDK smoke | `"$PLAYOS_SDK/scripts/smoke.sh"` |
 | `playos_sdl` host tests | `"$PLAYOS_SDK/scripts/test-playos-sdl.sh"` |
 | CLI host tests | `python3 -m unittest discover -s sdk/tests` (from `playos-tools`) |
 | Doc/path/skill truth check | `tools/check-sdk-docs.sh` (from `playos-tools`) |
 | Standalone bundle quickstart | [`quickstart.md`](quickstart.md) |
-| Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|sdl3-game>` |
+| Task recipes / API reference | [`cookbook.md`](cookbook.md) / [`api-reference.md`](api-reference.md) |
+| CI workflow / troubleshooting / porting | [`ci.md`](ci.md) / [`troubleshooting.md`](troubleshooting.md) / [`porting.md`](porting.md) |
+| Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|raylib-2d-starter\|sdl3-game>` |
 
 Implemented today: the unified `playos` CLI (Sprint 91), `.gpk` packaging and static store
 v1 tooling (Sprint 93), the standalone versioned SDK bundle (Sprint 92), the device
-deploy/run/log loop (Sprint 94), the commands above, the four templates and the
-engine-agnostic SDK scripts. **Planned, not yet available** (Sprint 95): deeper
-quickstart/cookbook content and an on-device `.gpk` store client (future). See
-[`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
+deploy/run/log loop (Sprint 94), hosted publishing (Sprint 117), the commands above, the
+five templates, the richer `raylib-2d-starter`, cookbook/API-reference/troubleshooting/
+CI/porting docs (Sprint 95), and the engine-agnostic SDK scripts. The on-device Store
+client/worker and Shell Store screens are S24/S119/S121. Future SDK follow-up sprints
+(S122 contract checks/CI, S123 workbench, S128 lockfile/versioning, S129 engine starters,
+etc.) are specified in `playos-spec/src/sprints/roadmap.md` and are **not yet available**;
+do not document them as existing. See [`../README.md`](../README.md) and
+[`quickstart.md`](quickstart.md).
 
 ## playos CLI (Sprint 91)
 
@@ -82,14 +88,16 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos test [dir] [--variant V] [--json]` | validate then build the supported profiles (device always; desktop for CMake projects) and report per-profile results |
 | `playos doctor [--json]` | read-only SDK + host prerequisite checks (toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, refdistro/emulator image) |
 
-**Template/profile matrix:** device = all four templates (`gl-wsi`, `raylib-game`,
-`sdl3-game`, `vulkan-wsi`); desktop = `gl-wsi`, `raylib-game`, `vulkan-wsi` (CMake;
-`sdl3-game` desktop is unsupported and exits 2 — `build-desktop.sh` is CMake-only); emulator
-build = all four (device build), emulator run needs `PLAYOS_REFDISTRO` + `output/emulator`.
+**Template/profile matrix:** device = all five templates (`gl-wsi`, `raylib-game`,
+`raylib-2d-starter`, `sdl3-game`, `vulkan-wsi`); desktop = `gl-wsi`, `raylib-game`,
+`raylib-2d-starter`, `vulkan-wsi` (CMake; `sdl3-game` desktop is unsupported and exits 2 —
+`build-desktop.sh` is CMake-only); emulator build = all five (device build), emulator run
+needs `PLAYOS_REFDISTRO` + `output/emulator`.
 
 **Variants:** `--variant` maps to CMake arguments validated against the project's
-`CMakeLists.txt` — `es3`/`gl43` → `-DPLAYOS_RAYLIB_VARIANT=…` (raylib-game),
-`gles3`/`gl46` → `-DPLAYOS_GL_API=…` (gl-wsi); `vulkan-wsi` and `sdl3-game` have no variant.
+`CMakeLists.txt` — `es3`/`gl43` → `-DPLAYOS_RAYLIB_VARIANT=…` (raylib-game and
+raylib-2d-starter), `gles3`/`gl46` → `-DPLAYOS_GL_API=…` (gl-wsi); `vulkan-wsi` and
+`sdl3-game` have no variant.
 Unsupported variants/profiles exit 2.
 
 **Machine contract:** every command accepts `--json`; when passed, exactly one JSON object
@@ -109,7 +117,7 @@ copy when present). `sdk/scripts/validate-manifest.py` is a compatible wrapper u
 
 ```sh
 export PLAYOS_SDK=/path/to/playos-tools/sdk
-"$PLAYOS_SDK/bin/playos" new raylib-game ~/playos-games/my-game
+"$PLAYOS_SDK/bin/playos" new raylib-2d-starter ~/playos-games/my-game
 "$PLAYOS_SDK/bin/playos" validate ~/playos-games/my-game --json
 "$PLAYOS_SDK/bin/playos" build ~/playos-games/my-game --profile device --json
 "$PLAYOS_SDK/bin/playos" build ~/playos-games/my-game --profile device --variant gl43
@@ -382,7 +390,8 @@ PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
    expected NEEDED libraries, no `libraylib`), plus a `gl-wsi-demo` desktop build using
    host graphics libraries;
 4. the starter templates via `sdk/scripts/validate-templates.sh` (`gl-wsi` gles3/gl46/desktop,
-   `vulkan-wsi` device + generated SPIR-V, `raylib-game` es3/gl43/desktop, `sdl3-game` device
+   `vulkan-wsi` device + generated SPIR-V, `raylib-game` es3/gl43/desktop,
+   `raylib-2d-starter` es3/gl43/desktop, `sdl3-game` device
    via Meson).
 
 Override the sample root with `PLAYOS_SAMPLES_DIR=/path/to/playos-samples` and the templates
@@ -390,13 +399,14 @@ root with `PLAYOS_TEMPLATES_DIR=/path/to/playos-tools/templates`.
 
 ### Starter templates and shader helper
 
-Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game,sdl3-game}`:
+Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game,raylib-2d-starter,sdl3-game}`:
 `gl-wsi` (raw GLES3/GL46), `vulkan-wsi` (raw Vulkan + host SPIR-V), `raylib-game`
-(ES3 default / GL43), `sdl3-game` (SDL3 + `playos_sdl` + Meson).
+(ES3 default / GL43), `raylib-2d-starter` (richer lifecycle/input/saves/audio/assets/perf
+starter), `sdl3-game` (SDL3 + `playos_sdl` + Meson).
 Build them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`,
 `-DPLAYOS_RAYLIB_VARIANT=gl43`); `sdl3-game` is the Meson starter (no CMakeLists.txt).
 If you use the AI-agent skill, the consolidated `playos` skill
-(`github.com/PlayOS-Foundation/playos-skills`) routes across all four templates, raw
+(`github.com/PlayOS-Foundation/playos-skills`) routes across all five templates, raw
 GL/Vulkan, raylib and SDL3/Meson through its `references/` files; `raylib.md` is the
 raylib-specific recipe.
 Compile Vulkan GLSL through `sdk/cmake/PlayOSShaders.cmake` on the host, and validate all
@@ -702,6 +712,8 @@ wiring, fullscreen PlayOS quirk, storage mapping, sandbox audit and verification
 is in [sdl3-porting.md](sdl3-porting.md), using Taisei as the worked example.
 
 ## Troubleshooting (quick)
+
+See [`troubleshooting.md`](troubleshooting.md) for the long-form failure guide.
 
 | Symptom | Cause | Fix |
 |---|---|---|

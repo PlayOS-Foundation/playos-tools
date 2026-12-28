@@ -31,6 +31,16 @@ REGISTRY = [
         "profiles": ["device", "desktop", "emulator"],
     },
     {
+        "id": "raylib-2d-starter",
+        "title": "Raylib 2D Starter",
+        "description": "Richer Raylib 6.0 2D starter: lifecycle, input, saves/cache, audio, assets, fractional layout, optional perf",
+        "build_system": "cmake",
+        "variants": ["es3", "gl43"],
+        "default_variant": "es3",
+        "variant_var": "PLAYOS_RAYLIB_VARIANT",
+        "profiles": ["device", "desktop", "emulator"],
+    },
+    {
         "id": "sdl3-game",
         "title": "SDL3 Game",
         "description": "SDL3 3.4.20 + playos_sdl bridge + Meson starter (gl33)",
@@ -72,6 +82,8 @@ def _required_files(meta):
                   "resources/quad_gl46.vs", "resources/quad_gl46.fs"]
     elif meta["id"] == "vulkan-wsi":
         files += ["shaders/tri.vert", "shaders/tri.frag"]
+    elif meta["id"] == "raylib-2d-starter":
+        files += ["assets/beep.wav"]
     return files
 
 
