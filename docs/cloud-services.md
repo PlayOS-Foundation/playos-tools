@@ -1,6 +1,6 @@
 # PlayOSUniverse cloud services in games (Sprint 112)
 
-Last verified: 2026-12-30 (current stack check) against `libplayos` 0.10.0 /
+Last verified: 2026-12-30 (current stack check) against `libplayos` 0.11.0 /
 `PLAYOS_API_VERSION 1` and the S84 image stack. See [`cookbook.md`](cookbook.md) for
 task recipes and [`api-reference.md`](api-reference.md) for the full `playos_cloud.h` table.
 

@@ -103,6 +103,41 @@ Always guard controller calls; a game must remain playable or show a clear hint 
 controller is attached. `SYSTEM`, `QUICK_MENU` and `POWER` are reserved and stripped
 from game input — do not try to read raw evdev devices or `/dev/input`.
 
+## Controller identity, hotplug and haptics (S124)
+
+```c
+#include <playos/playos.h>
+
+PlayOSControllerInfo info;
+if (playos_input_get_controller_info(&info) == 0 && info.connected) {
+    /* <=1 Hz poll: re-query when the hotplug generation changes. */
+    static uint32_t seen_generation;
+    if (info.generation != seen_generation) {
+        seen_generation = info.generation;
+        PLAYOS_LOG_I("pad", "controller %s (%s) caps=0x%x",
+                     info.name, info.id, (unsigned)info.capabilities);
+    }
+    if ((info.capabilities & PLAYOS_CONTROLLER_CAP_HAPTICS) &&
+        playos_input_haptics_supported()) {
+        /* bounded 250 ms pulse: high motor strong, low motor gentle */
+        int rc = playos_input_set_rumble(0.4f, 0.8f, 250);
+        if (rc != 0)
+            PLAYOS_LOG_W("pad", "rumble unavailable: %d", rc);
+    }
+}
+/* On BACKGROUND/SUSPEND/TERMINATE libplayos stops rumble automatically;
+ * call playos_input_stop_rumble() as explicit defense when you pause/quit. */
+(void)playos_input_stop_rumble();
+```
+
+`playos_input_set_rumble()` returns `0`, `-EINVAL` (non-finite intensity), `-ENOTSUP`
+(stub/desktop or controller without `FF_RUMBLE`), `-ENODEV` (no controller) or `-EIO`.
+`playos_input_stop_rumble()` and `playos_input_haptics_supported()` never block; stub
+builds deterministically report unsupported/disconnected. Raylib's
+`SetGamepadVibration()` is a no-op on the PlayOS backend and the SDL virtual gamepad
+bridge has no rumble callback — call `playos_input_set_rumble()`/`playos_input_stop_rumble()`
+directly alongside either framework (see `docs/sdl3-porting.md`).
+
 ## Touch and on-screen keyboard
 
 ```c

@@ -105,10 +105,12 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned (future SDK sprints) — not implemented
 
-- S124 haptics/input, S127 cloud saves; optional S130/S131. See
+- S127 cloud saves; optional S130/S131. See
   `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
-  S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch), S125
-  (power/thermal/display-aware runtime, libplayos 0.10.0/minor 10,
+  S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch), S124
+  (controller info/hotplug/haptics, libplayos 0.11.0/minor 11,
+  `PlayOSControllerInfo`/`playos_input_set_rumble()`/`playos_input_stop_rumble()`),
+  S125 (power/thermal/display-aware runtime,
   `playos_power_get_quality_recommendation()`), S126 (publisher onboarding/CLI auth/release
   channels, `playos auth` + `playos publish --channel/--release-notes-file/--category`),
   S128 (lockfile/SDK manager/host matrix) and S129 (Raylib and SDL3 starter expansion)

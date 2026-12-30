@@ -1,7 +1,7 @@
 # Porting an SDL3 game to PlayOS (with Taisei as the worked example)
 
 Last verified: 2026-12-25 (Sprints 104–108) against SDL3 3.4.20, cglm 0.9.7, the static
-`playos_sdl` bridge, `PLAYOS_API_VERSION 1` / `libplayos` 0.10.0, and the S84 image stack
+`playos_sdl` bridge, `PLAYOS_API_VERSION 1` / `libplayos` 0.11.0, and the S84 image stack
 (kernel 7.4, Mesa 26.3.2).
 
 This guide is for porting an upstream SDL3 game or application to PlayOS using only the
@@ -102,13 +102,21 @@ Integration points in a typical SDL game:
   Taisei's wrapper sets `TAISEI_STORAGE_PATH`, `TAISEI_CACHE_PATH`, `TAISEI_RES_PATH`,
   `TAISEI_RENDERER=gl33`, the SDL hints, `TAISEI_LOGLVLS_CONSOLE/STDERR=+I` (to capture
   pre-log-file path lines in the init game log), and creates `<save>/xkb`.
-- Landlock allows `/dev/input` read-only (libplayos opens evdev devices by design),
-  `/dev/snd` read-write, `/dev/dri` read-write, `/dev/shm` read-write, `/lib` + `/usr/lib`
-  read/execute, and the game/profile paths. `/proc` and `/run/udev` are denied; `/dev` is
+- Landlock allows `/dev/input` read-write (libplayos opens evdev devices for input and a
+  separate `O_RDWR` handle for `FF_RUMBLE` haptics; the EC/N-KEY nodes stay root-only via
+  DAC), `/dev/snd` read-write, `/dev/dri` read-write, `/dev/shm` read-write, `/lib` +
+  `/usr/lib` read/execute, and the game/profile paths. `/proc` and `/run/udev` are denied; `/dev` is
   enumerable but `/dev/null` may be denied. Never edit the allowlist for a game port.
 - Expected non-fatal noise: Mesa prints `/usr/share/libdrm/amdgpu.ids: Permission denied`
   under the sandbox. Missing upstream optional resources (for example Taisei's
   `res/shader/global.pp` and `res/config.default` in v1.4.6) are also non-fatal.
+- Haptics in SDL3 games: `playos_sdl` maps libplayos controller state to an SDL virtual
+  gamepad and has no rumble callback; SDL's `SDL_GameControllerRumble()` is not wired to
+  the device. Call `playos_input_haptics_supported()`/`playos_input_set_rumble()`/
+  `playos_input_stop_rumble()` directly alongside `playos_sdl`; the same applies to
+  raylib's `SetGamepadVibration()`, which is a no-op on the PlayOS backend. Controller
+  identity/hotplug comes from `playos_input_get_controller_info()` /
+  `playos_input_controller_generation()`.
 - SDL must not scan raw input devices: build-config has `SDL_JOYSTICK_LINUX_CLASSIC=1`,
   HIDAPI/udev off; the image has no `/dev/input/js*` and kernels lack `CONFIG_INPUT_JOYDEV`.
   `playos_sdl_init()` attaches the only SDL joystick the game sees. libplayos itself opens

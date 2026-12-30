@@ -9,8 +9,8 @@ the headers are the authority for signatures. Include the umbrella header:
 #include <playos/playos.h>   /* includes all public playos/*.h headers */
 ```
 
-`PLAYOS_API_VERSION` is the integer ABI gate (currently `1`; library minor version is
-reported in `playos.pc`/SDK metadata). All public headers are C99 and C++11 consumable
+`PLAYOS_API_VERSION` is the integer ABI gate (currently `1`; library `0.11.0` / minor 11,
+also reported in `playos.pc`/SDK metadata). All public headers are C99 and C++11 consumable
 with `extern "C"` guards. Use only this API for platform services: never read
 `/run/playos`, DRM/KMS, compositor internals or raw evdev inputs. See also
 [`cookbook.md`](cookbook.md) for task recipes and [`sdk.md`](sdk.md) for build/SDK commands.
@@ -55,6 +55,11 @@ the contract deadlines (see `platform-api.md`).
 | `playos_input_controller_connected` | 1 when a primary controller is connected. |
 | `playos_input_get_controller_state` | Fill `PlayOSControllerState` (buttons, axes, timestamp). |
 | `playos_input_button_down` | Inline helper testing a button mask. |
+| `playos_input_haptics_supported` | 1 when the primary controller exposes `EV_FF`/`FF_RUMBLE` and the writable haptic handle opens; 0 on stub/desktop. Poll at ≤1 Hz. |
+| `playos_input_set_rumble` | Bounded rumble pulse: `low` = strong/low-frequency, `high` = weak/high-frequency (finite, clamped 0..1 → 0..65535); `duration_ms` 0 stops, otherwise clamps 1..`PLAYOS_RUMBLE_MAX_DURATION_MS` (5000). Returns 0, `-EINVAL`, `-ENOTSUP`, `-ENODEV` or `-EIO`. Replaces any active effect. |
+| `playos_input_stop_rumble` | Stop/erase the active effect: 0 (stopped/idle), `-ENOTSUP`, `-ENODEV`, `-EIO`. Also called internally on `BACKGROUND`/`SUSPEND`/`TERMINATE`. |
+| `playos_input_controller_generation` | Monotonic per-process hotplug generation (starts 0; increments on connect, disconnect, reconnect or identity change; stub 0). Compare with `!=`. |
+| `playos_input_get_controller_info` | Fill `PlayOSControllerInfo` (`connected`, `id`, `name`, `capabilities`, `generation`) including disconnected state; returns 0, or -1 for NULL. |
 | `playos_input_touch_supported` | 1 when a touch panel is present. |
 | `playos_input_get_touch_state` | Fill up to `PLAYOS_TOUCH_POINT_MAX` normalised touch points. |
 | `playos_input_text_supported` | 1 when the overlay OSK transport is available. |
@@ -62,6 +67,13 @@ the contract deadlines (see `platform-api.md`).
 | `playos_input_cancel_text` | Abort an in-flight text request. |
 | `playos_input_text_active` | 1 while a text request is in flight. |
 | `playos_input_poll_text` | Poll `PLAYOS_TEXT_EVENT_CHANGED/COMMITTED/CANCELLED`. |
+
+Types and macros for S124: `PlayOSControllerInfo`, `PLAYOS_CONTROLLER_ID_MAX` (64),
+`PLAYOS_CONTROLLER_NAME_MAX` (128), `PLAYOS_CONTROLLER_CAP_HAPTICS` (bit 0) and
+`PLAYOS_RUMBLE_MAX_DURATION_MS` (5000). `id` is `bustype:vendor:product` lowercase hex
+(`EVIOCGID`); `name` is the evdev controller name. Disconnected info has empty
+`id`/`name`, `capabilities=0` and retains the current `generation`. Rumble is bounded by
+the kernel `replay.length` plus a library deadline; no background thread is used.
 
 Reserved buttons (`PLAYOS_BUTTON_SYSTEM`, `PLAYOS_BUTTON_QUICK_MENU`,
 `PLAYOS_BUTTON_POWER`) are never delivered to games. Touch coordinates are normalised

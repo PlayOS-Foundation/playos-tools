@@ -5,6 +5,6 @@ includedir=${prefix}/include
 
 Name: playos
 Description: PlayOS Platform API (frozen public ABI)
-Version: 0.10.0
+Version: 0.11.0
 Libs: -L${libdir} -lplayos -lcurl
 Cflags: -I${includedir}
