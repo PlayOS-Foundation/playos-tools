@@ -129,17 +129,19 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
   (S128), SDK docs/skills truth check and CI workflow,
   the unified `playos` CLI (`templates/new/validate/check/build/run/test/ci/deploy/logs/
   doctor/sdk info`, JSON + exit codes), `.gpk` packaging/signing + static store v1 tooling
-  (`pkg`, `store`, `publish`; see [`docs/packaging.md`](docs/packaging.md)), the standalone
+  (`pkg`, `store`, `publish`, `auth`; see [`docs/packaging.md`](docs/packaging.md)), the standalone
   versioned SDK bundle (`sdk-manifest.json` + `checksums.sha256`; see
   [`docs/quickstart.md`](docs/quickstart.md)), and the dev device deploy/run/log loop
   (`playos deploy`, `playos run --profile device`, `playos logs --profile device`;
   `playos-dev games deploy` + MCP; see [`docs/sdk.md`](docs/sdk.md)).
 - **On-device store**: `.gpk` install/update client, worker and Shell Store screens are
   implemented in S24/S119/S121; the official store is `store.playos.dev`.
-- **Planned (future SDK sprints)**: S124/S125 hardware runtime APIs, S126 publisher
-  self-service, S127 cloud saves, optional S130/S131. See
-  `playos-spec/src/sprints/roadmap.md`; do not document them as available before they
-  ship.
+- **Publisher self-service and channels (Sprint 126)**: `playos auth
+  login|status|logout` (device flow, cached 0600 token) and `playos publish
+  --channel/--release-notes-file/--category` against `store.playos.dev`.
+- **Planned (future SDK sprints)**: S124/S125 hardware runtime APIs, S127 cloud saves,
+  optional S130/S131. See `playos-spec/src/sprints/roadmap.md`; do not document them
+  as available before they ship.
 
 ## Reference
 

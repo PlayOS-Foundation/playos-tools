@@ -34,7 +34,8 @@ package format) is specified in `playos-spec`; this repository implements the to
   `schemas/game-manifest-v1.json`); `sdk/scripts/validate-manifest.py` is a thin
   compatible wrapper.
 - **Packaging and static stores (S93/S117)**: `playos pkg package|verify|inspect`,
-  `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish`
+  `playos store keygen|init|add|sign-catalog|verify|serve`, `playos publish`,
+  `playos auth login|status|logout`
   (`--store <dir>` v1 local static store or `--store <http(s)-url> --token` hosted
   marketplace API, S117) implemented in `sdk/py/playos_cli/package.py`, `store.py`, `ed25519.py`
   (vendored stdlib RFC 8032 Ed25519, streaming hashing). Deterministic GPK1 format per
@@ -104,11 +105,12 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned (future SDK sprints) — not implemented
 
-- S124 haptics/input, S125 power/thermal/display runtime, S126 publisher onboarding/channels,
-  S127 cloud saves; optional S130/S131. See `playos-spec/src/sprints/roadmap.md`. Do not
-  document planned commands as available. S122 (contract checks/CI), S123 (developer
-  workbench/MCP/emulator fetch), S128 (lockfile/SDK manager/host matrix) and S129 (Raylib
-  and SDL3 starter expansion) are implemented and tested.
+- S124 haptics/input, S125 power/thermal/display runtime, S127 cloud saves; optional
+  S130/S131. See `playos-spec/src/sprints/roadmap.md`. Do not document planned commands
+  as available. S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch),
+  S126 (publisher onboarding/CLI auth/release channels, `playos auth` + `playos publish
+  --channel/--release-notes-file/--category`), S128 (lockfile/SDK manager/host matrix)
+  and S129 (Raylib and SDL3 starter expansion) are implemented and tested.
 
 ## Golden rules
 

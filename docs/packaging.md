@@ -50,7 +50,10 @@ and failure (diagnostics on stderr). See `docs/sdk.md` for the general CLI contr
 | `playos store verify <store-dir> [--key PUB]` | Validate the catalog schema, verify the store signature and check local package sizes/SHA-256 (missing local packages are reported as skipped). |
 | `playos store serve <store-dir> [--host 0.0.0.0] [--port 8080]` | Dev/LAN static HTTP server (no auth/TLS); prints `catalog_url` + base64 public key (`--json` prints one startup object). `--port 0` is accepted for tests. |
 | `playos publish --store <store-dir> <file.gpk> [--base-url URL] [--key PUB]` | v1 static-store publisher: stage + add/sign a local store checkout; no git or network operations are performed. |
-| `playos publish --store <http(s)-url> --token <token> [--no-publish] [--json] <file.gpk>` | hosted API-first publisher (Sprint 117): streams the `.gpk` as multipart to `/api/v1/marketplace/packages` (`Authorization: Bearer`), then calls the `publish` endpoint unless `--no-publish`; token may come from `PLAYOS_MARKETPLACE_TOKEN`; prints `store`, `app_id`, `version`, `sha256`, `size`, `status`, `catalog_url`, `filename`, `download_url`. Server errors map to `unauthorized`, `forbidden_publisher`, `package_conflict`, `payload_too_large`, `not_found`, validation codes (`invalid_signature`, `invalid_manifest`, `hash_mismatch`, …) or `invalid_package`/`store_error`. |
+| `playos auth login [--issuer URL] [--store URL] [--no-browser] [--json]` | Sign the CLI in to PlayOSUniverse using the public `playos-cli` client (OAuth 2.0 device grant, RFC 8628). Prints/emits the verification URL + user code, polls until approved, and caches tokens atomically at `$XDG_CONFIG_HOME/playos/auth.json` (fallback `~/.config/playos/auth.json`, mode `0600` in a `0700` dir). Tokens are never printed. |
+| `playos auth status [--json]` | Report issuer, username/subject, expiry, default store and cache permissions (never tokens); exit 1 with `auth_required` when not signed in. |
+| `playos auth logout [--json]` | Best-effort refresh-token revocation, then delete the cache; succeeds when not signed in. |
+| `playos publish --store <http(s)-url> [--token <token>] [--channel dev\|beta\|prod]... [--release-notes-file FILE] [--category SLUG]... [--no-publish] [--json] <file.gpk>` | hosted API-first publisher (Sprint 117/126): streams the `.gpk` as multipart to `/api/v1/marketplace/packages` (`Authorization: Bearer`; token order `--token` > `PLAYOS_MARKETPLACE_TOKEN` > cached `playos auth` token, refreshed once), then calls the channel publish endpoints unless `--no-publish` (default channel `prod`; `dev`/`beta` use `/channels/{channel}/publish`). Validates `--release-notes-file` (≤ 4000 UTF-8 bytes) and `--category` (≤ 8 slugs) and sends them as multipart fields. Prints `store`, `app_id`, `version`, `sha256`, `size`, `status`, `catalog_url`, `filename`, `download_url`, plus `channels`, `release_notes`, `categories` and `channel_catalog_urls` when present. Server errors map to `unauthorized`, `forbidden_publisher`, `package_conflict`, `payload_too_large`, `not_found`, `invalid_channel`, `invalid_metadata`, validation codes (`invalid_signature`, `invalid_manifest`, `hash_mismatch`, …) or `invalid_package`/`store_error`. |
 
 ## Determinism and package contents
 
@@ -143,9 +146,10 @@ per-file size/SHA-256 → Merkle → manifest consistency. On-device client erro
 `package_hash_mismatch`; `api_too_new`/`arch_mismatch` unchanged). Store catalog
 errors: `invalid_catalog`, `invalid_catalog_signature`, `store_not_initialized`,
 `key_exists`, `catalog_exists`, `invalid_base_url`, `unsupported_store_url`;
-hosted publishing (Sprint 117) adds `unauthorized`, `forbidden_publisher`,
-`package_conflict`, `payload_too_large`, `not_found`, `invalid_package`,
-`store_error` (server validation codes such as `invalid_signature`, `invalid_manifest`,
+hosted publishing (Sprint 117/126) adds `unauthorized`, `forbidden_publisher`,
+`package_conflict`, `payload_too_large`, `not_found`, `invalid_channel`,
+`invalid_metadata`, `auth_required`, `auth_expired`, `auth_denied`,
+`invalid_package`, `store_error` (server validation codes such as `invalid_signature`, `invalid_manifest`,
 `manifest_mismatch`, `hash_mismatch`, `bad_merkle`, `unsafe_path`, `api_too_new`,
 `arch_mismatch` are preserved); package-store item mismatches reuse `size_mismatch` /
 `hash_mismatch`. `--token` with a local directory is a usage error (`usage`), and an

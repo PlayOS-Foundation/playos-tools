@@ -864,9 +864,9 @@ class TestStore(unittest.TestCase):
                              "usage")
             r = run_cli("publish", "--store", "https://example.com/store",
                         str(gpk), "--json")
-            self.assertEqual(r.returncode, 2)
+            self.assertEqual(r.returncode, 1)
             self.assertEqual(json.loads(r.stdout)["error"]["code"],
-                             "usage")
+                             "auth_required")
             r = run_cli("publish", "--store", "ftp://example.com/store",
                         str(gpk), "--json")
             self.assertEqual(r.returncode, 2)

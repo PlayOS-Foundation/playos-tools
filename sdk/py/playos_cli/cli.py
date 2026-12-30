@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import (__version__, build, check, ci_init, delta, deploy, doctor, emulator,
+from . import (__version__, auth, build, check, ci_init, delta, deploy, doctor, emulator,
                host, lock, manifest, package, run, sdk_info, sdk_manager,
                store, templates, workbench)
 from .errors import CliError
@@ -18,6 +18,7 @@ _JSON_MODE = False
 EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
+_CATEGORY_RE = __import__("re").compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
 
 
 def _json_out(payload):
@@ -77,7 +78,7 @@ def build_parser():
         prog="playos",
         description="PlayOS SDK project lifecycle CLI (templates, new, validate, check, "
                     "build, run, dev, deploy, logs, profile, bench, crash, test, ci, "
-                    "doctor, sdk info/fetch-emulator, pkg, store, publish).",
+                    "doctor, sdk info/fetch-emulator, pkg, store, auth, publish).",
     )
     parser.add_argument("--version", action="version", version=f"playos {__version__}")
     sub = parser.add_subparsers(dest="command", parser_class=PlayOSArgumentParser)
@@ -388,6 +389,21 @@ def build_parser():
     p_sserve.add_argument("--port", type=int, default=8080)
     _add_json(p_sserve)
 
+    # auth (Sprint 126: publisher CLI login via device authorization grant)
+    p_auth = sub.add_parser("auth", help="PlayOS publisher CLI sign-in (device flow)")
+    auth_sub = p_auth.add_subparsers(dest="auth_action", required=True,
+                                     parser_class=PlayOSArgumentParser)
+    p_auth_login = auth_sub.add_parser("login", help="sign in with your PlayOSUniverse account")
+    p_auth_login.add_argument("--issuer", help="identity origin (default https://auth.playos.dev)")
+    p_auth_login.add_argument("--store", help="default store URL (default https://store.playos.dev)")
+    p_auth_login.add_argument("--no-browser", action="store_true",
+                              help="do not try to open the verification URL in a browser")
+    _add_json(p_auth_login)
+    p_auth_status = auth_sub.add_parser("status", help="show cached sign-in metadata")
+    _add_json(p_auth_status)
+    p_auth_logout = auth_sub.add_parser("logout", help="revoke and delete the cached sign-in")
+    _add_json(p_auth_logout)
+
     # publish
     p_publish = sub.add_parser(
         "publish", help="publish a .gpk to an API-first store URL or a v1 static store directory")
@@ -402,6 +418,12 @@ def build_parser():
                            help="hosted store: Keycloak access token (or PLAYOS_MARKETPLACE_TOKEN)")
     p_publish.add_argument("--no-publish", action="store_true",
                            help="hosted store: upload as draft without publishing")
+    p_publish.add_argument("--channel", action="append", choices=["dev", "beta", "prod"],
+                           help="hosted store: release channel to publish to (repeatable; default prod)")
+    p_publish.add_argument("--release-notes-file", dest="release_notes_file",
+                           help="hosted store: file with release notes (<=4000 bytes)")
+    p_publish.add_argument("--category", action="append", default=[], dest="category",
+                           help="hosted store: category slug (repeatable, max 8)")
     p_publish.add_argument("--delta-from", dest="delta_from", action="append", default=[],
                            help="base .gpk file to generate a delta from (repeatable)")
     p_publish.add_argument("--delta-key", dest="delta_key",
@@ -1241,26 +1263,125 @@ def cmd_store(args, env):
                    exit_code=EXIT_USAGE)
 
 
+def cmd_auth(args, env):
+    action = args.auth_action
+    if action == "login":
+        result = auth.login(env, issuer=args.issuer, store=args.store,
+                            no_browser=args.no_browser, out=sys.stderr)
+        if args.as_json:
+            _json_out(result)
+        else:
+            who = result.get("username") or result.get("subject") or "PlayOSUniverse account"
+            print(f"signed in as {who} ({result['issuer']})")
+            print(f"cache: {result['cache_path']} (mode ok: {result['cache_mode_ok']})")
+            print(f"default store: {result['default_store']}")
+        return EXIT_OK
+    if action == "status":
+        result = auth.status(env)
+        if args.as_json:
+            _json_out(result)
+        else:
+            who = result.get("username") or result.get("subject") or "(account)"
+            print(f"signed in as {who} ({result['issuer']})")
+            print(f"expires in: {result.get('expires_in', 0)}s; default store: {result['default_store']}")
+            print(f"cache: {result['cache_path']} (mode ok: {result['cache_mode_ok']})")
+        return EXIT_OK
+    if action == "logout":
+        result = auth.logout(env)
+        if args.as_json:
+            _json_out(result)
+        else:
+            print("signed out" + (" (refresh token revoked)" if result.get("revoked") else ""))
+        return EXIT_OK
+    raise CliError(f"unknown auth action: {action}", code="usage", exit_code=EXIT_USAGE)
+
+
+def _read_release_notes(path, env):
+    p = Path(path).expanduser()
+    try:
+        raw = p.read_bytes()
+    except OSError as exc:
+        raise CliError(f"cannot read release notes {p}: {exc}", code="file_not_found",
+                       exit_code=EXIT_FAILURE)
+    if len(raw) > 4000:
+        raise CliError("release notes file exceeds 4000 bytes", code="invalid_metadata",
+                       exit_code=EXIT_FAILURE)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise CliError("release notes file is not valid UTF-8", code="invalid_metadata",
+                       exit_code=EXIT_FAILURE)
+    for ch in text:
+        if ch in ("\n", "\t"):
+            continue
+        if ord(ch) < 0x20 or ord(ch) == 0x7f:
+            raise CliError("release notes contain control characters", code="invalid_metadata",
+                           exit_code=EXIT_FAILURE)
+    return text.strip()
+
+
+def _validate_categories(values):
+    out = []
+    seen = set()
+    for raw in values or []:
+        slug = str(raw).strip()
+        if not slug:
+            continue
+        if not _CATEGORY_RE.match(slug):
+            raise CliError(f"invalid category slug: {slug!r}", code="invalid_metadata",
+                           exit_code=EXIT_FAILURE,
+                           hint="use lowercase letters, digits and dashes (max 24 chars)")
+        if slug in seen:
+            continue
+        seen.add(slug)
+        out.append(slug)
+    if len(out) > 8:
+        raise CliError("at most 8 categories are allowed", code="invalid_metadata",
+                       exit_code=EXIT_FAILURE)
+    return out
+
+
 def cmd_publish(args, env):
     store_arg = str(args.store)
     is_url = store_arg.startswith("http://") or store_arg.startswith("https://")
+    channels = []
+    for ch in (args.channel or []):
+        if ch not in channels:
+            channels.append(ch)
     if is_url:
+        if args.no_publish and channels:
+            raise CliError("--channel cannot be combined with --no-publish",
+                           code="usage", exit_code=EXIT_USAGE)
+        explicit_token = bool(args.token or env.get("PLAYOS_MARKETPLACE_TOKEN"))
         token = args.token or env.get("PLAYOS_MARKETPLACE_TOKEN")
         if not token:
-            raise CliError(
-                "hosted publish requires --token (or PLAYOS_MARKETPLACE_TOKEN)",
-                code="usage", exit_code=EXIT_USAGE,
-                hint="get a Keycloak access token for a publisher client and pass --token")
-        payload = store.publish_hosted(
-            store_arg, args.file, token, publish=not args.no_publish, env=env,
-            delta_from=args.delta_from,
-            delta_key=args.delta_key if args.delta_key else args.key,
-            no_delta=args.no_delta)
+            token = auth.access_token(env)
+        notes = None
+        if args.release_notes_file:
+            notes = _read_release_notes(args.release_notes_file, env)
+        categories = _validate_categories(args.category)
+        kwargs = dict(publish=not args.no_publish, env=env,
+                      delta_from=args.delta_from,
+                      delta_key=args.delta_key if args.delta_key else args.key,
+                      no_delta=args.no_delta,
+                      channels=channels or ["prod"],
+                      release_notes=notes, categories=categories or None)
+        try:
+            payload = store.publish_hosted(store_arg, args.file, token, **kwargs)
+        except CliError as exc:
+            if exc.code == "unauthorized" and not explicit_token:
+                # Cached access token was rejected: refresh once and retry.
+                token = auth.access_token(env, force_refresh=True)
+                payload = store.publish_hosted(store_arg, args.file, token, **kwargs)
+            else:
+                raise
         if args.as_json:
             _json_out(payload)
         else:
             print(f"published {payload['app_id']} {payload['version']} to "
                   f"{payload['store']} ({payload['status']})")
+            if payload.get("channels"):
+                print("channels: " + ", ".join(payload["channels"]))
             print(f"catalog_url: {payload['catalog_url']}")
         return EXIT_OK
     if "://" in store_arg:
@@ -1268,6 +1389,9 @@ def cmd_publish(args, env):
             f"unsupported store URL: {store_arg!r}", code="unsupported_store_url",
             exit_code=EXIT_USAGE,
             hint="use an http(s) marketplace URL or a local static store directory")
+    if args.channel or args.release_notes_file or args.category:
+        raise CliError("--channel/--release-notes-file/--category are only valid for http(s) hosted stores",
+                       code="usage", exit_code=EXIT_USAGE)
     if args.token:
         raise CliError("--token is only valid with an http(s) --store URL",
                        code="usage", exit_code=EXIT_USAGE,
@@ -1284,7 +1408,6 @@ def cmd_publish(args, env):
         print(f"catalog generated_at: {payload['generated_at']}")
         print(f"public_key: {payload['public_key_b64']}")
     return EXIT_OK
-
 
 def main(argv=None):
     global _JSON_MODE
@@ -1341,6 +1464,8 @@ def main(argv=None):
             return cmd_pkg(args, env)
         if args.command == "store":
             return cmd_store(args, env)
+        if args.command == "auth":
+            return cmd_auth(args, env)
         if args.command == "publish":
             return cmd_publish(args, env)
         raise CliError(f"unknown command: {args.command}", code="usage",

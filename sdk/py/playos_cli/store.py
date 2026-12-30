@@ -872,7 +872,7 @@ def _hosted_request_json(method, url, token, *, body=None, timeout=60):
     return doc
 
 
-def _hosted_upload_file(url, token, gpk_path, timeout=60):
+def _hosted_upload_file(url, token, gpk_path, timeout=60, fields=None):
     parts = urllib.parse.urlsplit(url)
     path = parts.path or "/"
     p = Path(gpk_path)
@@ -888,7 +888,16 @@ def _hosted_upload_file(url, token, gpk_path, timeout=60):
         f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
         "Content-Type: application/octet-stream\r\n\r\n"
     ).encode("utf-8")
-    suffix = f"\r\n--{boundary}--\r\n".encode("ascii")
+    extra = b""
+    for key, value in (fields or {}).items():
+        if value is None or value == "":
+            continue
+        extra += (
+            f"\r\n--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{key}"\r\n\r\n'
+            f"{value}"
+        ).encode("utf-8")
+    suffix = extra + f"\r\n--{boundary}--\r\n".encode("ascii")
     conn = _hosted_connection(parts, timeout)
     try:
         conn.putrequest("POST", path)
@@ -943,8 +952,9 @@ def _hosted_get_bytes(url, timeout=60):
 
 
 def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
-                   timeout=60, delta_from=None, delta_key=None, no_delta=False):
-    """Publish a .gpk to an API-first marketplace (Sprint 117)."""
+                   timeout=60, delta_from=None, delta_key=None, no_delta=False,
+                   channels=None, release_notes=None, categories=None):
+    """Publish a .gpk to an API-first marketplace (Sprint 117/126)."""
     token = (token or "").strip()
     if not token:
         raise CliError("hosted publish requires --token (or PLAYOS_MARKETPLACE_TOKEN)",
@@ -954,22 +964,44 @@ def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
     if not p.is_file():
         raise CliError(f"package file not found: {p}", code="file_not_found",
                        exit_code=1)
+    selected = []
+    for ch in (channels or ["prod"]):
+        if ch not in ("dev", "beta", "prod"):
+            raise CliError(f"invalid channel: {ch!r}", code="invalid_channel", exit_code=2)
+        if ch not in selected:
+            selected.append(ch)
     store_root, api_base = hosted_store_base(str(store_url))
+    fields = {}
+    if release_notes:
+        fields["release_notes"] = release_notes
+    if categories:
+        fields["categories"] = ",".join(categories)
     upload = _hosted_upload_file(api_base + "/packages", token, p,
-                                 timeout=timeout)
+                                 timeout=timeout, fields=fields)
     app_id = upload.get("app_id")
     version = upload.get("version")
     status = upload.get("status", "draft")
     if not isinstance(app_id, str) or not app_id or not isinstance(version, str) or not version:
         raise CliError("marketplace upload response missing app_id/version",
                        code="store_error", exit_code=1)
-    if publish and status == "draft":
+    active_channels = []
+    if publish:
         quoted_app = urllib.parse.quote(app_id, safe="")
         quoted_ver = urllib.parse.quote(version, safe="")
-        pub = _hosted_request_json(
-            "POST", f"{api_base}/packages/{quoted_app}/{quoted_ver}/publish",
-            token, body=b"", timeout=timeout)
-        status = pub.get("status", "published")
+        for ch in selected:
+            if ch == "prod":
+                url = f"{api_base}/packages/{quoted_app}/{quoted_ver}/publish"
+            else:
+                url = (f"{api_base}/packages/{quoted_app}/{quoted_ver}"
+                       f"/channels/{urllib.parse.quote(ch, safe='')}/publish")
+            pub = _hosted_request_json("POST", url, token, body=b"", timeout=timeout)
+            status = pub.get("status", "published")
+            reported = pub.get("channels") or [ch]
+            for name in reported:
+                if name not in active_channels:
+                    active_channels.append(name)
+        if not active_channels:
+            active_channels = selected
     result = {
         "ok": True,
         "store": store_root,
@@ -978,10 +1010,19 @@ def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
         "sha256": upload.get("sha256"),
         "size": upload.get("size"),
         "status": status,
+        "channels": active_channels,
         "catalog_url": api_base + "/catalog.json",
+        "channel_catalog_urls": {
+            ch: api_base + "/catalog.json" + ("" if ch == "prod" else "?channel=" + ch)
+            for ch in active_channels
+        },
         "filename": upload.get("filename", f"{app_id}-{version}.gpk"),
         "download_url": upload.get("download_url"),
     }
+    if release_notes:
+        result["release_notes"] = release_notes
+    if categories:
+        result["categories"] = list(categories)
     if upload.get("duplicate"):
         result["duplicate"] = True
 
