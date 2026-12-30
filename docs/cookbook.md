@@ -227,26 +227,25 @@ if (has_icon) {
 #include <playos/playos.h>
 
 PlayOSDisplayInfo disp;
-if (playos_display_get_info(&disp) == 0) {
-    /* layout using disp.width/height/refresh_rate; games cannot set policy */
-}
+int have_display = playos_display_get_info(&disp) == 0 && disp.refresh_rate >= 30.0f;
+/* display_get_info is uncached (sysfs/EDID): poll it with the quality tick, <=1 Hz */
 
-if (playos_device_has_capability("power.battery")) {
-    PlayOSPowerInfo p;
-    if (playos_power_get_info(&p) == 0) {
-        /* adapt quality/frame cap on battery or thermal pressure (poll ~1 Hz) */
-    }
-}
+PlayOSGameQuality quality = PLAYOS_QUALITY_BALANCED;
+if (playos_power_get_quality_recommendation(&quality) != 0)
+    quality = PLAYOS_QUALITY_BALANCED;
+/* LOW = <=30 fps, BALANCED = <=60 fps, HIGH = native refresh; see benchmarking.md */
 
 if (playos_device_has_capability("display.brightness"))
     playos_display_set_brightness(80);
 ```
 
-Do not poll sysfs/`playos_power_get_info()` every frame; cache at ~1 Hz or on lifecycle
-changes. `playos_power_request_profile()` is advisory and may be denied by thermal policy;
-respect the denial rather than retrying in a tight loop. Use
-`playos_device_has_capability()` for optional hardware features and `hdr_supported`/
-`playos_display_set_vsync()` only as documented.
+Poll the quality recommendation + display info at ≤1 Hz and cache both in game state
+(`playos_power_get_info()` is cached 1 s inside libplayos). `playos_power_get_quality_recommendation()`
+returns `LOW`/`BALANCED`/`HIGH` from the active profile, thermal state and battery level
+and is advisory — it never changes profile or display policy. `playos_power_request_profile()`
+is advisory and may be denied by thermal policy; respect the denial rather than retrying in
+a tight loop. Use `playos_device_has_capability()` for optional hardware features and
+`hdr_supported`/`playos_display_set_vsync()` only as documented.
 
 ## Logging and crash markers
 

@@ -72,7 +72,7 @@ Wayland backend; desktop stub builds report unsupported.
 
 | Symbol | Purpose |
 |---|---|
-| `playos_display_get_info` | Read `PlayOSDisplayInfo` (width/height/refresh/scale/orientation/HDR flag). |
+| `playos_display_get_info` | Read `PlayOSDisplayInfo` (width/height/refresh/scale/orientation/HDR flag). Uncached (sysfs/EDID per call); returns -1 and zeroes the struct when no DRM connector/EDID is available — cache the result and fall back to 60 Hz. |
 | `playos_display_set_vsync` | Request vsync preference (policy may override). |
 | `playos_display_get_brightness` | Read panel brightness 0..100. |
 | `playos_display_set_brightness` | Request panel brightness 0..100 (clamped). |
@@ -115,11 +115,21 @@ this header does not provide playback streams. Handle missing audio devices grac
 
 | Symbol | Purpose |
 |---|---|
-| `playos_power_get_info` | Read `PlayOSPowerInfo` (power state, battery %, thermal, temps, active profile). |
+| `playos_power_get_info` | Read `PlayOSPowerInfo` (power state, battery %, thermal, temps, active profile); best-effort with a 1 s cache and degraded defaults when sysfs is absent. |
+| `playos_power_get_quality_recommendation` | Deterministic `PlayOSGameQuality` (`PLAYOS_QUALITY_LOW`=0 / `BALANCED`=1 / `HIGH`=2) from the cached power snapshot; returns 0, or -1 for NULL `out`. Never changes system policy. |
 | `playos_power_request_profile` | Request `BALANCED`/`POWER_SAVE`/`PERFORMANCE` (thermal policy may deny). |
 
+`PlayOSGameQuality` is `min(profile base, thermal cap, battery cap)`:
+PERFORMANCE/BALANCED/POWER_SAVE → HIGH/BALANCED/LOW; NORMAL/WARM/HOT|CRITICAL cap at
+HIGH/BALANCED/LOW (invalid thermal fails safe to LOW; invalid profile falls back to
+BALANCED). On battery, ≤ `PLAYOS_QUALITY_BATTERY_LOW_PERCENT` (20%) caps LOW,
+21–`PLAYOS_QUALITY_BATTERY_MEDIUM_PERCENT` (40%) caps BALANCED, and >40% or an unknown /
+out-of-range percentage does not cap; non-battery states never cap. Pair it with the
+uncached `playos_display_get_info()` for a refresh-aware frame cap (see
+`benchmarking.md` and `cookbook.md`).
+
 Power/thermal state is advisory; respect thermal limits and avoid changing profile in a
-tight loop. Poll at a sensible cadence, not every frame.
+tight loop. Poll at a sensible cadence (~1 Hz), not every frame.
 
 ## `playos_logging.h` — structured logs and crash marker
 

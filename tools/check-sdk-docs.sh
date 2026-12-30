@@ -182,7 +182,7 @@ done
 # ── 4. Coverage markers (current stack, eight templates, SDL3/Meson/cloud) ────
 section "documentation coverage"
 for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSION' \
-           '0.9.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
+           '0.10.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
            'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' \
            'cloud-services.md' 'sdl3-porting.md' 'meson/playos-cross.ini.in' \
            '## playos CLI' 'playos build' 'playos new' 'playos doctor' \
@@ -231,11 +231,13 @@ for tok in 'raylib-2d-starter' 'cookbook.md' 'api-reference.md' 'troubleshooting
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'playos_lifecycle_poll' 'playos_storage_atomic_write' \
-           'playos_cloud_supported' 'playos_perf_frame' 'playos_input_request_text'; do
+           'playos_cloud_supported' 'playos_perf_frame' 'playos_input_request_text' \
+           'playos_power_get_quality_recommendation' 'PlayOSGameQuality'; do
     has_token docs/cookbook.md "$tok"
 done
 for tok in 'playos_store_icon_path' 'playos_input_get_controller_state' \
-           'playos_cloud_supported' 'playos_device_has_capability'; do
+           'playos_cloud_supported' 'playos_device_has_capability' \
+           'playos_power_get_quality_recommendation' 'PlayOSGameQuality'; do
     has_token docs/api-reference.md "$tok"
 done
 for tok in 'SDL3' 'C++' 'Rust' 'Zig' 'Godot' 'playos_sdl' 'game-window-contract.md'; do
@@ -397,7 +399,7 @@ fi
 SAMPLES="$ROOT/../playos-samples"
 if [ -d "$SAMPLES" ]; then
     need_file "$SAMPLES/sdk-reference/README.md"
-    has_token "$SAMPLES/sdk-reference/README.md" '2026-12-28'
+    has_token "$SAMPLES/sdk-reference/README.md" '2026-12-30'
     has_token "$SAMPLES/sdk-reference/README.md" 'scripts/build-device.sh'
     lacks_token "$SAMPLES/sdk-reference/README.md" '2026-09-22)'
     need_file "$SAMPLES/cloud-demo/README.md"

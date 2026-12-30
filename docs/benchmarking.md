@@ -36,6 +36,49 @@ Notes:
   with `PLAYOS_HAVE_PERF`/`PLAYOS_METRICS=1`; without metrics they are no-ops. When the sample
   does not emit records, devd falls back to the compositor's per-role `game` records.
 
+## Quality-aware pacing (Sprint 125)
+
+Games can poll the platform quality recommendation at ≤1 Hz and adapt workload/frame cap
+instead of guessing from raw temperatures:
+
+```c
+PlayOSGameQuality quality;
+PlayOSDisplayInfo disp;
+int have_display = 0;
+
+if (playos_power_get_quality_recommendation(&quality) != 0)
+    quality = PLAYOS_QUALITY_BALANCED;
+if (playos_display_get_info(&disp) == 0 && disp.refresh_rate >= 30.0f)
+    have_display = 1;
+
+static double quality_frame_cap_ms(PlayOSGameQuality q, const PlayOSDisplayInfo *d, int have_d)
+{
+    double hz = (have_d && d->refresh_rate >= 30.0f) ? (double)d->refresh_rate : 60.0;
+    if (hz > 120.0) hz = 120.0;
+    double native_ms = 1000.0 / hz;
+    if (q == PLAYOS_QUALITY_HIGH) return native_ms;
+    if (q == PLAYOS_QUALITY_BALANCED) return native_ms < 16.666 ? 16.666 : native_ms;
+    return native_ms < 33.333 ? 33.333 : native_ms; /* LOW: <=30 fps */
+}
+
+int fps = (int)(1000.0 / quality_frame_cap_ms(quality, &disp, have_display) + 0.5);
+SetTargetFPS(fps); /* call only when the tier or cached refresh changes */
+```
+
+- `playos_power_get_info()` is cached 1 s inside libplayos; derive the tier with
+  `playos_power_get_quality_recommendation()` and do not add another per-frame poll.
+- `playos_display_get_info()` is **uncached** (sysfs/EDID per call), zeroes the struct and
+  returns -1 without DRM: cache the `PlayOSDisplayInfo`/`have_display` state, refresh it at
+  ≤1 Hz (or on state changes), and fall back to 60 Hz when `have_display == 0` or
+  `refresh_rate < 30.0f`.
+- Tiers: `PLAYOS_QUALITY_LOW` ⇒ ≤30 fps cap (`33.333` ms min), `PLAYOS_QUALITY_BALANCED`
+  ⇒ ≤60 fps cap (`16.666` ms min), `PLAYOS_QUALITY_HIGH` ⇒ native refresh (clamped to
+  120 Hz). `sdk-reference` scales its particle workload 500/1000/2000 and shows
+  quality/profile/thermal/power/refresh/cap on the HUD; log context changes once per change.
+- Keep `PERF` measurements honest: record the active profile/power/quality context per
+  window and never compare across quality tiers; a tier change inside a window makes it a
+  transition sample. See `playos-spec/src/performance-metrics.md` §6.
+
 ## Suites
 
 Suites live in `playos-tools/tools/playos-dev/suites/` and are resolved by name, `name.json`, or
