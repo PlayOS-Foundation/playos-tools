@@ -279,6 +279,19 @@ class TestManifestValidation(unittest.TestCase):
             {"id": "a", "name": "A", "description": "d", "target": 0}])
         self.assertIn("invalid_cloud",
                       [e["code"] for e in manifest.validate_manifest(bad_ach)])
+        # S136: the validator requires the fields the cloud services require.
+        board_no_bounds = base_manifest(leaderboards=[
+            {"id": "high", "name": "High", "score_type": "integer", "order": "higher"}])
+        self.assertIn("invalid_cloud",
+                      [e["code"] for e in manifest.validate_manifest(board_no_bounds)])
+        ach_no_target = base_manifest(achievements=[
+            {"id": "a", "name": "A", "description": "d", "points": 10}])
+        self.assertIn("invalid_cloud",
+                      [e["code"] for e in manifest.validate_manifest(ach_no_target)])
+        ach_no_points = base_manifest(achievements=[
+            {"id": "a", "name": "A", "description": "d", "target": 1}])
+        self.assertIn("invalid_cloud",
+                      [e["code"] for e in manifest.validate_manifest(ach_no_points)])
 
     def test_installed_mode(self):
         with tempfile.TemporaryDirectory() as tmp:

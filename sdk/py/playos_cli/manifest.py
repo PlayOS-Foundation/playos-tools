@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "game-manifest-v1.json"
-SCHEMA_SHA256 = "447c150b9bdac475c995a7d26c132f9824964f81228b6e788cf802d7d1a2ec51"
+SCHEMA_SHA256 = "2da9659d95320322032bec8ed0d1dcf153a18191cb4ce4736c8c7272518ca93a"
 
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 SLUG_RE = re.compile(r"^[a-z0-9._-]{1,64}$")
@@ -189,7 +189,10 @@ def _validate_cloud(manifest, errors, err):
                     err("invalid_cloud", field + ".visibility",
                         f"leaderboard {bid!r}: visibility must be public or private")
                 for k in ("min", "max"):
-                    if k in b and not _is_number(b[k]):
+                    if k not in b:
+                        err("invalid_cloud", field + "." + k,
+                            f"leaderboard {bid!r}: {k} is required")
+                    elif not _is_number(b[k]):
                         err("invalid_cloud", field + "." + k,
                             f"leaderboard {bid!r}: {k} must be a number")
                 if _is_number(b.get("min")) and _is_number(b.get("max")) \
@@ -234,12 +237,18 @@ def _validate_cloud(manifest, errors, err):
                 if "hidden" in a and not isinstance(a["hidden"], bool):
                     err("invalid_cloud", field + ".hidden",
                         f"achievement {aid!r}: hidden must be a boolean")
-                if "points" in a:
+                if "points" not in a:
+                    err("invalid_cloud", field + ".points",
+                        f"achievement {aid!r}: points is required")
+                else:
                     p = a["points"]
                     if not _is_int(p) or p < 0 or p > 1000:
                         err("invalid_cloud", field + ".points",
                             f"achievement {aid!r}: points must be an integer 0..1000")
-                if "target" in a:
+                if "target" not in a:
+                    err("invalid_cloud", field + ".target",
+                        f"achievement {aid!r}: target is required")
+                else:
                     t = a["target"]
                     if not _is_number(t) or t <= 0:
                         err("invalid_cloud", field + ".target",

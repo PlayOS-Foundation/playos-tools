@@ -27,11 +27,11 @@ from playos_cli import ed25519, package, store  # noqa: E402
 from playos_cli.errors import CliError  # noqa: E402
 
 TEST_SEED_HEX = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
-GOLDEN_MERKLE = "d957e4fd75c88a194cc3fe7794c534c2ed351b552681f82d79e8c2ef16727695"
-GOLDEN_HEADER_SHA256 = "7b02237d7316a77e059a07e1df03b8d7aa80b0bc58c5f0fe57645c8ab72b2132"
-GOLDEN_PKG_SHA256 = "4223df38da7b8b3ad101ce0d442d7afe3a7cc5576d4d3f91f9d2d1d9e9f38c7f"
-GOLDEN_SIZE = 1735
-GOLDEN_HEADER_LEN = 1188
+GOLDEN_MERKLE = "a6b30d5277464fcc5b9f0bc4e10341eb250c65dbf2e52858a38e008c3cb35944"
+GOLDEN_HEADER_SHA256 = "d41d35d5ddc65227c5dbd0f92d8b5ca7680e9ee8ab49534b8679050fba4e2260"
+GOLDEN_PKG_SHA256 = "42545f2b8424baff7336929f2bb56a4a24847300526dbec8e2e0c9a703918d7b"
+GOLDEN_SIZE = 1757
+GOLDEN_HEADER_LEN = 1199
 GOLDEN_TEST_PUB_B64 = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
 GOLDEN_FILES = [
     {"path": "assets/icon.png", "size": 12,
@@ -40,8 +40,8 @@ GOLDEN_FILES = [
      "sha256": "306c6ca7407560340797866e077e053627ad409277d1b9da58106fce4cf717cb"},
     {"path": "data/hello.txt", "size": 6,
      "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"},
-    {"path": "manifest.json", "size": 436,
-     "sha256": "fd169a0e0d31d8e2efefb2cfb355402cc290c54f7c8ac94bf5e3bc422d62343f"},
+    {"path": "manifest.json", "size": 447,
+     "sha256": "2e48516e2629f96c2704779100dbb191992e01fefde747a3ca2ad7073ae0c0d2"},
 ]
 
 FIXTURE_MANIFEST = {
@@ -60,7 +60,8 @@ FIXTURE_MANIFEST = {
         {"id": "high", "name": "High score", "score_type": "integer",
          "order": "higher", "min": 0, "max": 1000}],
     "achievements": [
-        {"id": "first", "name": "First run", "description": "Finish", "points": 10}],
+        {"id": "first", "name": "First run", "description": "Finish",
+         "points": 10, "target": 1}],
 }
 
 

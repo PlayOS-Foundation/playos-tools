@@ -13,7 +13,8 @@ binding, issues short-lived service tickets and supplies the configured universe
 
 Declare boards and trophies in `manifest.json`; the SDK validator
 (`sdk/scripts/validate-manifest.py`) rejects malformed or duplicate definitions. IDs are
-immutable slugs `[a-z0-9._-]{1,64}` (at most 32 boards, 128 achievements).
+immutable slugs `[a-z0-9._-]{1,64}` (at most 32 boards, 128 achievements). Required per
+item: `min` and `max` on every leaderboard, `points` and `target` on every achievement.
 
 ```json
 {
@@ -31,21 +32,27 @@ immutable slugs `[a-z0-9._-]{1,64}` (at most 32 boards, 128 achievements).
     }
   ],
   "achievements": [
-    { "id": "first-run", "name": "First run", "description": "Finish a run", "points": 10 },
+    { "id": "first-run", "name": "First run", "description": "Finish a run", "points": 10, "target": 1 },
     { "id": "score-100", "name": "Century", "description": "Reach 100 points", "points": 25, "target": 100 }
   ]
 }
 ```
 
-Import the same definitions on the service side (`leaderboardd import-def
-manifest.json`, `achievementd import-def manifest.json`).
+Definitions are provisioned on the server from the published manifest: after publishing,
+the operator runs the catalog reconcile (`./scripts/sync-cloud-defs.sh` in the identity
+stack) or imports one manifest by hand with
+`leaderboardd import-def --tenant playos --title <game-id> --manifest <file>` (same for
+`achievementd`; the file must be mounted into the container). Until the definitions are
+imported, submissions return 404 `unknown_title` and every call falls back offline. The
+server defaults an omitted `points` to 0 and `target` to 1 for older published
+manifests; leaderboards have no bounds default.
 
 ## Game code
 
 All calls are local-first: the game's `saves/.playos/cloud/{leaderboards,achievements}.json`
 is updated atomically before any network request. Offline or unlinked play returns `0`
 with `"offline":true`/pending flags so the game keeps working; the next online call syncs
-the pending best score, unlocks and progress. Calls are bounded (write ≤ 2 s, read ≤ 5 s).
+the pending best score, unlocks and progress. Calls are bounded (write ≤ 10 s, read ≤ 10 s).
 
 ```c
 #include <playos/playos.h>
