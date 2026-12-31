@@ -60,9 +60,9 @@ section "required files"
 for f in README.md AGENTS.md .github/copilot-instructions.md \
          docs/sdk.md docs/graphics.md docs/sdl3-porting.md docs/cloud-services.md \
          docs/benchmarking.md docs/cookbook.md docs/api-reference.md \
-         docs/porting.md docs/ci.md docs/troubleshooting.md \
+         docs/porting.md docs/ci.md docs/troubleshooting.md docs/session.md \
          sdk/scripts/build-desktop.sh sdk/scripts/build-device.sh \
-         sdk/scripts/build-emulator.sh sdk/scripts/lib-meson-device.sh \
+         sdk/scripts/build-emulator.sh sdk/scripts/build-session.sh sdk/scripts/lib-meson-device.sh \
          sdk/scripts/smoke.sh sdk/scripts/test-playos-sdl.sh \
          sdk/scripts/validate-manifest.py sdk/scripts/validate-templates.sh \
          sdk/cmake/PlayOSShaders.cmake sdk/cmake/playos-toolchain.cmake \
@@ -82,6 +82,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/delta.py \
          sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
          sdk/py/playos_cli/device.py sdk/py/playos_cli/deploy.py \
+         sdk/py/playos_cli/session.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
          sdk/py/playos_cli/schemas/catalog-v1.json \
@@ -94,7 +95,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/tests/test_playos_publish_hosted.py sdk/tests/test_playos_check.py \
          sdk/tests/test_playos_workbench.py sdk/tests/test_playos_lock_sdk.py \
          sdk/tests/test_playos_s129.py \
-         sdk/tests/test_playos_s132.py \
+         sdk/tests/test_playos_s132.py sdk/tests/test_playos_session.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh sdk/scripts/check-ffi-starters.sh \
@@ -204,7 +205,8 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'doctor --verify-checksums' \
            '## Device deploy, run and log loop' 'playos deploy' 'playos logs' \
            'games_deploy' 'game_tar' 'playos-dev games deploy' \
-           '## Troubleshooting'; do
+           '## Troubleshooting' 'playos session' 'session.md' 'build-session.sh' \
+           'session_runtime' 'unsupported_profile' 'Sprint 135'; do
     has_token docs/sdk.md "$tok"
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
@@ -220,7 +222,8 @@ for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci i
            'check-ffi-starters.sh' \
            'playos pkg delta' 'playos pkg verify-delta' 'deltas.json' \
            'WSL2' 'ADR-0026' 'sdk-manifest.json' 'checksums.sha256' \
-           'validate-templates.sh' 'smoke.sh' 'playos deploy'; do
+           'validate-templates.sh' 'smoke.sh' 'playos deploy' 'WSLg' 'playos session' \
+           '--profile session' 'build-host-deps.sh' 'session.md'; do
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do
@@ -257,12 +260,20 @@ for tok in 'playos-ci' 'playos validate' 'playos check' 'playos test' 'playos ci
     has_token docs/ci.md "$tok"
 done
 for tok in 'PLAYOS_SDK' 'pkg-config' 'playos doctor' 'invalid_signature' \
-           'api-reference.md'; do
+           'api-reference.md' 'no_wayland_display' 'session_runtime_missing' \
+           'unsupported_profile' 'session.md'; do
     has_token docs/troubleshooting.md "$tok"
 done
 for tok in 'Mesa 26.3.2' 'kernel 7.4' 'SDL3 3.4.20' '16 raylib samples' \
-           'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake'; do
+           'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake' \
+           'build-session.sh' 'session.md' 'session' 'sdk/session'; do
     has_token docs/graphics.md "$tok"
+done
+for tok in 'playos session' 'WLR_WL_OUTPUTS' 'PLAYOS_SESSION_ROOT' \
+           'no_wayland_display' 'session_runtime_missing' 'WSL2' \
+           'desktop-session.md' 'ADR-0027' 'sdk/scripts/build-session.sh' \
+           'headless'; do
+    has_token docs/session.md "$tok"
 done
 lacks_token docs/graphics.md '26.1.6'
 for tok in 'playos_sdl' 'SDL3' 'sdl3-game' 'Taisei' 'ports/taisei'; do

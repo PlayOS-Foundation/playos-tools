@@ -274,6 +274,25 @@ if readelf -d "$GL_DESK_BIN" | grep -q 'libraylib'; then
     fail "gl-wsi-demo desktop binary links SDK raylib"
 fi
 
+# ── 3b. Sprint 135: session profile (host PlayOS-UI runtime), when the payload exists ──
+if [ -x "$SDK/session/bin/playos-session" ] && [ -f "$SDK/session/pkgconfig/raylib-playos.pc" ]; then
+    "$HERE/build-session.sh" "$SAMPLE" "$WORK/session"
+    SES_BIN="$WORK/session/bin/game"
+    [ -x "$SES_BIN" ] || SES_BIN="$WORK/session/game"
+    [ -x "$SES_BIN" ] || fail "session binary missing under $WORK/session"
+    if file "$SES_BIN" | grep -q 'ld-musl'; then
+        fail "session binary is unexpectedly musl-linked: $SES_BIN"
+    fi
+    file "$SES_BIN" | grep -q 'GNU/Linux' || fail "session binary is not host-linked: $SES_BIN"
+    readelf -d "$SES_BIN" | grep -q '\[libplayos.so' \
+        || fail "session binary missing NEEDED libplayos.so"
+    echo "smoke: session profile ok ($SES_BIN)"
+    SESSION_NOTE=", session"
+else
+    echo "smoke: PARKED session profile build (SDK session payload missing: run playos-refdistro/scripts/build-host-session.sh)" >&2
+    SESSION_NOTE=", session parked"
+fi
+
 # ── 4. starter templates ─────────────────────────────────────────────────────
 TEMPLATES_DIR="${PLAYOS_TEMPLATES_DIR:-$SDK/../templates}"
 [ -d "$TEMPLATES_DIR" ] || fail "templates directory missing: $TEMPLATES_DIR (set PLAYOS_TEMPLATES_DIR)"
@@ -283,5 +302,5 @@ TEMPLATES_DIR="${PLAYOS_TEMPLATES_DIR:-$SDK/../templates}"
 # ── 5. C++11 public-header compile/link/run (Sprint 95) ───────────────────────
 "$HERE/check-cpp-headers.sh" "$WORK/cpp-headers"
 
-echo "smoke: ok ($DEV_BIN, $DESK_BIN, $GL_DEV_BIN, $VK_DEV_BIN, $GL_DESK_BIN, sdl3-framework-smoke, templates, cpp-headers)"
+echo "smoke: ok ($DEV_BIN, $DESK_BIN, $GL_DEV_BIN, $VK_DEV_BIN, $GL_DESK_BIN, sdl3-framework-smoke, templates, cpp-headers)$SESSION_NOTE"
 

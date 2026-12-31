@@ -213,6 +213,25 @@ def run(sdk_root=None, templates_dir=None, env=None, which=None,
             "desktop SDL3 framework missing; run export-sdk.sh or install host "
             "sdl3 + playos-sdl pkg-config")
 
+    # Sprint 135: desktop-hosted session runtime payload + parent Wayland display
+    session_bin = sdk_root / "session" / "bin"
+    session_bins_present = all(
+        (session_bin / name).is_file()
+        for name in ("playos-session", "playos-compositor", "playos-shell"))
+    if session_bins_present:
+        add("session_runtime", True, False,
+            f"{session_bin} (playos-session, compositor, shell, overlay)")
+    else:
+        add("session_runtime", False, False,
+            "session payload missing; run playos-refdistro/scripts/build-host-session.sh "
+            "(needs /opt/playos-deps) or export-sdk.sh with host deps")
+    if env.get("WAYLAND_DISPLAY"):
+        add("session_display", True, False,
+            f"parent Wayland display {env.get('WAYLAND_DISPLAY')}")
+    else:
+        add("session_display", False, False,
+            "WAYLAND_DISPLAY not set (`playos session` needs a Wayland desktop or WSLg)")
+
     refdistro = resolve_refdistro_dir(sdk_root, env)
     add("refdistro", refdistro is not None, False,
         str(refdistro) if refdistro else

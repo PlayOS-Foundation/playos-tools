@@ -12,7 +12,7 @@ from .errors import CliError
 from .manifest import read_manifest, validate_manifest
 from .sdk_info import api_version_from_header, resolve_sdk_root
 
-PROFILES = ("device", "desktop", "emulator")
+PROFILES = ("device", "desktop", "emulator", "session")
 VARIANT_MAP = {
     "es3": ("raylib", "PLAYOS_RAYLIB_VARIANT"),
     "gl43": ("raylib", "PLAYOS_RAYLIB_VARIANT"),
@@ -83,13 +83,27 @@ def plan_build(project, profile, *, variant=None, build_dir=None, extra_args=Non
     host.require_supported(env=env)
     if profile not in PROFILES:
         raise CliError(f"unknown profile: {profile}", code="invalid_profile",
-                       exit_code=2, hint="profiles: device, desktop, emulator")
+                       exit_code=2,
+                       hint="profiles: device, desktop, emulator, session")
+
+    if profile == "session" and (
+            (project / "Cargo.toml").is_file()
+            or (project / "build.zig").is_file()):
+        raise CliError(
+            "the session profile is not available for Rust/Zig projects "
+            "(external Cargo/Zig toolchains)",
+            code="unsupported_profile", exit_code=2,
+            hint="use --profile desktop or --profile device; see "
+                 "sdk/scripts/check-ffi-starters.sh",
+        )
 
     build_system = detect_build_system(project)
 
     sdk_root = resolve_sdk_root(env)[0] if sdk_root is None else Path(sdk_root)
     if profile == "desktop":
         script = sdk_root / "scripts" / "build-desktop.sh"
+    elif profile == "session":
+        script = sdk_root / "scripts" / "build-session.sh"
     else:
         script = sdk_root / "scripts" / "build-device.sh"
     if not script.is_file():

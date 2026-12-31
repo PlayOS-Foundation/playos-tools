@@ -30,6 +30,18 @@ framework when present, and the host SDL3 desktop framework
 not a device ABI check. The device profile is musl (`ld-musl-x86_64.so.1`); raw/GL43
 verification happens on the device or emulator.
 
+Session SDK profile (Sprint 135): `build-session.sh` builds the same source for the
+desktop-hosted PlayOS session (`sdk/session` payload). Raylib projects link the host
+`PLATFORM_PLAYOS` framework via `sdk/session/pkgconfig` (`raylib-playos` ES3 default,
+`raylib-playos-gl43` for the GL 4.3 core variant); raw WSI templates (`gl-wsi`,
+`vulkan-wsi`) use host EGL/GLES/GL/Vulkan + Wayland pkg-config; `sdl3-game` uses the
+host SDL3 desktop framework (`sdk/frameworks/sdl3/desktop`). `session`,
+`raylib-game`, `raylib-2d-starter`, `cpp-game`, `sdl3-game`, `gl-wsi` and `vulkan-wsi`
+are covered; Rust/Zig starters return `unsupported_profile`. The game renders in the
+nested `playos-compositor` window (`PLAYOS_BACKEND=wayland`, `WLR_WL_OUTPUTS`) using the
+same PlayOS raylib backend and PlayOS Wayland protocol as the device; see
+[`session.md`](session.md).
+
 ## SDK access and host prerequisites
 
 - Core pkg-config: `playos`, `egl`, `glesv2`, `gl`, `vulkan`, `wayland-client`,

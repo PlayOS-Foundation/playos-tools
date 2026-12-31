@@ -186,6 +186,25 @@ def _launch_desktop(project, artifact, sdk_root, env, json_mode):
     return proc
 
 
+def _launch_session(project, artifact, sdk_root, env, json_mode):
+    from . import session as session_mod
+    session_mod.resolve_parent_display(env)
+    child_env = dict(env)
+    child_env["PLAYOS_SDK"] = str(sdk_root)
+    cli_bin = Path(sdk_root) / "bin" / "playos"
+    sink = sys.stderr if json_mode else subprocess.DEVNULL
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, str(cli_bin), "session", str(project),
+             "--no-build", "--launch"],
+            cwd=str(project), env=child_env, stdout=sink, stderr=sink,
+        )
+    except OSError as exc:
+        raise CliError(f"failed to launch the session: {exc}",
+                       code="run_failed", exit_code=1)
+    return proc
+
+
 def _device_deploy_launch(project, res, *, replace_running, sdk_root, env,
                           device_kwargs):
     workroot = tempfile.mkdtemp(prefix="playos-dev-")
@@ -218,7 +237,7 @@ def _build_summary(res):
 def _run_cycle(iteration_no, project, profile, *, variant, build_dir,
                replace_running, sdk_root, env, json_mode, device_kwargs,
                child_holder):
-    if profile == "desktop":
+    if profile in ("desktop", "session"):
         child_holder[0] = _stop_child(child_holder[0])
     res = build.run_build(project, profile, variant=variant,
                           build_dir=build_dir, sdk_root=sdk_root, env=env)
@@ -230,6 +249,15 @@ def _run_cycle(iteration_no, project, profile, *, variant, build_dir,
         child_holder[0] = proc
         out["run"] = {
             "profile": "desktop",
+            "artifact": res["artifact"],
+            "pid": proc.pid,
+        }
+    elif profile == "session":
+        proc = _launch_session(project, res["artifact"], sdk_root, env,
+                               json_mode)
+        child_holder[0] = proc
+        out["run"] = {
+            "profile": "session",
             "artifact": res["artifact"],
             "pid": proc.pid,
         }
@@ -245,11 +273,11 @@ def _run_cycle(iteration_no, project, profile, *, variant, build_dir,
 def run_dev(project, *, profile="desktop", variant=None, build_dir=None,
             debounce_ms=300, once=False, max_builds=0, replace_running=False,
             sdk_root=None, env=None, device_kwargs=None, json_mode=False):
-    """Watch-rebuild-relaunch loop for desktop or a dev device."""
+    """Watch-rebuild-relaunch loop for desktop, a hosted session or a dev device."""
     env = dict(os.environ if env is None else env)
-    if profile not in ("desktop", "device"):
+    if profile not in ("desktop", "session", "device"):
         raise CliError(f"unknown dev profile: {profile}", code="usage",
-                       exit_code=2, hint="profiles: desktop, device")
+                       exit_code=2, hint="profiles: desktop, session, device")
     try:
         debounce_s = max(0.0, float(debounce_ms) / 1000.0)
         limit = int(max_builds or 0)

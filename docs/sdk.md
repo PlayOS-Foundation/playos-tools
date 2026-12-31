@@ -36,11 +36,12 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Contract checks (read-only) | `"$PLAYOS_SDK/bin/playos" check my-game --json` |
 | Install/activate a standalone SDK | `"$PLAYOS_SDK/bin/playos" sdk install 0.3.52` / `sdk use 0.3.52` |
 | Refresh the project lockfile | `"$PLAYOS_SDK/bin/playos" lock update my-game` |
-| Build for a profile | `"$PLAYOS_SDK/bin/playos" build my-game --profile device` |
-| Run desktop / emulator | `"$PLAYOS_SDK/bin/playos" run my-game --profile desktop` |
+| Build for a profile | `"$PLAYOS_SDK/bin/playos" build my-game --profile device` (or `desktop`, `emulator`, `session`) |
+| Run desktop / emulator / session | `"$PLAYOS_SDK/bin/playos" run my-game --profile desktop` / `session` |
+| Start the desktop-hosted PlayOS session | `"$PLAYOS_SDK/bin/playos" session my-game --launch` |
 | Test (validate + check + build) | `"$PLAYOS_SDK/bin/playos" test my-game --report report.json` |
 | Generate CI workflow | `"$PLAYOS_SDK/bin/playos" ci init my-game` |
-| Watch / iterate (desktop or dev device) | `"$PLAYOS_SDK/bin/playos" dev my-game --profile desktop` / `--profile device --host <ally-ip>` |
+| Watch / iterate (desktop, session or dev device) | `"$PLAYOS_SDK/bin/playos" dev my-game --profile desktop` / `--profile session` / `--profile device --host <ally-ip>` |
 | Profile / bench / crash a dev device | `"$PLAYOS_SDK/bin/playos" profile --host <ally-ip>` / `bench` / `crash` |
 | Check SDK/host health | `"$PLAYOS_SDK/bin/playos" doctor --json` |
 | SDK info | `"$PLAYOS_SDK/bin/playos" sdk info --json` |
@@ -52,6 +53,7 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Publish to a hosted API-first store (Sprint 117) | `"$PLAYOS_SDK/bin/playos" publish --store https://store.playos.dev --token "$TOKEN" my-game.gpk --json` |
 | Build a device (musl) binary | `"$PLAYOS_SDK/scripts/build-device.sh" my-game` |
 | Build a desktop (host) binary | `"$PLAYOS_SDK/scripts/build-desktop.sh" my-game` |
+| Build a session (host, real PlayOS UI) binary | `"$PLAYOS_SDK/scripts/build-session.sh" my-game` |
 | Build and boot in QEMU | `"$PLAYOS_SDK/scripts/build-emulator.sh" my-game` |
 | Validate one manifest | `python3 "$PLAYOS_SDK/scripts/validate-manifest.py" my-game/manifest.json my-game` |
 | Validate all eight templates | `"$PLAYOS_SDK/scripts/validate-templates.sh"` |
@@ -61,6 +63,7 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Doc/path/skill truth check | `tools/check-sdk-docs.sh` (from `playos-tools`) |
 | Standalone bundle quickstart | [`quickstart.md`](quickstart.md) |
 | Task recipes / API reference | [`cookbook.md`](cookbook.md) / [`api-reference.md`](api-reference.md) |
+| Desktop-hosted PlayOS session | [`session.md`](session.md) |
 | CI workflow / troubleshooting / porting | [`ci.md`](ci.md) / [`troubleshooting.md`](troubleshooting.md) / [`porting.md`](porting.md) |
 | Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|raylib-2d-starter\|cpp-game\|sdl3-game\|rust-game\|zig-game>` |
 
@@ -71,7 +74,8 @@ test reports and CI workflow generation (Sprint 122), the developer workbench (`
 `profile`/`bench`/`crash`, emulator fetch and MCP parity, Sprint 123), project lockfile,
 verified SDK manager/cache and the Linux/WSL2 host matrix (Sprint 128), the Raylib and SDL3
 starter expansion (Sprint 129), the commands above, the eight templates, the richer
-`raylib-2d-starter`, cookbook/API-reference/troubleshooting/CI/porting docs (Sprint 95),
+`raylib-2d-starter`, the desktop-hosted PlayOS session (`playos session`, `session`
+profile, Sprint 135), cookbook/API-reference/troubleshooting/CI/porting docs (Sprint 95),
 and the engine-agnostic SDK scripts. The on-device Store client/worker and Shell Store
 screens are S24/S119/S121. Future SDK follow-up sprints (S125/S124 hardware, S126/S127,
 etc.) are specified in `playos-spec/src/sprints/roadmap.md` and are **not yet available**;
@@ -97,27 +101,32 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos templates list [--json]` | template ids, descriptions, variants, profiles and required files |
 | `playos new <template> <dir> [--id ID] [--name NAME] [--version VER] [--description TEXT] [--force] [--json]` | copy a canonical template, substitute manifest identity/README id+name, validate the result; refuses a non-empty target unless `--force`; default id = target directory name |
 | `playos validate [dir] [--installed] [--json]` | validate `manifest.json` (bundled `game-manifest-v1` schema: required fields, types, safe id, relative paths, icon existence, cloud arrays, `api_version` ≤ SDK `PLAYOS_API_VERSION`); `--installed` also checks id == directory name and the payload executable |
-| `playos build [dir] --profile device\|desktop\|emulator [--variant V] [--build-dir DIR] [--json] [-- cmake args]` | delegate to `sdk/scripts/build-{device,desktop}.sh` with an explicit build dir; report artifact, ABI (`musl`/`glibc`), warnings; `emulator` is build-only (no QEMU boot) |
-| `playos run [dir] --profile desktop\|emulator\|device [--build\|--no-build] [--timeout S] [--lines N] [--host HOST] [--replace-running] [--display MODE] [--gamepad DEV] [--keep] [--json]` | desktop runs the built binary from the project cwd (needs a display); emulator stages `game-payload` and delegates to `emulator-run.sh` (resolves `PLAYOS_EMULATOR_IMAGE` → `PLAYOS_REFDISTRO` → cached fetch payload → sibling refdistro); device builds/deploys to a dev device, launches via devd and follows logs for `--timeout` seconds (`0` = return after launch) |
+| `playos build [dir] --profile device\|desktop\|emulator\|session [--variant V] [--build-dir DIR] [--json] [-- cmake args]` | delegate to `sdk/scripts/build-{device,desktop,session}.sh` with an explicit build dir; report artifact, ABI (`musl`/`glibc`), warnings; `emulator` is build-only (no QEMU boot); `session` builds the host PlayOS-UI profile (Rust/Zig return `unsupported_profile`) |
+| `playos session [dir] [--size WxH] [--no-overlay] [--overlay PATH] [--launch] [--timeout S] [--build\|--no-build] [--json]` | start the desktop-hosted PlayOS session: `playos-session` + nested `playos-compositor` (`WAYLAND_DISPLAY` parent required; `WLR_WL_OUTPUTS=PlayOS:WxH`) + `playos-shell` + overlay; stages the project under `$PLAYOS_SESSION_ROOT/data/games/<id>`; `--launch` sends `LaunchGame`; JSON reports roots, size, pids and exit codes (Sprint 135; see `session.md`) |
+| `playos run [dir] --profile desktop\|emulator\|device\|session [--build\|--no-build] [--timeout S] [--lines N] [--host HOST] [--replace-running] [--display MODE] [--gamepad DEV] [--keep] [--json]` | desktop runs the built binary from the project cwd (needs a display); session starts the desktop-hosted PlayOS session with the staged game; emulator stages `game-payload` and delegates to `emulator-run.sh` (resolves `PLAYOS_EMULATOR_IMAGE` → `PLAYOS_REFDISTRO` → cached fetch payload → sibling refdistro); device builds/deploys to a dev device, launches via devd and follows logs for `--timeout` seconds (`0` = return after launch) |
 | `playos deploy <project\|file.gpk> [--host HOST] [--direct --port P] [--token T] [--key PUB] [--build\|--no-build] [--variant V] [--build-dir DIR] [--replace-running] [--json]` | dev image only: stage the project (or verify + extract a `.gpk`) into a ustar, push `game_tar`, call devd `games_deploy` (atomic `/data/games/<id>` install); SSH tunnel + per-boot token by default |
 | `playos logs <id> --profile device [--lines N] [--follow] [--level L] [--grep TEXT] [--since-boot] [--host HOST] [--json]` | show or follow a game's log (`/data/log/game-<id>-stderr.log` via devd `logs`); `--follow` streams lines until Ctrl-C |
-| `playos dev [dir] --profile desktop\|device [--variant V] [--build-dir DIR] [--debounce-ms MS] [--once] [--max-builds N] [--host HOST] [--replace-running] [--json]` | watch-validate-build-run loop (Sprint 123): polls project files (ignores `.git`, `build*`, `dist`, `out`, `cmake-build*`, `__pycache__`, `*.pyc`, `*.gpk`, `.playos-*`), debounces changes (default 300 ms), builds once per quiet period and relaunches desktop or deploy/launch on a dev device (`--replace-running` is explicit); Ctrl-C stops cleanly; `--json` emits one final object with `iterations[]` |
+| `playos dev [dir] --profile desktop\|session\|device [--variant V] [--build-dir DIR] [--debounce-ms MS] [--once] [--max-builds N] [--host HOST] [--replace-running] [--json]` | watch-validate-build-run loop (Sprint 123): polls project files (ignores `.git`, `build*`, `dist`, `out`, `cmake-build*`, `__pycache__`, `*.pyc`, `*.gpk`, `.playos-*`), debounces changes (default 300 ms), builds once per quiet period and relaunches desktop, restarts the hosted session, or deploy/launch on a dev device (`--replace-running` is explicit); Ctrl-C stops cleanly; `--json` emits one final object with `iterations[]` |
 | `playos profile [--seconds S] [--target T]... [--label L] [--out FILE] [--csv FILE] [--host HOST] [--json]` | dev device only: capture a cross-role profile through devd `profile`; targets `shell\|game\|overlay\|game:<id>` (default all), seconds 1–300 (default 10), returns devd fields verbatim plus `ok`/`command`, optional report downloads |
 | `playos bench [--duration-ms N] [--target T] [--host HOST] [--json]` | dev device only: devd `bench` over a bounded window (default 2000 ms/shell); returns devd fields plus `ok`/`command` |
 | `playos crash [--lines N] [--host HOST] [--json]` | dev device only: devd `crashes` triage (dmesg 10–500 lines, default 200; coredumps; service log context); returns devd fields plus `ok`/`command` |
 | `playos check [dir] [--report FILE] [--json]` | read-only game contract checks (Sprint 122): manifest, assets, executable/build-system rule, safe paths, package hygiene, secrets, forbidden runtime access, SDK API compatibility; exit `1` only on error-severity failures (`warning` never fails) |
-| `playos test [dir] [--variant V] [--profile P]... [--report FILE] [--runtime] [--runtime-timeout S] [--json]` | run `check` then build the supported profiles (default: device + desktop) and report `static`/`build`/`host`/`device` tiers; `--report` writes `playos-test-report-v1`; `--runtime` runs an opt-in bounded desktop probe (timeout pass, missing display `parked`); legacy `manifest`/`profiles_tested`/`results` fields are preserved |
+| `playos test [dir] [--variant V] [--profile P]... [--report FILE] [--runtime] [--runtime-timeout S] [--json]` | run `check` then build the supported profiles (default: device + desktop; `--profile session` builds the session profile) and report `static`/`build`/`host`/`device` tiers; `--report` writes `playos-test-report-v1`; `--runtime` runs an opt-in bounded desktop probe (timeout pass, missing display `parked`); legacy `manifest`/`profiles_tested`/`results` fields are preserved |
 | `playos ci init [dir] [--provider github] [--sdk-version VERSION] [--force] [--json]` | write a working GitHub Actions workflow at `.github/workflows/playos-ci.yml` (doctor/sdk info/validate/check/test/package verify with SDK-bundle download); idempotent, refuses non-generated files unless `--force`, contains no secrets |
-| `playos doctor [--project DIR] [--verify-checksums] [--json]` | read-only SDK + host prerequisite checks (host platform/Python, toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, `sdl3_desktop`, refdistro/emulator image); `--project` adds `project_lock` compatibility |
+| `playos doctor [--project DIR] [--verify-checksums] [--json]` | read-only SDK + host prerequisite checks (host platform/Python, toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, `sdl3_desktop`, `session_runtime`/`session_display`, refdistro/emulator image); `--project` adds `project_lock` compatibility |
 
 **Template/profile matrix:** device = all eight templates (`gl-wsi`, `raylib-game`,
 `raylib-2d-starter`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`);
 desktop = all except the external-toolchain Rust/Zig starters (`gl-wsi`, `raylib-game`,
 `raylib-2d-starter`, `cpp-game`, `vulkan-wsi` via CMake; `sdl3-game` via Meson with the
-host SDL3 desktop framework); emulator build = all CMake/Meson templates (device build),
+host SDL3 desktop framework); session = the same set as desktop against the host session
+runtime payload (`sdk/session`: real compositor/shell/overlay + host libplayos/raylib),
+`gl-wsi`/`vulkan-wsi` using host WSI pkg-config, `sdl3-game` using the host SDL3 desktop
+framework; emulator build = all CMake/Meson templates (device build),
 emulator run needs `PLAYOS_EMULATOR_IMAGE`, a `PLAYOS_REFDISTRO` checkout, or a cached
 payload from `playos sdk fetch-emulator`. `rust-game`/`zig-game` build with external
-`cargo`/`zig`; `playos build`/`test` report `unsupported_build_system` for them.
+`cargo`/`zig`; `playos build`/`test` report `unsupported_build_system` for them, and
+`--profile session` reports `unsupported_profile` for them.
 
 **Variants:** `--variant` maps to CMake arguments validated against the project's
 `CMakeLists.txt` — `es3`/`gl43` → `-DPLAYOS_RAYLIB_VARIANT=…` (raylib-game,

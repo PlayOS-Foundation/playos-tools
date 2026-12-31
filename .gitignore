@@ -435,6 +435,7 @@ FodyWeavers.xsd
 sdk/toolchain/
 sdk/lib/
 sdk/include/
+sdk/session/
 sdk/desktop/
 sdk/frameworks/
 sdk/share/

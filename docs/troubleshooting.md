@@ -46,6 +46,20 @@ longer explanations and exact checks.
 | Cloud calls return `-ENOTSUP`/offline | Desktop/unlinked account transport or offline | expected local-first behavior; local bests/unlocks still record; test on linked device for live sync. |
 | `PLAYOS_METRICS=1` produces no PERF lines | `playos_perf.h` not compiled in/enabled, or no rendered frames | define `PLAYOS_PERF_IMPLEMENTATION` in one TU, add `PLAYOS_HAVE_PERF` include path, call `playos_perf_frame` per rendered frame, check stderr. |
 
+## Desktop-hosted session (Sprint 135)
+
+See [`session.md`](session.md) for the full session guide.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `no_wayland_display` | parent `WAYLAND_DISPLAY` unset | run from a Wayland desktop/WSLg or start a headless Weston (`XDG_RUNTIME_DIR=… weston --backend=headless-backend.so`). |
+| `session_runtime_missing` | `sdk/session` payload not built | run `playos-refdistro/scripts/build-host-session.sh` (needs `/opt/playos-deps` from `build-host-deps.sh`); `export-sdk.sh` skips it without host deps. |
+| `compositor_start_failed` | nested Wayland backend could not start | read `$PLAYOS_SESSION_ROOT/data/log/compositor.log`; check host Mesa/EGL and wayland deps; WSLg/Mesa d3d12 may need a real Linux desktop. |
+| `NO gamepad found` in shell log | no readable `/dev/input/event*` gamepad | add the user to the `input` group or attach a gamepad; there is no keyboard forwarding (uinput pad helper parked). |
+| Store shows `No store sources configured`; Network `Offline` | expected in a session | no store worker/network daemon runs; device-only requests return typed `unsupported`. |
+| Rust/Zig project `unsupported_profile` for session | external Cargo/Zig toolchains | use `--profile desktop` or `--profile device`. |
+| Game still runs the old binary after editing | session stages `build-session/` | rebuild with `playos build --profile session` (or use `playos dev --profile session`). |
+
 ## Device deploy / devd
 
 | Symptom | Cause | Fix |

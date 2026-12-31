@@ -71,6 +71,21 @@ Ally). Native Windows/macOS host builds are unsupported and fail with `unsupport
 guidance; see `playos-spec/src/adr/ADR-0026-sdk-host-support-matrix.md`.
 See [`troubleshooting.md`](troubleshooting.md) if `doctor` reports a missing tool.
 
+**WSL2 + WSLg session (Sprint 135):** inside WSL2 Ubuntu x86_64, build the host dependency
+stack (`playos-refdistro/scripts/build-host-deps.sh`), export the SDK so
+`sdk/session/` exists (`playos-refdistro/scripts/export-sdk.sh`, or
+`PLAYOS_EXPORT_SESSION=1`), then run the real PlayOS session on WSLg's
+`WAYLAND_DISPLAY=wayland-0`:
+
+```sh
+playos build ~/playos-games/my-game --profile session
+playos session ~/playos-games/my-game --no-build --launch --size 1280x720
+```
+
+`playos doctor` reports `session_runtime`/`session_display`. Keep project paths under
+`~/` (not `/mnt/c`); WSLg uses software rendering and `/dev/input` is usually absent (no
+controller/keyboard-pad input; see [`session.md`](session.md)).
+
 ## 2. Create and validate a project
 
 The richer starter exercises lifecycle, controller input, atomic saves/cache, audio,

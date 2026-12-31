@@ -12,6 +12,7 @@
 #   raylib-2d-starter device ES3, device GL43, desktop (+ assets)
 #   cpp-game     device ES3, device GL43, desktop (C++17 + Raylib)
 #   sdl3-game    device + desktop (Meson + SDK SDL3/playos-sdl; no CMakeLists.txt)
+#   session      raylib-game es3/gl43, gl-wsi, sdl3-game when sdk/session is exported
 #   rust-game / zig-game: manifest/required files only (check-ffi-starters.sh compiles them)
 set -eu
 
@@ -322,4 +323,42 @@ if readelf -d "$BIN" 2>/dev/null | grep -q 'libplayos_sdl'; then
 fi
 ok "sdl3-game desktop (Meson + SDK host SDL3)"
 
-echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, raylib-2d-starter es3/gl43/desktop, cpp-game es3/gl43/desktop, sdl3-game device/desktop)"
+# 9. Sprint 135: session profile (host PlayOS-UI runtime) when the payload is exported.
+if [ -x "$SDK/session/bin/playos-session" ] && [ -f "$SDK/session/pkgconfig/raylib-playos.pc" ]; then
+    SRC="$TEMPLATES/raylib-game"
+    run_build "$WORK/raylib-session-es3.log" "$HERE/build-session.sh" "$SRC" "$WORK/raylib-session-es3"
+    BIN=$(find_bin "$WORK/raylib-session-es3")
+    check_host "$BIN" "raylib-game session es3"
+    needed_has "$BIN" "libraylib.so"
+    needed_has "$BIN" "libplayos.so"
+    needed_not "$BIN" "libraylib-gl43" "raylib-game session es3"
+    ok "raylib-game session es3"
+
+    run_build "$WORK/raylib-session-gl43.log" "$HERE/build-session.sh" "$SRC" "$WORK/raylib-session-gl43" -DPLAYOS_RAYLIB_VARIANT=gl43
+    BIN=$(find_bin "$WORK/raylib-session-gl43")
+    check_host "$BIN" "raylib-game session gl43"
+    needed_has "$BIN" "libraylib-gl43.so"
+    needed_has "$BIN" "libplayos.so"
+    ok "raylib-game session gl43"
+
+    SRC="$TEMPLATES/gl-wsi"
+    run_build "$WORK/gl-session.log" "$HERE/build-session.sh" "$SRC" "$WORK/gl-session"
+    BIN=$(find_bin "$WORK/gl-session")
+    check_host "$BIN" "gl-wsi session"
+    needed_not "$BIN" "libraylib" "gl-wsi session"
+    ok "gl-wsi session"
+
+    SRC="$TEMPLATES/sdl3-game"
+    run_build "$WORK/sdl3-session.log" "$HERE/build-session.sh" "$SRC" "$WORK/sdl3-session"
+    BIN=$(find_bin "$WORK/sdl3-session")
+    check_host "$BIN" "sdl3-game session"
+    needed_has "$BIN" "libSDL3.so.0"
+    needed_not "$BIN" "libraylib" "sdl3-game session"
+    ok "sdl3-game session"
+    SESSION_NOTE=", session raylib es3/gl43/gl-wsi/sdl3"
+else
+    echo "templates: PARKED session profile (SDK session payload missing: run playos-refdistro/scripts/build-host-session.sh)" >&2
+    SESSION_NOTE=", session parked (no payload)"
+fi
+
+echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, raylib-2d-starter es3/gl43/desktop, cpp-game es3/gl43/desktop, sdl3-game device/desktop)$SESSION_NOTE"

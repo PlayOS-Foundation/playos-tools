@@ -11,7 +11,7 @@ import subprocess
 
 from . import (__version__, auth, build, check, ci_init, delta, deploy, doctor, emulator,
                host, lock, manifest, package, run, sdk_info, sdk_manager,
-               store, templates, workbench)
+               session as session_mod, store, templates, workbench)
 from .errors import CliError
 
 _JSON_MODE = False
@@ -77,7 +77,7 @@ def build_parser():
     parser = PlayOSArgumentParser(
         prog="playos",
         description="PlayOS SDK project lifecycle CLI (templates, new, validate, check, "
-                    "build, run, dev, deploy, logs, profile, bench, crash, test, ci, "
+                    "build, run, session, dev, deploy, logs, profile, bench, crash, test, ci, "
                     "doctor, sdk info/fetch-emulator, pkg, store, auth, publish).",
     )
     parser.add_argument("--version", action="version", version=f"playos {__version__}")
@@ -115,17 +115,17 @@ def build_parser():
     _add_json(p_check)
 
     # build
-    p_build = sub.add_parser("build", help="build for device, desktop or emulator (build-only)")
+    p_build = sub.add_parser("build", help="build for device, desktop, emulator or session (build-only)")
     p_build.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
-    p_build.add_argument("--profile", required=True, help="device, desktop or emulator")
+    p_build.add_argument("--profile", required=True, help="device, desktop, emulator or session")
     p_build.add_argument("--variant", help="gles3, gl46 (gl-wsi) or es3, gl43 (raylib-game/raylib-2d-starter)")
     p_build.add_argument("--build-dir", help="build directory (default: <project>/build-<profile>)")
     _add_json(p_build)
 
     # run
-    p_run = sub.add_parser("run", help="run a built project on desktop, emulator or a dev device")
+    p_run = sub.add_parser("run", help="run a built project on desktop, emulator, a dev device or a hosted session")
     p_run.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
-    p_run.add_argument("--profile", required=True, help="desktop, emulator or device")
+    p_run.add_argument("--profile", required=True, help="desktop, emulator, device or session")
     p_run.add_argument("--variant", help="build variant when building")
     p_run.add_argument("--build-dir", help="build directory")
     grp = p_run.add_mutually_exclusive_group()
@@ -139,6 +139,30 @@ def build_parser():
                        help="device: log lines to keep/tail (default 50)")
     _add_device_args(p_run, replace=True)
     _add_json(p_run)
+
+    # session (Sprint 135): desktop-hosted PlayOS session
+    p_session = sub.add_parser(
+        "session",
+        help="start the desktop-hosted PlayOS session (compositor + shell + overlay)")
+    p_session.add_argument("dir", nargs="?", default=None,
+                           help="optional project directory to stage (and launch with --launch)")
+    p_session.add_argument("--variant", help="build variant when building")
+    p_session.add_argument("--build-dir", help="build directory")
+    grp = p_session.add_mutually_exclusive_group()
+    grp.add_argument("--build", action="store_true",
+                     help="build the session profile first (default when dir is given)")
+    grp.add_argument("--no-build", action="store_true",
+                     help="use the existing session build")
+    p_session.add_argument("--size", default=session_mod.DEFAULT_SIZE,
+                           help="nested window size WxH (default 1280x720)")
+    p_session.add_argument("--no-overlay", action="store_true",
+                           help="do not start the overlay (no on-screen keyboard)")
+    p_session.add_argument("--overlay", help="path to the playos-overlay binary")
+    p_session.add_argument("--launch", action="store_true",
+                           help="launch the staged project right away")
+    p_session.add_argument("--timeout",
+                           help="exit after N seconds (default: run until closed)")
+    _add_json(p_session)
 
     # deploy / logs (Sprint 94: dev device only)
     p_deploy = sub.add_parser("deploy", help="deploy a project or verified .gpk to a dev device")
@@ -160,10 +184,10 @@ def build_parser():
     _add_json(p_logs)
 
     # dev / profile / bench / crash (Sprint 123 workbench)
-    p_dev = sub.add_parser("dev", help="watch, rebuild and relaunch a project (desktop or dev device)")
+    p_dev = sub.add_parser("dev", help="watch, rebuild and relaunch a project (desktop, session or dev device)")
     p_dev.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
-    p_dev.add_argument("--profile", required=True, choices=["desktop", "device"],
-                       help="desktop preview or dev device cycle")
+    p_dev.add_argument("--profile", required=True, choices=["desktop", "session", "device"],
+                       help="desktop preview, hosted session or dev device cycle")
     p_dev.add_argument("--variant", help="build variant when building")
     p_dev.add_argument("--build-dir", help="build directory")
     p_dev.add_argument("--debounce-ms", type=float, default=300.0,
@@ -206,7 +230,7 @@ def build_parser():
     p_test.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
     p_test.add_argument("--variant", help="build variant")
     p_test.add_argument("--profile", action="append", dest="profiles",
-                        choices=["device", "desktop", "emulator"],
+                        choices=["device", "desktop", "emulator", "session"],
                         help="profile to build (repeatable; default device+desktop)")
     p_test.add_argument("--report", help="write playos-test-report-v1 JSON report to FILE")
     p_test.add_argument("--runtime", action="store_true",
@@ -714,11 +738,30 @@ def cmd_build(args, env):
 
 def cmd_run(args, env):
     profile = args.profile
-    if profile not in ("desktop", "emulator", "device"):
+    if profile not in ("desktop", "emulator", "device", "session"):
         raise CliError(f"unknown run profile: {profile}", code="invalid_profile",
                        exit_code=EXIT_USAGE,
-                       hint="profiles: desktop, emulator, device")
+                       hint="profiles: desktop, emulator, device, session")
     build_first = not args.no_build
+    if profile == "session":
+        timeout = None
+        if args.timeout is not None:
+            try:
+                timeout = float(args.timeout)
+            except ValueError:
+                raise CliError("--timeout must be seconds", code="usage",
+                               exit_code=EXIT_USAGE)
+        payload = session_mod.run_session(
+            args.dir, build_first=build_first, variant=args.variant,
+            build_dir=args.build_dir, extra_args=args.extra, env=env,
+            timeout=timeout, launch=True, json_mode=args.as_json,
+        )
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"ran session: {payload.get('game_id')} "
+                  f"(root {payload['session_root']})")
+        return EXIT_OK if payload.get("ok") else EXIT_FAILURE
     if profile == "device":
         timeout = 10.0
         if args.timeout is not None:
@@ -768,6 +811,33 @@ def cmd_run(args, env):
         print(f"ran {payload['profile']}: {payload['artifact']} "
               f"(exit {payload['exit_code']})")
     return EXIT_OK
+
+
+def cmd_session(args, env):
+    timeout = None
+    if args.timeout is not None:
+        try:
+            timeout = float(args.timeout)
+        except ValueError:
+            raise CliError("--timeout must be seconds", code="usage",
+                           exit_code=EXIT_USAGE)
+    build_first = bool(args.dir) and not args.no_build
+    payload = session_mod.run_session(
+        args.dir, build_first=build_first, variant=args.variant,
+        build_dir=args.build_dir, extra_args=args.extra, env=env,
+        timeout=timeout, size=args.size, no_overlay=args.no_overlay,
+        overlay=args.overlay, launch=args.launch or bool(args.dir) and args.launch,
+        json_mode=args.as_json,
+    )
+    if args.as_json:
+        _json_out(payload)
+    else:
+        print(f"playos session: root {payload['session_root']} "
+              f"display {payload['display']} size {payload['size']}"
+              + (f" game {payload['game_id']}" if payload.get("game_id") else ""))
+        if payload.get("launched"):
+            print("launched: yes")
+    return EXIT_OK if payload.get("ok") else EXIT_FAILURE
 
 
 def cmd_deploy(args, env):
@@ -1446,6 +1516,8 @@ def main(argv=None):
             return cmd_build(args, env)
         if args.command == "run":
             return cmd_run(args, env)
+        if args.command == "session":
+            return cmd_session(args, env)
         if args.command == "deploy":
             return cmd_deploy(args, env)
         if args.command == "logs":
