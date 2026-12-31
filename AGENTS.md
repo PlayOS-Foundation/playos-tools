@@ -105,7 +105,7 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned (future SDK sprints) — not implemented
 
-- S127 cloud saves; optional S130/S131. See
+- optional S130/S131. See
   `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
   S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch), S124
   (controller info/hotplug/haptics, libplayos 0.11.0/minor 11,
@@ -113,8 +113,9 @@ package format) is specified in `playos-spec`; this repository implements the to
   S125 (power/thermal/display-aware runtime,
   `playos_power_get_quality_recommendation()`), S126 (publisher onboarding/CLI auth/release
   channels, `playos auth` + `playos publish --channel/--release-notes-file/--category`),
-  S128 (lockfile/SDK manager/host matrix) and S129 (Raylib and SDL3 starter expansion)
-  are implemented and tested.
+  S127 (cloud save slots, libplayos 0.12.0/minor 12, `playos_cloud_save_*`,
+  `cloud-demo` 1.0.2), S128 (lockfile/SDK manager/host matrix) and S129 (Raylib and SDL3
+  starter expansion) are implemented and tested.
 
 ## Golden rules
 

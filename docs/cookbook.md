@@ -338,6 +338,33 @@ if (playos_cloud_supported()) {
 }
 ```
 
+```c
+/* Versioned cloud saves (S127): slot payloads up to PLAYOS_CLOUD_SAVE_MAX_BYTES. */
+static const char kSave[] = "checkpoint-data";
+char *json = NULL;
+size_t len = 0;
+int rc = playos_cloud_save_upload("autosave", kSave, sizeof(kSave) - 1, &json, &len);
+if (rc == -EEXIST && json) {
+    /* Conflict: local payload is preserved; download to fetch server copy, merge, retry. */
+}
+free(json);
+json = NULL;
+if (playos_cloud_save_download("autosave", &json, &len) == 0) {
+    /* JSON carries metadata + payload_base64 (+ previous_local_base64 on conflict). */
+}
+free(json);
+json = NULL;
+(void)playos_cloud_save_list("auto", &json, &len);   /* local flags: pending/conflict */
+free(json);
+(void)playos_cloud_save_sync(NULL, NULL);            /* flush queued uploads/deletes */
+(void)playos_cloud_save_delete("autosave");          /* 409 -> -EEXIST */
+```
+
+Save slots are local-first under `<saves>/.playos/cloud/saves/`; upload/list/delete/sync
+return 0 with `"offline":true`/`"pending":true` when offline or unlinked, and `PUT`
+never overwrites a stale `base_version` (409 conflict). Call saves at save/load points,
+not in the render loop; `PLAYOS_CLOUD_SAVE_MAX_BYTES` is 4 MiB per slot and 32 slots.
+
 See [`cloud-services.md`](cloud-services.md) for the manifest schema, local queue,
 return codes and trusted-shell APIs. Keep calls out of startup/render hot paths; use
 bounded explicit calls and continue on offline/`-ENOTSUP` results.

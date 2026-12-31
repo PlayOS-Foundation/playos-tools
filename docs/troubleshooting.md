@@ -26,7 +26,7 @@ longer explanations and exact checks.
 | `libSDL3.so.0` links to a host SDL3 | host pkg-config leaked into device build | use `build-device.sh`/Meson cross file; `smoke.sh` checks framework pkg-config isolation. |
 | `glslangValidator not found` | Vulkan SPIR-V compiler missing on host | `apt install glslang-tools` or set `PLAYOS_SPIRV_COMPILER=/path/to/glslangValidator` (or `glslc`). No shader compiler ships in the image. |
 | Device binary fails with `not found` | Built with glibc host compiler | rebuild with `playos build --profile device`/`build-device.sh`; `file bin/game` must show `ld-musl-x86_64.so.1`. |
-| `so.0` symbol not found on device | Binary linked a stale `libplayos` or wrong variant | rebuild against current SDK; check `playos sdk info` shows `libplayos` 0.11.0/API 1 and re-export if needed. |
+| `so.0` symbol not found on device | Binary linked a stale `libplayos` or wrong variant | rebuild against current SDK; check `playos sdk info` shows `libplayos` 0.12.0/API 1 and re-export if needed. |
 | `SDLPROFILE`/SDL desktop errors | `sdl3-game` has no desktop profile | use `--profile device` or `--profile emulator`; desktop profile is CMake/raylib/raw-GL only (see `graphics.md`). |
 | Meson configure fails (`meson` too old) | system Meson older than required | install current Meson (`>=1.0`; `>=1.10` for Taisei) or use Buildroot host Meson in a workspace. |
 | `wayland-scanner` fails parsing protocol XML | host scanner too old for wayland-protocols | use a matching scanner (Buildroot host `wayland-scanner` in workspace builds). |

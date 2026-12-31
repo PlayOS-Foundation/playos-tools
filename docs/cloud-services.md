@@ -1,11 +1,11 @@
-# PlayOSUniverse cloud services in games (Sprint 112)
+# PlayOSUniverse cloud services in games (Sprint 112 + Sprint 127)
 
-Last verified: 2026-12-30 (current stack check) against `libplayos` 0.11.0 /
+Last verified: 2026-12-31 (current stack check) against `libplayos` 0.12.0 /
 `PLAYOS_API_VERSION 1` and the S84 image stack. See [`cookbook.md`](cookbook.md) for
 task recipes and [`api-reference.md`](api-reference.md) for the full `playos_cloud.h` table.
 
-`libplayos` exposes leaderboards and achievements through `playos_cloud.h` (included by
-`playos/playos.h`). Games never see tokens, credentials, refresh secrets, `/data/config`
+`libplayos` exposes leaderboards, achievements and versioned cloud saves through
+`playos_cloud.h` (included by `playos/playos.h`). Games never see tokens, credentials, refresh secrets, `/data/config`
 or the cloud origin: the trusted `playos-account` daemon derives the title from the game
 binding, issues short-lived service tickets and supplies the configured universe base URL.
 
@@ -89,6 +89,49 @@ export PLAYOS_SDK=/path/to/playos-tools/sdk
 achievement and prints the local/online JSON. On the desktop profile set
 `XDG_DATA_HOME` and `PLAYOS_GAME_ID=com.example.cloud-demo`; on device the launcher sets
 the game id and account binding.
+
+## Cloud saves (Sprint 127)
+
+`playos_cloud.h` adds slot-oriented save slots (`playos_cloud_save_list/upload/download/delete/sync`)
+backed by the `saves` service (`aud=saves`, `/api/v1/saves/{title}[/{slot}]`). The slot
+name and prefix match `^[a-z0-9][a-z0-9._-]{0,63}$`; payloads are opaque bytes up to
+`PLAYOS_CLOUD_SAVE_MAX_BYTES` (4 MiB), with at most `PLAYOS_CLOUD_SAVE_MAX_SLOTS` (32)
+slots per game/profile. No manifest field is required.
+
+```c
+#include <playos/playos.h>
+
+char *out = NULL;
+size_t len = 0;
+int rc = playos_cloud_save_upload("autosave", data, data_len, &out, &len);
+if (rc == 0 && out) {
+    fuse_console_write(out);   /* {"status":"synced"|"queued",...} */
+    free(out);
+} else if (rc == -EEXIST) {
+    /* base_version conflict: local payload preserved; inspect out, download to merge. */
+    free(out);
+}
+out = NULL;
+if (playos_cloud_save_download("autosave", &out, &len) == 0) {
+    /* metadata + payload_base64 (+ previous_local_base64 when local_preserved) */
+    free(out);
+}
+out = NULL;
+playos_cloud_save_list("auto", &out, &len);   /* server merged with local flags */
+free(out);
+playos_cloud_save_sync(&out, &len);           /* flush queued uploads/tombstones */
+free(out);
+playos_cloud_save_delete("autosave");         /* 0 queued/deleted, -EEXIST conflict */
+```
+
+Local-first state lives under `<saves_path>/.playos/cloud/saves/` (`index.json`,
+`<slot>.bin`, `conflicts/<slot>.local.bin`, tombstones in `index.json`). Upload/list/
+delete/sync return `0` with `"offline":true`/`"pending":true` when offline or unlinked;
+download falls back to the local copy (`0` + `"offline":true`) or `-ENOENT`. A stale
+`base_version` returns `-EEXIST` and never overwrites the server slot; the local payload
+is preserved and the next upload after acknowledgement (or a download+merge) resolves it.
+Server-side storage is quota-bounded per `(tenant, title, account, slot)`; on-device the
+service is reached through the same daemon ticket/base_url transport as leaderboards.
 
 ## Trusted shell
 

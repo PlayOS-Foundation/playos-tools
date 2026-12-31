@@ -9,7 +9,7 @@ the headers are the authority for signatures. Include the umbrella header:
 #include <playos/playos.h>   /* includes all public playos/*.h headers */
 ```
 
-`PLAYOS_API_VERSION` is the integer ABI gate (currently `1`; library `0.11.0` / minor 11,
+`PLAYOS_API_VERSION` is the integer ABI gate (currently `1`; library `0.12.0` / minor 12,
 also reported in `playos.pc`/SDK metadata). All public headers are C99 and C++11 consumable
 with `extern "C"` guards. Use only this API for platform services: never read
 `/run/playos`, DRM/KMS, compositor internals or raw evdev inputs. See also
@@ -192,7 +192,7 @@ the trusted `playos-account` daemon derives the game binding and mints/forwards 
 Most account link/register UI belongs to the trusted shell; games use the cloud service
 wrappers below.
 
-## `playos_cloud.h` — local-first leaderboards and achievements
+## `playos_cloud.h` — local-first leaderboards, achievements and cloud saves
 
 | Symbol | Purpose |
 |---|---|
@@ -202,13 +202,22 @@ wrappers below.
 | `playos_achievement_unlock` | Unlock an achievement locally and queue sync. |
 | `playos_achievement_progress` | Advance monotonic achievement progress and queue sync. |
 | `playos_achievement_list` | List achievements from online/cache state. |
+| `playos_cloud_save_list` | List save slots (optionally prefix-filtered); merges server metadata with local `local`/`pending`/`conflict` flags, returns offline local list when offline/unlinked. |
+| `playos_cloud_save_upload` | Local-first versioned upload for a slot (`slot`, data, len); returns 0 synced/queued JSON, `-EEXIST` on base-version conflict with server metadata (local payload preserved), `-EINVAL`/`-EFBIG`/`-ENOSPC`/`-EIO`. |
+| `playos_cloud_save_download` | Download a slot (verifies sha256/size), updates local copy and returns metadata + `payload_base64`; preserves dirty/conflicting local payload as `conflicts/<slot>.local.bin` + `previous_local_base64`; offline falls back to local or `-ENOENT`. |
+| `playos_cloud_save_delete` | Delete a slot locally-first with base-version tombstone; online 409 conflict returns `-EEXIST`, offline queues and returns 0. |
+| `playos_cloud_save_sync` | Flush queued uploads/tombstones when online; returns `{"synced","conflicts","pending","offline"}`; conflicts are recorded, never auto-retried. |
 | `playos_cloud_service_ticket` | Trusted shell only: request a service ticket. |
 | `playos_cloud_shell_get` | Trusted shell only: GET a service path with a ticket. |
 
-Cloud calls write durable local state under the game's saves directory before network
-and return local/offline results when unlinked or offline (negative errno on invalid
-input/denied tickets). Manifest `leaderboards`/`achievements` definitions and examples
-are in [`cloud-services.md`](cloud-services.md).
+S127 macros: `PLAYOS_CLOUD_SAVE_SLOT_MAX` (64 chars), `PLAYOS_CLOUD_SAVE_MAX_BYTES`
+(4 MiB), `PLAYOS_CLOUD_SAVE_MAX_SLOTS` (32), `PLAYOS_CLOUD_SAVE_SERVICE` (`"saves"`).
+Save state lives under `<saves>/.playos/cloud/saves/` (`index.json`, `<slot>.bin`,
+`conflicts/`); payloads are opaque bytes up to 4 MiB per slot and services exchange
+canonical base64 JSON (`/api/v1/saves/{title}[/{slot}]`). Cloud calls write durable local
+state before network and return local/offline results when unlinked or offline (negative
+errno on invalid input/denied tickets). Manifest `leaderboards`/`achievements`
+definitions and examples are in [`cloud-services.md`](cloud-services.md).
 
 ## `playos_store.h` — PlayOS Store client (trusted shell/worker only)
 

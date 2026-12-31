@@ -289,8 +289,8 @@ P="$PLAYOS_SDK/bin/playos"
 | Raylib and SDL3 starter expansion | Sprint 129 | eight templates incl. `cpp-game`, `rust-game`, `zig-game`; host SDL3 desktop framework + desktop `playos.pc`; Meson desktop profile; `doctor` `sdl3_desktop`; `sdk/scripts/check-ffi-starters.sh` |
 | Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
-| `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 11` (S124 adds `PlayOSControllerInfo`, controller id/name/hotplug generation and bounded haptics; S125 adds `PlayOSGameQuality` and `playos_power_get_quality_recommendation`) |
-| `libplayos` | `0.11.0` (`libplayos.so.0`) | controller info/hotplug/haptics (S124), power/thermal/display quality recommendation (S125), cloud services (S112), store client (S24) and icon path (S121) |
+| `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 12` (S127 adds versioned cloud save slots `playos_cloud_save_*`; S124 adds `PlayOSControllerInfo` and bounded haptics; S125 adds `PlayOSGameQuality` and `playos_power_get_quality_recommendation`) |
+| `libplayos` | `0.12.0` (`libplayos.so.0`) | cloud save slots (S127), controller info/hotplug/haptics (S124), power/thermal/display quality recommendation (S125), cloud services (S112), store client (S24) and icon path (S121) |
 | raylib framework | `6.0` — ES3 (default) and desktop GL 4.3 variants | upstream raylib pinned by `playos-refdistro/versions.lock` (`dbc56a8`) |
 | SDL3 framework | `3.4.20`, cglm `0.9.7`, static `playos_sdl` bridge | dependency closure under `frameworks/sdl3` |
 | Device stack (S84) | kernel `7.4`, Mesa `26.3.2`, wlroots `0.20.2`, wayland-protocols `1.50` | Vulkan loader `1.4.317`, RADV `1.4.363` |
