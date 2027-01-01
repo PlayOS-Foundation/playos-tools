@@ -22,7 +22,7 @@ from playos_cli import build, doctor, manifest, run, sdk_info, templates  # noqa
 from playos_cli.errors import CliError  # noqa: E402
 
 TEMPLATES_DIR = SDK.parent / "templates"
-TEMPLATE_IDS = ["gl-wsi", "raylib-game", "raylib-2d-starter", "cpp-game", "sdl3-game", "vulkan-wsi", "rust-game", "zig-game"]
+TEMPLATE_IDS = ["gl-wsi", "raylib-game", "raylib-2d-starter", "cpp-game", "sdl3-game", "vulkan-wsi", "rust-game", "zig-game", "raylib-recipe"]
 
 
 def run_cli(*args, env=None, cwd=None):

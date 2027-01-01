@@ -11,6 +11,44 @@ from .errors import CliError
 from .manifest import read_manifest, validate_manifest
 from .sdk_info import api_version_from_header, resolve_sdk_root
 
+MAX_STAGE_FILES = 4000
+MAX_STAGE_BYTES = 256 * 1024 * 1024
+PAYLOAD_DIRS = ("assets", "resources", "data")
+
+
+def copy_payload_tree(src, dst):
+    """Copy a payload directory safely: regular files only, sorted, bounded."""
+    src = Path(src)
+    dst = Path(dst)
+    state = {"files": 0, "bytes": 0}
+
+    def walk(sdir, ddir):
+        try:
+            entries = sorted(os.scandir(sdir), key=lambda e: e.name.encode("utf-8"))
+        except OSError as exc:
+            raise CliError(f"cannot stage payload directory {sdir}: {exc}",
+                           code="packaging_error", exit_code=1)
+        ddir.mkdir(parents=True, exist_ok=True)
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            if entry.is_symlink():
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                walk(Path(entry.path), ddir / entry.name)
+                continue
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            st = entry.stat(follow_symlinks=False)
+            state["files"] += 1
+            state["bytes"] += st.st_size
+            if state["files"] > MAX_STAGE_FILES or state["bytes"] > MAX_STAGE_BYTES:
+                raise CliError("payload directory exceeds staging limits",
+                               code="packaging_error", exit_code=1)
+            shutil.copy2(entry.path, ddir / entry.name)
+
+    walk(src, dst)
+
 
 def _load_manifest(project, sdk_root):
     manifest, errors = read_manifest(Path(project) / "manifest.json")
@@ -45,10 +83,10 @@ def stage_payload(project, build_dir, artifact):
     exe_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(str(artifact), str(exe_path))
     shutil.copy2(str(project / "manifest.json"), str(payload / "manifest.json"))
-    for name in ("assets", "resources"):
+    for name in PAYLOAD_DIRS:
         src = project / name
-        if src.is_dir():
-            shutil.copytree(str(src), str(payload / name))
+        if src.is_dir() and not src.is_symlink():
+            copy_payload_tree(src, payload / name)
     os.chmod(str(exe_path), 0o755)
     return payload
 

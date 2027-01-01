@@ -1,0 +1,94 @@
+{
+  "schema": "game-recipe-v1",
+  "id": "brick-breaker",
+  "title": "Brick Breaker",
+  "genre": "breaker",
+  "version": "1.0.0",
+  "palette": {
+    "bg": "#101820",
+    "fg": "#f2f2f2",
+    "accent": "#00d1b2",
+    "danger": "#ff6b6b"
+  },
+  "player": {
+    "sprite": "assets/player.png",
+    "movement": "horizontal",
+    "speed": 260,
+    "lives": 3,
+    "fire": "none",
+    "size": 32
+  },
+  "entities": [
+    {
+      "id": "brick",
+      "kind": "brick",
+      "behavior": "static",
+      "sprite": "assets/brick.png",
+      "size": 32,
+      "speed": 0,
+      "hits": 1,
+      "score": 10
+    },
+    {
+      "id": "ball",
+      "kind": "ball",
+      "behavior": "bounce",
+      "sprite": "assets/ball.png",
+      "size": 16,
+      "speed": 200,
+      "score": 0
+    }
+  ],
+  "levels": [
+    {
+      "id": "level-1",
+      "spawns": [
+        {
+          "entity": "brick",
+          "pattern": "grid",
+          "count": 32,
+          "cols": 8,
+          "rows": 4,
+          "interval_s": 1.0,
+          "delay_s": 0.0
+        },
+        {
+          "entity": "ball",
+          "pattern": "top",
+          "count": 1,
+          "interval_s": 1.0,
+          "delay_s": 0.5
+        }
+      ]
+    },
+    {
+      "id": "level-2",
+      "spawns": [
+        {
+          "entity": "brick",
+          "pattern": "grid",
+          "count": 24,
+          "cols": 8,
+          "rows": 3,
+          "interval_s": 1.0,
+          "delay_s": 0.0
+        },
+        {
+          "entity": "ball",
+          "pattern": "top",
+          "count": 1,
+          "interval_s": 1.0,
+          "delay_s": 0.5
+        }
+      ]
+    }
+  ],
+  "rules": {
+    "objective": "clear",
+    "duration_s": 90
+  },
+  "audio": {
+    "hit": "assets/sfx.wav",
+    "pickup": "assets/sfx.wav"
+  }
+}

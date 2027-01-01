@@ -23,7 +23,7 @@ Bundle layout:
 ```text
 playos-sdk-<version>-linux-x86_64/
 ├── sdk/                    # PLAYOS_SDK points here (toolchain, libs, pkgconfig, CLI, ...)
-├── templates/              # gl-wsi, raylib-game, raylib-2d-starter, cpp-game, sdl3-game, vulkan-wsi, rust-game, zig-game
+├── templates/              # gl-wsi, raylib-game, raylib-2d-starter, raylib-recipe, cpp-game, sdl3-game, vulkan-wsi, rust-game, zig-game
 ├── docs/                   # all SDK docs + quickstart + licenses/ + THIRD_PARTY_NOTICES
 ├── samples/                # sdk-reference, gl-wsi-demo, vulkan-wsi-demo
 ├── sdk-manifest.json       # version/identity/inventory manifest (sdk-manifest-v1)
@@ -89,10 +89,11 @@ controller/keyboard-pad input; see [`session.md`](session.md)).
 ## 2. Create and validate a project
 
 The richer starter exercises lifecycle, controller input, atomic saves/cache, audio,
-assets, fractional layout and optional frame telemetry. Eight canonical starters are
-available: `gl-wsi`, `raylib-game`, `raylib-2d-starter`, `cpp-game` (C++17 + Raylib),
-`sdl3-game` (SDL3/Meson), `vulkan-wsi`, `rust-game` and `zig-game` (FFI templates with
-external Cargo/Zig toolchains).
+assets, fractional layout and optional frame telemetry. Nine canonical starters are
+available: `gl-wsi`, `raylib-game`, `raylib-2d-starter`, `raylib-recipe` (data-driven
+`game-recipe-v1` runtime with bundled packs), `cpp-game` (C++17 + Raylib), `sdl3-game`
+(SDL3/Meson), `vulkan-wsi`, `rust-game` and `zig-game` (FFI templates with external
+Cargo/Zig toolchains).
 
 ```sh
 playos new raylib-2d-starter ~/playos-games/my-game
@@ -105,6 +106,24 @@ playos asset check . --json        # assets/audio/shaders/locales (playos-asset-
 `playos new` also writes `AGENTS.md` (deterministic per-project agent orientation: command
 loop, rules, docs) next to `playos.lock.json`; an existing file is preserved unless
 `--force` is passed.
+
+### Recipe project and procedural content (Sprint 138)
+
+```sh
+playos new raylib-recipe ~/playos-games/my-recipe --recipe star-shooter
+cd ~/playos-games/my-recipe
+playos check . --json                       # recipe.valid checks data/recipe.json
+playos asset generate level --seed 7 --out data/recipe.json   # deterministic recipe
+playos asset generate sprite --seed 7 --out assets/player.png
+playos asset generate sfx --seed 7 --out assets/sfx.wav
+playos build . --profile session
+playos session . --no-build --launch --screenshot preview.png --json
+```
+
+Bundled packs are `arcade-dodge` (default), `star-shooter` and `brick-breaker`;
+`playos templates list --json` exposes each template's `recipes` metadata. Generated
+output is byte-identical per kind + seed and passes `playos asset check`; full schema,
+runtime rules and generator formats are in [`recipes.md`](recipes.md).
 
 For agents and automation, `playos context --json` returns one compact map of the SDK
 (`playos-sdk-context-v1`: API, templates, commands, limits, docs, error catalogue),
@@ -233,6 +252,7 @@ See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
 - [`ci.md`](ci.md) — GitHub Actions workflow using the SDK bundle.
 - [`agent-api.md`](agent-api.md) — agent surface: `context`, `explain`, `AGENTS.md`,
   `playos mcp` tools and `session --screenshot`.
+- [`recipes.md`](recipes.md) — game recipes (`game-recipe-v1`) and `playos asset generate`.
 - [`sdk.md`](sdk.md) — full workbench, MCP parity and emulator payload resolution.
 - [`sdk.md`](sdk.md) — full SDK layout, pkg-config, shader compatibility, perf and ports.
 - [`graphics.md`](graphics.md) / [`sdl3-porting.md`](sdl3-porting.md) — capability matrix

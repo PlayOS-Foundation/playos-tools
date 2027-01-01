@@ -8,12 +8,12 @@
 #     with the historical migration section in docs/sdk.md explicitly exempted
 #   - local markdown links resolve
 #   - documented active scripts/templates/cmake/meson/bin/py/tests paths exist
-#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, eight templates, CLI)
+#   - current-version/coverage markers (S84 stack, SDL3/Meson/cloud, nine templates, CLI)
 #   - canonical consolidated playos-skills skill is current (when sibling checkout is present)
 #   - shell syntax (`sh -n`), Python in-memory compile (no __pycache__ written), CLI
 #     launcher shebang/executable and .gitignore exception
 #   - git hygiene: no tracked/staged __pycache__, .pyc, or generated SDK payload
-#   - manifests of all eight templates validate via validate-manifest.py
+#   - manifests of all nine templates validate via validate-manifest.py
 #
 # Usage: tools/check-sdk-docs.sh        Exit: 0 clean, 1 failures.
 set -uo pipefail
@@ -61,7 +61,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          docs/sdk.md docs/graphics.md docs/sdl3-porting.md docs/cloud-services.md \
          docs/benchmarking.md docs/cookbook.md docs/api-reference.md \
          docs/porting.md docs/ci.md docs/troubleshooting.md docs/session.md docs/assets.md \
-         docs/agent-api.md \
+         docs/agent-api.md docs/recipes.md \
          sdk/scripts/build-desktop.sh sdk/scripts/build-device.sh \
          sdk/scripts/build-emulator.sh sdk/scripts/build-session.sh sdk/scripts/lib-meson-device.sh \
          sdk/scripts/smoke.sh sdk/scripts/test-playos-sdl.sh \
@@ -86,7 +86,9 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/session.py sdk/py/playos_cli/asset.py \
          sdk/py/playos_cli/codes.py sdk/py/playos_cli/context.py \
          sdk/py/playos_cli/project_agents.py sdk/py/playos_cli/mcp.py \
+         sdk/py/playos_cli/recipe.py sdk/py/playos_cli/assetgen.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
+         sdk/py/playos_cli/schemas/game-recipe-v1.json \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
          sdk/py/playos_cli/schemas/catalog-v1.json \
          sdk/py/playos_cli/schemas/sdk-manifest-v1.json \
@@ -100,7 +102,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/tests/test_playos_s129.py \
          sdk/tests/test_playos_s132.py sdk/tests/test_playos_session.py \
          sdk/tests/test_playos_asset.py sdk/tests/test_playos_agent.py \
-         sdk/tests/test_playos_mcp.py \
+         sdk/tests/test_playos_mcp.py sdk/tests/test_playos_s138.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh sdk/scripts/check-ffi-starters.sh \
@@ -119,6 +121,16 @@ for f in gl-wsi/CMakeLists.txt gl-wsi/manifest.json gl-wsi/README.md gl-wsi/src/
          raylib-2d-starter/CMakeLists.txt raylib-2d-starter/manifest.json \
          raylib-2d-starter/README.md raylib-2d-starter/src/main.c \
          raylib-2d-starter/assets/icon.png raylib-2d-starter/assets/beep.wav \
+         raylib-recipe/CMakeLists.txt raylib-recipe/manifest.json \
+         raylib-recipe/README.md raylib-recipe/src/main.c raylib-recipe/src/recipe.c \
+         raylib-recipe/src/recipe.h raylib-recipe/assets/icon.png \
+         raylib-recipe/assets/player.png raylib-recipe/assets/enemy.png \
+         raylib-recipe/assets/collectible.png raylib-recipe/assets/hazard.png \
+         raylib-recipe/assets/brick.png raylib-recipe/assets/ball.png \
+         raylib-recipe/assets/sfx.wav raylib-recipe/data/recipe.json \
+         raylib-recipe/recipes/arcade-dodge.json \
+         raylib-recipe/recipes/star-shooter.json \
+         raylib-recipe/recipes/brick-breaker.json \
          vulkan-wsi/CMakeLists.txt vulkan-wsi/manifest.json vulkan-wsi/README.md \
          vulkan-wsi/src/main.c vulkan-wsi/assets/icon.png \
          vulkan-wsi/shaders/tri.vert vulkan-wsi/shaders/tri.frag \
@@ -185,7 +197,7 @@ for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
 done
 [ "$link_fail" -eq 0 ] && ok
 
-# ── 4. Coverage markers (current stack, eight templates, SDL3/Meson/cloud) ────
+# ── 4. Coverage markers (current stack, nine templates, SDL3/Meson/cloud) ────
 section "documentation coverage"
 for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSION' \
            '0.12.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
@@ -216,7 +228,9 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'assets/locales' 'Sprint 130' \
            'playos context' 'playos explain' 'playos mcp' 'agent-api.md' \
            'playos-sdk-context-v1' 'playos-explain-v1' 'Sprint 137' 'AGENTS.md' \
-           '--screenshot'; do
+           '--screenshot' 'raylib-recipe' 'recipes.md' 'asset generate' \
+           'recipe.valid' 'game-recipe-v1' 'Sprint 138' 'nine templates' \
+           '--recipe' 'playos-asset-generate-v1'; do
     has_token docs/sdk.md "$tok"
 done
 for tok in 'playos asset check' 'playos-asset-check-v1' 'asset.manifest' 'asset.icon' \
@@ -224,10 +238,21 @@ for tok in 'playos asset check' 'playos-asset-check-v1' 'asset.manifest' 'asset.
            'en.json' 'parked' 'MAX_FILES' 'sdk.md'; do
     has_token docs/assets.md "$tok"
 done
+for tok in 'playos asset generate' 'recipes.md' 'recipe.valid' 'game-recipe-v1' \
+           'playos-asset-generate-v1'; do
+    has_token docs/assets.md "$tok"
+done
+for tok in 'game-recipe-v1' 'recipe.valid' 'playos asset generate' 'raylib-recipe' \
+           'arcade-dodge' 'star-shooter' 'brick-breaker' 'playos-asset-generate-v1' \
+           'data/recipe.json' 'unknown_recipe' 'recipe_invalid' 'unknown_asset_kind' \
+           'asset_write_failed' 'sdk_asset_generate' 'Sprint 138' 'sdk.md'; do
+    has_token docs/recipes.md "$tok"
+done
 for tok in 'playos context' 'playos explain' 'playos mcp' 'playos-sdk-context-v1' \
            'playos-explain-v1' 'AGENTS.md' '--screenshot' 'screenshot_timeout' \
            '2024-11-05' 'sdk_context' 'sdk_session_screenshot' 'sdk_logs_local' \
-           'screenshot_failed' '96 KiB' 'sdk_project_new'; do
+           'screenshot_failed' '96 KiB' 'sdk_project_new' '131' 'recipes.md' \
+           'sdk_asset_generate' '18'; do
     has_token docs/agent-api.md "$tok"
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
@@ -246,7 +271,9 @@ for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci i
            'validate-templates.sh' 'smoke.sh' 'playos deploy' 'WSLg' 'playos session' \
            '--profile session' 'build-host-deps.sh' 'session.md' 'playos asset check' 'assets.md' \
            'playos-asset-check-v1' 'playos context' 'playos explain' 'playos mcp' \
-           'agent-api.md' 'AGENTS.md' '--screenshot'; do
+           'agent-api.md' 'AGENTS.md' '--screenshot' 'raylib-recipe' 'recipes.md' \
+           'playos asset generate' 'playos new raylib-recipe' '--recipe' \
+           'recipe.valid' 'game-recipe-v1'; do
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do
@@ -257,6 +284,7 @@ for tok in 'raylib-2d-starter' 'cookbook.md' 'api-reference.md' 'troubleshooting
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'playos_lifecycle_poll' 'playos_storage_atomic_write' \
+           'playos asset generate' 'recipes.md' 'raylib-recipe' 'game-recipe-v1' \
            'playos_cloud_supported' 'playos_perf_frame' 'playos_input_request_text' \
            'playos_power_get_quality_recommendation' 'PlayOSGameQuality' \
            'playos_input_get_controller_info' 'playos_input_set_rumble' \
@@ -286,11 +314,12 @@ done
 for tok in 'PLAYOS_SDK' 'pkg-config' 'playos doctor' 'invalid_signature' \
            'api-reference.md' 'no_wayland_display' 'session_runtime_missing' \
            'unsupported_profile' 'session.md' 'unknown_code' 'screenshot_failed' \
-           'screenshot_timeout' 'agent-api.md' 'timeout_s'; do
+           'screenshot_timeout' 'agent-api.md' 'timeout_s' 'recipe.valid' \
+           'unknown_recipe' 'unknown_asset_kind' 'asset_write_failed' 'recipes.md'; do
     has_token docs/troubleshooting.md "$tok"
 done
 for tok in 'Mesa 26.3.2' 'kernel 7.4' 'SDL3 3.4.20' '16 raylib samples' \
-           'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake' \
+           'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'raylib-recipe' 'sdl3-game' 'vulkan-wsi' 'PlayOSShaders.cmake' 'recipes.md' \
            'build-session.sh' 'session.md' 'session' 'sdk/session'; do
     has_token docs/graphics.md "$tok"
 done
@@ -298,7 +327,7 @@ for tok in 'playos session' 'WLR_WL_OUTPUTS' 'PLAYOS_SESSION_ROOT' \
            'no_wayland_display' 'session_runtime_missing' 'WSL2' \
            'desktop-session.md' 'ADR-0027' 'sdk/scripts/build-session.sh' \
            'headless' '--screenshot' 'screenshot_timeout' 'screenshot_failed' \
-           'agent-api.md'; do
+           'agent-api.md' 'data/recipe.json'; do
     has_token docs/session.md "$tok"
 done
 lacks_token docs/graphics.md '26.1.6'
@@ -311,15 +340,17 @@ done
 for tok in 'Platform Core' 'SDL3' 'raylib' 'templates/' 'docs/sdk.md' 'Planned' \
            'sdk/bin/playos' 'bin/playos" build' 'sdk/tests' 'playos pkg' \
            'docs/packaging.md' 'docs/quickstart.md' 'sdk-manifest.json' \
-           'agent-api.md' 'playos context' 'playos mcp' 'Sprint 137'; do
+           'agent-api.md' 'playos context' 'playos mcp' 'Sprint 137' \
+           'docs/recipes.md' 'raylib-recipe' 'playos asset generate' 'Sprint 138'; do
     has_token README.md "$tok"
 done
 for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh' 'sdk/bin/playos' \
            'playos pkg' 'docs/packaging.md' 'sdk-manifest.json' \
-           'docs/quickstart.md' 'agent-api.md' 'S137'; do
+           'docs/quickstart.md' 'agent-api.md' 'S137' 'docs/recipes.md' \
+           'S138' 'recipe.valid'; do
     has_token AGENTS.md "$tok"
 done
-for tpl in gl-wsi raylib-game raylib-2d-starter sdl3-game vulkan-wsi; do
+for tpl in gl-wsi raylib-game raylib-2d-starter raylib-recipe sdl3-game vulkan-wsi; do
     has_token "templates/$tpl/README.md" 'PLAYOS_SDK'
     has_token "templates/$tpl/README.md" 'docs/graphics.md'
     has_token "templates/$tpl/README.md" 'bin/playos" build'
@@ -333,10 +364,14 @@ has_token templates/sdl3-game/README.md 'Meson'
 has_token templates/sdl3-game/README.md 'playos_sdl'
 has_token templates/cpp-game/README.md 'C++17'
 has_token templates/cpp-game/README.md 'bin/playos" build'
+has_token templates/raylib-recipe/README.md 'recipes.md'
+has_token templates/raylib-recipe/README.md 'data/recipe.json'
+has_token templates/raylib-recipe/README.md 'asset generate'
 has_token templates/rust-game/README.md 'cargo'
 has_token templates/zig-game/README.md 'zig'
 has_token sdk/scripts/validate-templates.sh 'sdl3-game'
 has_token sdk/scripts/validate-templates.sh 'raylib-2d-starter'
+has_token sdk/scripts/validate-templates.sh 'raylib-recipe'
 has_token sdk/scripts/smoke.sh 'check-cpp-headers.sh'
 has_token sdk/scripts/check-cpp-headers.sh 'cpp_headers.cpp'
 has_token .gitignore '!sdk/bin/playos'
@@ -364,7 +399,7 @@ for f in README.md AGENTS.md docs/*.md templates/*/README.md; do
              | sed 's|^sdk/||' | grep -vE '^-$|/$' | sort -u)
 done
 # canonical template references must exist (all four are also required files above)
-for tpl in gl-wsi raylib-game raylib-2d-starter sdl3-game vulkan-wsi; do
+for tpl in gl-wsi raylib-game raylib-2d-starter raylib-recipe sdl3-game vulkan-wsi; do
     need_dir "templates/$tpl"
 done
 ok
@@ -430,7 +465,9 @@ if [ -d "$SKILLS/skills/playos" ]; then
     has_token "$SKILLS/skills/playos/references/device-debug.md" 'games deploy'
     for tok in 'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson' 'games deploy' \
                'playos context' 'playos explain' 'playos mcp' 'agent-api.md' \
-               'playos-sdk-context-v1' 'playos-explain-v1' 'AGENTS.md' 'S137'; do
+               'playos-sdk-context-v1' 'playos-explain-v1' 'AGENTS.md' 'S137' \
+               'game-recipe-v1' 'recipe.valid' 'playos asset generate' \
+               'raylib-recipe' 'recipes.md' 'S138'; do
         has_token "$SKILLS/skills/playos/references/sdk.md" "$tok"
     done
     has_token "$SKILLS/skills/playos/SKILL.md" 'playos mcp'
@@ -526,7 +563,7 @@ fi
 
 # ── 10. Template manifests + workflow wiring ──────────────────────────────────
 section "manifests and workflow"
-for tpl in gl-wsi raylib-game raylib-2d-starter cpp-game sdl3-game vulkan-wsi rust-game zig-game; do
+for tpl in gl-wsi raylib-game raylib-2d-starter raylib-recipe cpp-game sdl3-game vulkan-wsi rust-game zig-game; do
     if python3 sdk/scripts/validate-manifest.py "templates/$tpl/manifest.json" "templates/$tpl" >/dev/null 2>&1; then
         ok
     else

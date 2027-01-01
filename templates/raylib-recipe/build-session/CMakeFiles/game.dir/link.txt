@@ -1,0 +1,1 @@
+/usr/bin/cc -g CMakeFiles/game.dir/src/main.c.o CMakeFiles/game.dir/src/recipe.c.o -o bin/game  -Wl,-rpath,/home/nikmes/playos/playos-tools/sdk/session/lib /home/nikmes/playos/playos-tools/sdk/session/lib/libplayos.so -lm /home/nikmes/playos/playos-tools/sdk/session/lib/libraylib.so -lm 

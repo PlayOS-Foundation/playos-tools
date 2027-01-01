@@ -1,0 +1,70 @@
+{
+  "schema": "game-recipe-v1",
+  "id": "arcade-dodge",
+  "title": "Arcade Dodge",
+  "genre": "dodge",
+  "version": "1.0.0",
+  "palette": {
+    "bg": "#0b1a2b",
+    "fg": "#eaf2ff",
+    "accent": "#39c5ff",
+    "danger": "#ff4d4f"
+  },
+  "player": {
+    "sprite": "assets/player.png",
+    "movement": "free",
+    "speed": 240,
+    "lives": 3,
+    "fire": "none",
+    "size": 32
+  },
+  "entities": [
+    {
+      "id": "hazard",
+      "kind": "hazard",
+      "behavior": "drift",
+      "sprite": "assets/hazard.png",
+      "size": 32,
+      "speed": 140,
+      "score": 0
+    },
+    {
+      "id": "star",
+      "kind": "collectible",
+      "behavior": "static",
+      "sprite": "assets/collectible.png",
+      "size": 24,
+      "speed": 0,
+      "score": 5
+    }
+  ],
+  "levels": [
+    {
+      "id": "level-1",
+      "spawns": [
+        {
+          "entity": "hazard",
+          "pattern": "top",
+          "count": 8,
+          "interval_s": 0.9,
+          "delay_s": 0.5
+        },
+        {
+          "entity": "star",
+          "pattern": "random",
+          "count": 4,
+          "interval_s": 3.0,
+          "delay_s": 1.0
+        }
+      ]
+    }
+  ],
+  "rules": {
+    "objective": "survive",
+    "duration_s": 30
+  },
+  "audio": {
+    "hit": "assets/sfx.wav",
+    "pickup": "assets/sfx.wav"
+  }
+}

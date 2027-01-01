@@ -131,3 +131,17 @@ pixels or audio samples.
 
 See also: [`sdk.md`](sdk.md), [`graphics.md`](graphics.md), [`packaging.md`](packaging.md),
 [`session.md`](session.md).
+
+
+## Procedural generation (Sprint 138)
+
+`playos asset generate <kind> --seed N --out PATH [--json]` produces deterministic
+stdlib-only assets (JSON payload `playos-asset-generate-v1`) alongside `playos asset check`: `palette` (JSON), `icon` (128×128 PNG),
+`sprite` (64×64 PNG), `sfx` (44.1 kHz 16-bit mono WAV), `music` (22.05 kHz 16-bit mono WAV
+loop) and `level` (complete `game-recipe-v1` JSON). Same kind + seed is byte-identical
+(documented LCG PRNG, stored-deflate PNG blocks); outputs pass `playos asset check`. See
+[`recipes.md`](recipes.md) for the locked formats, bounds, JSON payload and limits.
+
+`playos check` also validates `data/recipe.json` with the `recipe.valid` check ID when a
+project carries a recipe (see [`recipes.md`](recipes.md)); generator commands add no new
+`asset.*` finding IDs.

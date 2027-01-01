@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from . import manifest, package, sdk_manifest
+from . import manifest, package, recipe, sdk_manifest
 from .errors import CliError
 from .sdk_info import api_version_from_header, libplayos_version, sdk_exported
 
@@ -25,6 +25,7 @@ CHECK_IDS = (
     "security.secrets",
     "source.forbidden_runtime",
     "sdk.api_compatibility",
+    "recipe.valid",
 )
 
 SEVERITIES = {
@@ -36,6 +37,7 @@ SEVERITIES = {
     "security.secrets": "error",
     "source.forbidden_runtime": "error",
     "sdk.api_compatibility": "error",
+    "recipe.valid": "error",
 }
 
 _DEFAULT_SDK_VERSION = "0.3.51"
@@ -401,6 +403,33 @@ def run_check(path=".", *, sdk_root=None, env=None):
                                   "sdk_api_version": max_api,
                                   "sdk_api_minor": sdk["api_minor"],
                                   "sdk_exported": sdk["exported"]}))
+
+    # 9. recipe.valid (Sprint 138): optional data/recipe.json
+    recipe_path = project / recipe.RECIPE_REL
+    if recipe_path.is_symlink():
+        checks.append(_check("recipe.valid", "fail",
+                             "recipe path must not be a symlink",
+                             {"path": recipe.RECIPE_REL, "code": "symlink_path"}))
+    elif not recipe_path.is_file():
+        checks.append(_check("recipe.valid", "skip",
+                             "no recipe declared (data/recipe.json absent)"))
+    else:
+        robj, rerrors = recipe.load_project_recipe(project)
+        if rerrors:
+            first = rerrors[0]
+            msg = f"recipe invalid: {first.get('code', 'error')}: {first.get('message', '')}"
+            if len(rerrors) > 1:
+                msg += f" (+{len(rerrors) - 1} more)"
+            checks.append(_check("recipe.valid", "fail", msg,
+                                 {"path": recipe.RECIPE_REL, "errors": rerrors}))
+        else:
+            checks.append(_check(
+                "recipe.valid", "pass",
+                f"recipe is valid: {robj.get('id')}",
+                {"path": recipe.RECIPE_REL, "id": robj.get("id"),
+                 "genre": robj.get("genre"),
+                 "entities": len(robj.get("entities") or []),
+                 "levels": len(robj.get("levels") or [])}))
 
     checks.sort(key=lambda c: CHECK_IDS.index(c["id"]))
     warnings = [f"{c['id']}: {c['message']}" for c in checks if c["status"] == "warn"]

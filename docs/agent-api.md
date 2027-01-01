@@ -4,7 +4,10 @@ The PlayOS SDK is built to be driven by AI agents and automation as well as peop
 additions make the project lifecycle machine-readable and bounded while keeping the CLI the
 single implementation: `playos context`, `playos explain`, a project `AGENTS.md` written by
 `playos new`, the stdlib-only `playos mcp` stdio server, and `playos session --screenshot`.
-Spec: `playos-spec/src/sdk-agent-surface.md`.
+Sprint 138 extends the surface with recipes and procedural generators (`sdk_asset_generate`,
+`recipe.valid`, `playos asset generate`, template `recipes` metadata, `recipe` on
+`sdk_project_new`); see [`recipes.md`](recipes.md). Spec:
+`playos-spec/src/sdk-agent-surface.md`.
 
 ## `playos context`
 
@@ -36,8 +39,9 @@ JSON fields (stable order): `schema` (`playos-sdk-context-v1`), `cli_version`, `
   regex, `libplayos` version, `PLAYOS_API_VERSION`). In a checkout without an exported SDK,
   `api.exported` is `false`, `headers`/`symbols` are empty and the version falls back to
   the bundled header/schema constants.
-- `templates` comes from the canonical templates directory. If it is missing, the list is
-  empty; `--template` fails with `templates_missing` (exit 2).
+- `templates` comes from the canonical templates directory (9 templates; each entry
+  includes `recipes` metadata `[{id,title,genre}]`, empty for templates without packs). If
+  it is missing, the list is empty; `--template` fails with `templates_missing` (exit 2).
 
 ## `playos explain`
 
@@ -55,9 +59,11 @@ The payload is `playos-explain-v1`: `schema`, `ok`, `code`, `kind`, `summary`, `
 
 | Kind | Count | Source |
 |---|---|---|
-| `error` | 110 | every literal `CliError` code in `sdk/py/playos_cli/*.py` plus `error` |
-| `check` | 8 | `playos check` check IDs (`check.CHECK_IDS`) |
+| `error` | 114 | every literal `CliError` code in `sdk/py/playos_cli/*.py` plus `error` (includes `unknown_recipe`, `recipe_invalid`, `unknown_asset_kind`, `asset_write_failed`) |
+| `check` | 9 | `playos check` check IDs (`check.CHECK_IDS`; includes `recipe.valid`) |
 | `asset-finding` | 8 | `playos asset check` finding IDs (`asset.FINDING_IDS`) |
+
+Total: 131 catalogue entries.
 
 The catalogue lives in `sdk/py/playos_cli/codes.py` (`ERROR_CODES`, `CHECK_CODES`,
 `ASSET_FINDING_CODES`, `CATALOGUE`, `lookup`, `explain`). Host tests assert two-way drift
@@ -68,16 +74,18 @@ can be listed from `playos context --json` under `error_codes`.
 
 ## Project `AGENTS.md`
 
-`playos new <template> <dir>` now writes `<dir>/AGENTS.md` in addition to manifest, README
-and `playos.lock.json`. The file is deterministic (derived from template, manifest, CLI/API
-versions and build system) and covers:
+`playos new <template> <dir>` (optionally `--recipe PACK` for `raylib-recipe`) writes
+`<dir>/AGENTS.md` in addition to manifest, README, lockfile and recipe data. The file is
+deterministic (derived from template, manifest, CLI/API versions, build system and recipe)
+and covers:
 
 - project identity (id, version, template, build system, variants, CLI and API versions),
 - the command loop (`context --json`, `validate`, `asset check`, `check`, `build` per
   profile, `session`, `run`, `test`, `explain`, `lock update`, `pkg package/verify`),
 - the hard rules (use `libplayos` only; audio/foreground lifecycle; manifest constraints;
   locale files; validate/check/explain),
-- pointers to the committed docs.
+- the recipe id/`data/recipe.json` and generator hint when the project is a recipe project,
+- pointers to the committed docs (including `docs/recipes.md` for recipes).
 
 Rewriting preserves an existing `AGENTS.md` unless `--force` is passed; identical content
 is a no-op. `playos new --json` reports `agents_md`, `agents_md_written`, `lock_path` and
@@ -101,10 +109,11 @@ process crash).
 | `sdk_context` | `format?` (`json\|markdown`), `template?` | in-process |
 | `sdk_explain` | `code` (required) | in-process |
 | `sdk_templates_list` | — | in-process |
-| `sdk_project_new` | `template`, `dir` (required), `id?`, `name?`, `version?`, `description?`, `force?` | in-process |
+| `sdk_project_new` | `template`, `dir` (required), `id?`, `name?`, `version?`, `description?`, `recipe?`, `force?` | in-process |
 | `sdk_validate` | `dir?` (default `.`) | in-process |
 | `sdk_check` | `dir?`, `report?` | in-process |
 | `sdk_asset_check` | `dir?` | in-process |
+| `sdk_asset_generate` | `kind`, `seed`, `out` (required) — `playos-asset-generate-v1` | in-process |
 | `sdk_logs_local` | `session_root?`, `lines?` (default 50, max 500) | in-process |
 | `sdk_doctor` | — | in-process |
 | `sdk_lock_update` | `dir?` | in-process |
@@ -115,6 +124,10 @@ process crash).
 | `sdk_session_run` | `dir?`, `build?`, `no_build?`, `size?`, `no_overlay?`, `launch?`, `screenshot?`, `timeout_s?` | child CLI |
 | `sdk_session_screenshot` | `dir?`, `launch?`, `size?`, `no_overlay?`, `timeout_s?` | child CLI |
 | `sdk_test` | `dir?`, `profiles?`, `report?`, `runtime?`, `timeout_s?` | child CLI |
+
+The tool list has **18** tools (17 from S137 + `sdk_asset_generate`); `sdk_templates_list`
+returns each template's `recipes` metadata, and `sdk_project_new` accepts `recipe` for
+`raylib-recipe`.
 
 - Timeouts: default 900 s for `sdk_build`/`sdk_test`, 30 s for `run_desktop` and session
   tools; capped at 3600 s (`MAX_TIMEOUT`). A negative or non-numeric timeout is a `usage`
@@ -188,7 +201,8 @@ same codes `playos explain` documents.
 ## Limits and safety
 
 - The context payload is capped at 96 KiB and the code catalogue is bounded; `sdk_logs_local`
-  returns at most 500 lines per log.
+  returns at most 500 lines per log; recipe files are capped at 64 KiB and generator output
+  sizes/dimensions/durations are fixed per kind.
 - Long-running MCP tools are bounded by `timeout_s` and kill their child process group; none
   of them wait for interactive input.
 - `playos mcp` never exposes deploy/publish/store/device/auth actions and never prints
@@ -199,4 +213,5 @@ same codes `playos explain` documents.
 - [`sdk.md`](sdk.md) — SDK layout, CLI reference and profiles
 - [`session.md`](session.md) — desktop-hosted PlayOS session and screenshot mechanics
 - [`assets.md`](assets.md) — asset/audio/shader/localization validation
+- [`recipes.md`](recipes.md) — game recipes, recipe.valid and procedural generators
 - [`troubleshooting.md`](troubleshooting.md) — common failures and fixes

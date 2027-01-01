@@ -408,3 +408,26 @@ P="$PLAYOS_SDK/bin/playos"
 - Before shipping: validate manifest, test device/desktop builds, exercise
   foreground/background/suspend/terminate, verify saves persist across restart, check
   audio fallback, package/verify `.gpk`, and run on an Ally if acceptance requires it.
+
+## Game recipes and procedural content (Sprint 138)
+
+A recipe project is described by a bounded `data/recipe.json` (`game-recipe-v1`) and run by
+the `raylib-recipe` template; three packs ship (`arcade-dodge`, `star-shooter`,
+`brick-breaker`). Use `playos asset generate <kind> --seed N --out PATH` to create
+deterministic procedural assets and `playos check` (`recipe.valid`) to validate the recipe.
+
+```sh
+"$PLAYOS_SDK/bin/playos" new raylib-recipe my-game --recipe brick-breaker
+"$PLAYOS_SDK/bin/playos" check my-game --json            # recipe.valid
+"$PLAYOS_SDK/bin/playos" asset check my-game --json
+"$PLAYOS_SDK/bin/playos" asset generate level --seed 3 --out my-game/data/recipe.json
+"$PLAYOS_SDK/bin/playos" asset generate icon --seed 3 --out my-game/assets/icon.png
+"$PLAYOS_SDK/bin/playos" build my-game --profile session
+"$PLAYOS_SDK/bin/playos" session my-game --no-build --launch --screenshot preview.png
+```
+
+Generator kinds: `palette`, `icon`, `sprite`, `sfx`, `music`, `level`; same kind + seed
+produces identical bytes. Recipe entities use the fixed behavior matrix
+(`static`/`patrol`/`drift`/`chase`/`shoot`/`bounce`); the runtime handles lives, scoring,
+objectives (`survive`/`score`/`clear`), audio cues and best-score saves. See
+[`recipes.md`](recipes.md) for the schema, bounds and runtime rules.

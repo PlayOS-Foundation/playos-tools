@@ -49,6 +49,8 @@ jobs:
             sdk/bin/playos validate "$t" --json
           done
           sdk/bin/playos check templates/raylib-2d-starter --json
+          sdk/bin/playos check templates/raylib-recipe --json
+          sdk/bin/playos asset generate icon --seed 7 --out "$RUNNER_TEMP/icon.png" --json >/dev/null
           mkdir -p "$RUNNER_TEMP/s122"
           sdk/bin/playos ci init "$RUNNER_TEMP/s122" --json
           test -f "$RUNNER_TEMP/s122/.github/workflows/playos-ci.yml"

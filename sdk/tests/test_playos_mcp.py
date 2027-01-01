@@ -20,7 +20,7 @@ from playos_cli import mcp  # noqa: E402
 
 EXPECTED_TOOLS = {
     "sdk_context", "sdk_explain", "sdk_templates_list", "sdk_project_new",
-    "sdk_validate", "sdk_check", "sdk_asset_check", "sdk_build",
+    "sdk_validate", "sdk_check", "sdk_asset_check", "sdk_asset_generate", "sdk_build",
     "sdk_run_desktop", "sdk_session_run", "sdk_session_screenshot",
     "sdk_logs_local", "sdk_test", "sdk_doctor", "sdk_lock_update",
     "sdk_pkg_package", "sdk_pkg_verify",
@@ -154,7 +154,7 @@ class McpToolTests(unittest.TestCase):
         self.assertEqual(result_payload(by_id[5])["error"]["code"], "unknown_code")
         tl = result_payload(by_id[6])
         self.assertTrue(tl["ok"])
-        self.assertEqual(len(tl["templates"]), 8)
+        self.assertEqual(len(tl["templates"]), 9)
         new = result_payload(by_id[7])
         self.assertTrue(new["ok"])
         self.assertTrue(Path(new["agents_md"]).is_file())

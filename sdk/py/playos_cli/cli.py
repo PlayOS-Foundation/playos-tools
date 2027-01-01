@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import (__version__, asset, auth, build, check, ci_init, codes, context,
+from . import (__version__, asset, assetgen, auth, build, check, ci_init, codes, context,
                delta, deploy, doctor, emulator, host, lock, manifest, package,
                project_agents, run, sdk_info, sdk_manager, mcp as mcp_mod,
                session as session_mod, store, templates, workbench)
@@ -100,6 +100,7 @@ def build_parser():
     p_new.add_argument("--name", help="manifest display name (default: directory name)")
     p_new.add_argument("--version", dest="version", help="manifest version (default: template)")
     p_new.add_argument("--description", help="manifest description (default: template)")
+    p_new.add_argument("--recipe", help="bundled recipe pack id (raylib-recipe; default arcade-dodge)")
     p_new.add_argument("--force", action="store_true", help="copy into a non-empty directory")
     _add_json(p_new)
 
@@ -127,6 +128,13 @@ def build_parser():
     p_asset_check.add_argument("--report",
                                help="write playos-asset-check-v1 JSON report to FILE (- = stdout)")
     _add_json(p_asset_check)
+    p_asset_generate = asset_sub.add_parser(
+        "generate", help="generate deterministic procedural assets (Sprint 138)")
+    p_asset_generate.add_argument("kind", help="palette, icon, sprite, sfx, music or level")
+    p_asset_generate.add_argument("--seed", required=True, type=int,
+                                  help="seed integer 0..4294967295 (same seed = identical bytes)")
+    p_asset_generate.add_argument("--out", required=True, help="output file path (parent dirs created)")
+    _add_json(p_asset_generate)
 
     # context / explain / mcp (Sprint 137): agent-native surface
     p_context = sub.add_parser(
@@ -642,6 +650,7 @@ def cmd_new(args, env):
     payload = project_agents.create_project(
         args.template, args.dir, project_id=args.project_id, name=args.name,
         version=args.version, description=args.description, force=args.force,
+        recipe=args.recipe,
         templates_dir=tdir, sdk_root=root, env=env,
         max_api_version=_max_api(root),
     )
@@ -651,6 +660,8 @@ def cmd_new(args, env):
         print(f"created {payload['template']} project at {payload['project_dir']} "
               f"(id {payload['manifest_id']})")
         print(f"lock: {payload['lock_path']}")
+        if payload.get("recipe"):
+            print(f"recipe: {payload['recipe']} -> {payload['recipe_path']}")
         if payload.get("agents_md"):
             state = "written" if payload.get("agents_md_written") else "kept"
             print(f"agents: {payload['agents_md']} ({state})")
@@ -741,6 +752,16 @@ def _emit_asset_human(report):
               f"{item.get('message')}")
         if item.get("hint"):
             print(f"    hint: {item['hint']}")
+
+
+def cmd_asset_generate(args, env):
+    payload = assetgen.generate_asset(args.kind, args.seed, args.out, env=env)
+    if args.as_json:
+        _json_out(payload)
+    else:
+        print(f"generated {payload['kind']} seed {payload['seed']}: {payload['path']} "
+              f"({payload['bytes']} bytes, {payload['format']}, sha256 {payload['sha256'][:12]}…)")
+    return EXIT_OK
 
 
 def cmd_asset_check(args, env):
@@ -1617,6 +1638,8 @@ def main(argv=None):
         if args.command == "check":
             return cmd_check(args, env)
         if args.command == "asset":
+            if getattr(args, "asset_action", None) == "generate":
+                return cmd_asset_generate(args, env)
             return cmd_asset_check(args, env)
         if args.command == "context":
             return cmd_context(args, env)

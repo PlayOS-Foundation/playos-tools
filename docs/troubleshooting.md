@@ -73,6 +73,12 @@ See [`session.md`](session.md) for the full session guide.
 | `screenshot_failed` | shell exited, logged `screenshot -> ... (ok=0)` or wrote an invalid PNG | read `shell.log`/`compositor.log`; verify the output directory is writable. |
 | MCP tool returns `isError: true` with `usage` / `unknown_tool` | arguments do not match the strict tool schema | call `tools/list` and check required fields/`additionalProperties`. |
 | MCP `timeout` | long-running tool exceeded `timeout_s` | raise `timeout_s` (max 3600) or fix the build/session failure reported in the error. |
+| `recipe.valid` fail | `data/recipe.json` malformed/out of bounds/unknown behavior/path escape/missing asset | inspect the `recipe.valid` evidence errors or run `playos check <dir> --json`; see [`recipes.md`](recipes.md). |
+| `unknown_recipe` | `playos new --recipe` id not bundled for the template | run `playos templates list --json` and use a listed recipe id (`arcade-dodge`, `star-shooter`, `brick-breaker`). |
+| `recipe_invalid` | bundled recipe pack failed validation at scaffold time | re-export the SDK/templates checkout; fix the pack and re-run `playos check`. |
+| `unknown_asset_kind` | `playos asset generate` kind not supported | use `palette`, `icon`, `sprite`, `sfx`, `music` or `level`. |
+| `asset_write_failed` | generator output path is a directory/symlink or not writable | pass a regular file path; parent directories are created automatically. |
+| Recipe game exits immediately / logs `invalid recipe` | missing or invalid `data/recipe.json` in the staged game dir | run `playos check` on the project; rebuild/restage with `playos session` (staging copies `data/`). |
 
 ## Device deploy / devd
 
@@ -108,6 +114,7 @@ See [`session.md`](session.md) for the full session guide.
 - [`packaging.md`](packaging.md) — `.gpk`/store contracts and error codes.
 - [`agent-api.md`](agent-api.md) — `context`, `explain`, `AGENTS.md`, `playos mcp` and
   `session --screenshot` contracts.
+- [`recipes.md`](recipes.md) — `game-recipe-v1`, `recipe.valid` and `playos asset generate`.
 - `playos-memorymap/08-gotchas.md` (`G-###`) — workspace-level traps (device/shell/host).
 - On device: `/data/log/game-<id>-stderr.log`, `playos-dev logs`, `playos-dev crashes` and
   `playos-dev doctor`. Record exact image/commit hashes and log lines as evidence.

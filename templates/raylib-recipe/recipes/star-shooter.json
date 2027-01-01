@@ -1,0 +1,103 @@
+{
+  "schema": "game-recipe-v1",
+  "id": "star-shooter",
+  "title": "Star Shooter",
+  "genre": "shooter",
+  "version": "1.0.0",
+  "palette": {
+    "bg": "#0b1a2b",
+    "fg": "#eaf2ff",
+    "accent": "#39c5ff",
+    "danger": "#ffb347"
+  },
+  "player": {
+    "sprite": "assets/player.png",
+    "movement": "horizontal",
+    "speed": 220,
+    "lives": 3,
+    "fire": "bullet",
+    "fire_interval_s": 0.25,
+    "size": 32
+  },
+  "entities": [
+    {
+      "id": "enemy",
+      "kind": "enemy",
+      "behavior": "patrol",
+      "sprite": "assets/enemy.png",
+      "size": 32,
+      "speed": 90,
+      "hits": 1,
+      "score": 10
+    },
+    {
+      "id": "turret",
+      "kind": "enemy",
+      "behavior": "shoot",
+      "sprite": "assets/enemy.png",
+      "size": 32,
+      "speed": 70,
+      "hits": 2,
+      "score": 20
+    },
+    {
+      "id": "star",
+      "kind": "collectible",
+      "behavior": "drift",
+      "sprite": "assets/collectible.png",
+      "size": 24,
+      "speed": 70,
+      "score": 5
+    }
+  ],
+  "levels": [
+    {
+      "id": "level-1",
+      "spawns": [
+        {
+          "entity": "enemy",
+          "pattern": "top",
+          "count": 6,
+          "interval_s": 0.8,
+          "delay_s": 0.5
+        },
+        {
+          "entity": "star",
+          "pattern": "random",
+          "count": 2,
+          "interval_s": 2.0,
+          "delay_s": 1.5
+        }
+      ]
+    },
+    {
+      "id": "level-2",
+      "spawns": [
+        {
+          "entity": "turret",
+          "pattern": "top",
+          "count": 2,
+          "interval_s": 2.0,
+          "delay_s": 1.0
+        },
+        {
+          "entity": "enemy",
+          "pattern": "top",
+          "count": 8,
+          "interval_s": 0.6,
+          "delay_s": 0.5
+        }
+      ]
+    }
+  ],
+  "rules": {
+    "objective": "score",
+    "target_score": 100,
+    "duration_s": 60
+  },
+  "audio": {
+    "shoot": "assets/sfx.wav",
+    "hit": "assets/sfx.wav",
+    "pickup": "assets/sfx.wav"
+  }
+}

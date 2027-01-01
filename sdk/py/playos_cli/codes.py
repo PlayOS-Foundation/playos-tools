@@ -1,4 +1,4 @@
-"""Stable SDK code catalogue (Sprint 137).
+"""Stable SDK code catalogue (Sprint 137; recipe/generator codes S138).
 
 Single source of truth for `playos explain`, `playos context --json` and drift
 tests: every CLI `CliError` code, every `playos check` check ID and every
@@ -14,6 +14,7 @@ ERROR_CODES = [
     {"code": 'arch_mismatch', "kind": "error", "summary": 'Arch mismatch.', "doc": 'docs/packaging.md', "cli_commands": ['pkg delta', 'pkg verify-delta']},
     {"code": 'artifact_missing', "kind": "error", "summary": 'Build succeeded but produced no game binary (bin/game or game).', "doc": 'docs/troubleshooting.md', "cli_commands": ['build']},
     {"code": 'artifact_not_executable', "kind": "error", "summary": 'The built game binary is not executable.', "doc": 'docs/troubleshooting.md', "cli_commands": ['build']},
+    {"code": 'asset_write_failed', "kind": "error", "summary": 'A generated asset could not be written to the output path.', "hint": 'Pass a regular file path (parent directories are created); symlinks/directories are rejected.', "doc": 'docs/recipes.md', "cli_commands": ['asset generate']},
     {"code": 'auth_denied', "kind": "error", "summary": 'Authentication was denied.', "doc": 'docs/packaging.md', "cli_commands": ['auth', 'publish']},
     {"code": 'auth_expired', "kind": "error", "summary": 'Authentication session/token expired.', "hint": 'Re-run `playos auth login`.', "doc": 'docs/packaging.md', "cli_commands": ['auth', 'publish']},
     {"code": 'auth_failed', "kind": "error", "summary": 'Authentication failed.', "doc": 'docs/packaging.md', "cli_commands": ['auth', 'publish']},
@@ -78,6 +79,7 @@ ERROR_CODES = [
     {"code": 'not_a_dev_device', "kind": "error", "summary": 'Target is not a PlayOS dev image with devd.', "doc": 'docs/sdk.md', "cli_commands": ['deploy', 'run', 'logs']},
     {"code": 'packaging_error', "kind": "error", "summary": 'Packaging error.', "doc": 'docs/packaging.md', "cli_commands": ['pkg']},
     {"code": 'project_missing', "kind": "error", "summary": 'Project directory does not exist or is not a directory.', "hint": 'Point at a valid project directory created by `playos new`.', "doc": 'docs/sdk.md', "cli_commands": ['new', 'validate', 'check', 'build', 'test']},
+    {"code": 'recipe_invalid', "kind": "error", "summary": 'A selected or installed game-recipe-v1 document failed validation.', "hint": 'Run `playos check <dir> --json` and fix the recipe.valid evidence errors.', "doc": 'docs/recipes.md', "cli_commands": ['new']},
     {"code": 'report_write_failed', "kind": "error", "summary": 'Could not write the JSON report file.', "hint": 'Check the target path permissions/parent directory.', "doc": 'docs/troubleshooting.md', "cli_commands": ['check', 'asset check']},
     {"code": 'run_failed', "kind": "error", "summary": 'Launching the program/device game failed.', "doc": 'docs/sdk.md', "cli_commands": ['run', 'dev', 'deploy']},
     {"code": 'screenshot_failed', "kind": "error", "summary": 'Shell reported screenshot failure or produced an invalid PNG.', "hint": 'Inspect the shell log and data/profiles/*/screenshots.', "doc": 'docs/session.md', "cli_commands": ['session']},
@@ -98,7 +100,9 @@ ERROR_CODES = [
     {"code": 'target_not_empty', "kind": "error", "summary": 'Target directory is not empty; pass --force to scaffold into it.', "doc": 'docs/sdk.md', "cli_commands": ['new']},
     {"code": 'template_missing', "kind": "error", "summary": 'A canonical template directory is missing from the templates dir.', "hint": 'Re-export the SDK; the templates checkout is incomplete.', "doc": 'docs/sdk.md', "cli_commands": ['templates', 'new']},
     {"code": 'templates_missing', "kind": "error", "summary": 'Templates directory could not be resolved.', "hint": 'Export the SDK or set PLAYOS_TEMPLATES_DIR.', "doc": 'docs/sdk.md', "cli_commands": ['new', 'templates']},
+    {"code": 'unknown_asset_kind', "kind": "error", "summary": 'The requested asset generator kind is not supported.', "hint": 'Available kinds: palette, icon, sprite, sfx, music, level.', "doc": 'docs/recipes.md', "cli_commands": ['asset generate']},
     {"code": 'unknown_code', "kind": "error", "summary": 'The requested explain code is not in the catalogue.', "hint": 'Run `playos context --json` to list error_codes.', "doc": 'docs/agent-api.md', "cli_commands": ['explain']},
+    {"code": 'unknown_recipe', "kind": "error", "summary": 'The requested recipe pack is not bundled with the selected template.', "hint": 'Run `playos templates list --json` to see each template recipes list.', "doc": 'docs/recipes.md', "cli_commands": ['new']},
     {"code": 'unknown_template', "kind": "error", "summary": 'Template id is not a canonical PlayOS template.', "hint": 'Run `playos templates list --json` for valid ids.', "doc": 'docs/sdk.md', "cli_commands": ['new', 'templates']},
     {"code": 'unsafe_path', "kind": "error", "summary": 'Unsafe path.', "doc": 'docs/packaging.md', "cli_commands": ['pkg delta', 'pkg verify-delta']},
     {"code": 'unsupported_build_system', "kind": "error", "summary": 'Project uses an external toolchain (Cargo/Zig) not handled by playos build.', "hint": 'See the template README / check-ffi-starters.sh.', "doc": 'docs/sdk.md', "cli_commands": ['build', 'test']},
@@ -130,6 +134,7 @@ CHECK_CODES = [
     {"code": 'security.secrets', "kind": 'check', "summary": 'No secret/credential files (.env, private keys, etc.) are shipped in the project.', "doc": 'docs/sdk.md', "cli_commands": ['check']},
     {"code": 'source.forbidden_runtime', "kind": 'check', "summary": 'Game sources do not access forbidden runtime paths/protocols directly; use libplayos.', "doc": 'docs/sdk.md', "cli_commands": ['check']},
     {"code": 'sdk.api_compatibility', "kind": 'check', "summary": 'Manifest api_version is compatible with the running SDK PLAYOS_API_VERSION.', "doc": 'docs/sdk.md', "cli_commands": ['check']},
+    {"code": 'recipe.valid', "kind": 'check', "summary": 'data/recipe.json (when present) is a valid bounded game-recipe-v1 document with safe asset references.', "doc": 'docs/recipes.md', "cli_commands": ['check']},
 ]
 
 ASSET_FINDING_CODES = [

@@ -31,6 +31,8 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 |---|---|
 | Generate/refresh the SDK | `cd playos-refdistro && scripts/export-sdk.sh output/ally` |
 | List templates | `"$PLAYOS_SDK/bin/playos" templates list --json` |
+| Create a recipe project | `"$PLAYOS_SDK/bin/playos" new raylib-recipe my-game --recipe star-shooter` |
+| Generate a procedural asset | `"$PLAYOS_SDK/bin/playos" asset generate sprite --seed 7 --out assets/player.png` |
 | Orient an agent (SDK/API/limits map) | `"$PLAYOS_SDK/bin/playos" context --json` |
 | Explain an error/check/finding code | `"$PLAYOS_SDK/bin/playos" explain <code> --json` |
 | Run the SDK MCP server (stdio JSON-RPC) | `"$PLAYOS_SDK/bin/playos" mcp` |
@@ -61,7 +63,7 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Build a session (host, real PlayOS UI) binary | `"$PLAYOS_SDK/scripts/build-session.sh" my-game` |
 | Build and boot in QEMU | `"$PLAYOS_SDK/scripts/build-emulator.sh" my-game` |
 | Validate one manifest | `python3 "$PLAYOS_SDK/scripts/validate-manifest.py" my-game/manifest.json my-game` |
-| Validate all eight templates | `"$PLAYOS_SDK/scripts/validate-templates.sh"` |
+| Validate all nine templates | `"$PLAYOS_SDK/scripts/validate-templates.sh"` |
 | Full exported-SDK smoke | `"$PLAYOS_SDK/scripts/smoke.sh"` |
 | `playos_sdl` host tests | `"$PLAYOS_SDK/scripts/test-playos-sdl.sh"` |
 | CLI host tests | `python3 -m unittest discover -s sdk/tests` (from `playos-tools`) |
@@ -71,8 +73,9 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Assets, audio, shaders and localization | [`assets.md`](assets.md) |
 | Desktop-hosted PlayOS session | [`session.md`](session.md) |
 | Agent surface (context, explain, MCP, AGENTS.md, screenshot) | [`agent-api.md`](agent-api.md) |
+| Game recipes and procedural content kit | [`recipes.md`](recipes.md) |
 | CI workflow / troubleshooting / porting | [`ci.md`](ci.md) / [`troubleshooting.md`](troubleshooting.md) / [`porting.md`](porting.md) |
-| Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|raylib-2d-starter\|cpp-game\|sdl3-game\|rust-game\|zig-game>` |
+| Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|raylib-2d-starter\|raylib-recipe\|cpp-game\|sdl3-game\|rust-game\|zig-game>` |
 
 Implemented today: the unified `playos` CLI (Sprint 91), `.gpk` packaging and static store
 v1 tooling (Sprint 93), the standalone versioned SDK bundle (Sprint 92), the device
@@ -80,16 +83,15 @@ deploy/run/log loop (Sprint 94), hosted publishing (Sprint 117), game contract c
 test reports and CI workflow generation (Sprint 122), the developer workbench (`dev`,
 `profile`/`bench`/`crash`, emulator fetch and MCP parity, Sprint 123), project lockfile,
 verified SDK manager/cache and the Linux/WSL2 host matrix (Sprint 128), the Raylib and SDL3
-starter expansion (Sprint 129), the commands above, the eight templates, the richer
+starter expansion (Sprint 129), the commands above, the nine templates, the richer
 `raylib-2d-starter`, the desktop-hosted PlayOS session (`playos session`, `session`
 profile, Sprint 135), asset/content validation (`playos asset check`, Sprint 130),
 cookbook/API-reference/troubleshooting/CI/porting docs (Sprint 95),
 and the engine-agnostic SDK scripts. The on-device Store client/worker and Shell Store
 screens are S24/S119/S121; cloud runtime/saves/definitions are S125/S127/S134/S136.
-Only optional SDK follow-ups S138 (recipes + procedural content kit), S131 (crash
-diagnostics) and S139 (generated-game acceptance) remain in
-`playos-spec/src/sprints/roadmap.md`; they are **not yet available** — do not document
-them as existing. The S20 native media/browser assessment is **parked**
+Only optional SDK follow-ups S131 (crash diagnostics) and S139 (generated-game
+acceptance) remain in `playos-spec/src/sprints/roadmap.md`; they are **not yet
+available** — do not document them as existing. The S20 native media/browser assessment is **parked**
 (2027-01-01; PlayOS-native browser app embedding WPE WebKit, foundation BF-1…BF-8 in
 `playos-spec/src/sprints/Sprint-20.md`; no browser is shipped). See
 [`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
@@ -110,8 +112,8 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos sdk update [<version\|bundle-path>] [--url URL] [--sha256 HEX] [--channel dev\|prod] [--force] [--json]` | force-refresh an SDK version (argument, active version, or cwd lockfile); preserves the active selection |
 | `playos sdk list [--json]` | list installed SDK versions, cache dir, active version, sha/source and validity |
 | `playos lock update [dir] [--sdk-sha256 HEX] [--json]` | write/refresh `playos.lock.json` atomically from the active SDK/manifest (unknown keys preserved; reports `changed`) |
-| `playos templates list [--json]` | template ids, descriptions, variants, profiles and required files |
-| `playos new <template> <dir> [--id ID] [--name NAME] [--version VER] [--description TEXT] [--force] [--json]` | copy a canonical template, substitute manifest identity/README id+name, validate the result, write `playos.lock.json` and a deterministic per-project `AGENTS.md` (preserved unless `--force`; Sprint 137); refuses a non-empty target unless `--force`; default id = target directory name |
+| `playos templates list [--json]` | template ids, descriptions, variants, profiles, required files and bundled `recipes` metadata (`[{id,title,genre}]`, empty for non-recipe templates) |
+| `playos new <template> <dir> [--id ID] [--name NAME] [--version VER] [--description TEXT] [--recipe PACK] [--force] [--json]` | copy a canonical template, substitute manifest identity/README id+name, validate the result, write `playos.lock.json` and a deterministic per-project `AGENTS.md` (preserved unless `--force`; Sprint 137); for `raylib-recipe` install the selected/ default (`arcade-dodge`) pack to `data/recipe.json`, validate it and remove the template `recipes/` dir; `--json` adds `recipe`/`recipe_path`; unknown pack exits 2 `unknown_recipe`; refuses a non-empty target unless `--force`; default id = target directory name |
 | `playos validate [dir] [--installed] [--json]` | validate `manifest.json` (bundled `game-manifest-v1` schema: required fields, types, safe id, relative paths, icon existence, cloud arrays, `api_version` ≤ SDK `PLAYOS_API_VERSION`); `--installed` also checks id == directory name and the payload executable |
 | `playos build [dir] --profile device\|desktop\|emulator\|session [--variant V] [--build-dir DIR] [--json] [-- cmake args]` | delegate to `sdk/scripts/build-{device,desktop,session}.sh` with an explicit build dir; report artifact, ABI (`musl`/`glibc`), warnings; `emulator` is build-only (no QEMU boot); `session` builds the host PlayOS-UI profile (Rust/Zig return `unsupported_profile`) |
 | `playos session [dir] [--size WxH] [--no-overlay] [--overlay PATH] [--launch] [--timeout S] [--screenshot FILE] [--screenshot-timeout S] [--build\|--no-build] [--json]` | start the desktop-hosted PlayOS session: `playos-session` + nested `playos-compositor` (`WAYLAND_DISPLAY` parent required; `WLR_WL_OUTPUTS=PlayOS:WxH`) + `playos-shell` + overlay; stages the project under `$PLAYOS_SESSION_ROOT/data/games/<id>`; `--launch` sends `LaunchGame`; `--screenshot FILE` captures a PNG via the shell `SIGUSR1` screencopy path then stops and adds a `screenshot` metadata object to the JSON (Sprint 137); JSON reports roots, size, pids and exit codes (Sprint 135; see `session.md`, `agent-api.md`) |
@@ -122,8 +124,9 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos profile [--seconds S] [--target T]... [--label L] [--out FILE] [--csv FILE] [--host HOST] [--json]` | dev device only: capture a cross-role profile through devd `profile`; targets `shell\|game\|overlay\|game:<id>` (default all), seconds 1–300 (default 10), returns devd fields verbatim plus `ok`/`command`, optional report downloads |
 | `playos bench [--duration-ms N] [--target T] [--host HOST] [--json]` | dev device only: devd `bench` over a bounded window (default 2000 ms/shell); returns devd fields plus `ok`/`command` |
 | `playos crash [--lines N] [--host HOST] [--json]` | dev device only: devd `crashes` triage (dmesg 10–500 lines, default 200; coredumps; service log context); returns devd fields plus `ok`/`command` |
-| `playos check [dir] [--report FILE] [--json]` | read-only game contract checks (Sprint 122): manifest, assets, executable/build-system rule, safe paths, package hygiene, secrets, forbidden runtime access, SDK API compatibility; exit `1` only on error-severity failures (`warning` never fails) |
+| `playos check [dir] [--report FILE] [--json]` | read-only game contract checks (Sprint 122/138): manifest, assets, executable/build-system rule, safe paths, package hygiene, secrets, forbidden runtime access, SDK API compatibility, recipe.valid (optional `data/recipe.json`); exit `1` only on error-severity failures (`warning` never fails) |
 | `playos asset check [dir] [--report FILE] [--json]` | read-only content validation (Sprint 130): `playos-asset-check-v1` findings (stable IDs/severities) for manifest icon/PNG/JPEG headers, audio headers (`.wav/.ogg/.mp3/.flac`), static shader/SPIR-V checks, and the `assets/locales/<locale>.json` convention (`en.json` baseline, key parity); stdlib-only, no external tools; exit `1` on error findings; see [`assets.md`](assets.md) |
+| `playos asset generate <kind> --seed N --out PATH [--json]` | deterministic stdlib procedural generators (Sprint 138): kinds `palette`, `icon`, `sprite`, `sfx`, `music`, `level`; same kind+seed = byte-identical output (documented LCG PRNG, stored-deflate PNG, 16-bit PCM WAV); `--json` returns `playos-asset-generate-v1`; `level` emits a complete `game-recipe-v1` JSON; unknown kind exits 2 `unknown_asset_kind`, write errors exit 1 `asset_write_failed`; see [`recipes.md`](recipes.md) |
 | `playos context [--format json\|markdown] [--template TEMPLATE] [--json]` | emit the compact deterministic `playos-sdk-context-v1` SDK/API/template/limits/docs map for agents (default markdown; `--json` = `--format json`; bounded to 96 KiB; Sprint 137; see [`agent-api.md`](agent-api.md)) |
 | `playos explain <code> [--json]` | explain a stable CLI error, `playos check` ID or `playos asset check` finding (`playos-explain-v1`: kind, summary, hint, doc, cli_commands); unknown code exits 2 with `unknown_code`; Sprint 137 |
 | `playos mcp` | run the stdlib-only stdio MCP server (JSON-RPC 2.0, protocol `2024-11-05`, 17 bounded `sdk_*` tools; long builds/sessions run in a child process group with `timeout_s` killed on timeout; no deploy/publish/auth tools); Sprint 137 |
@@ -131,14 +134,17 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos ci init [dir] [--provider github] [--sdk-version VERSION] [--force] [--json]` | write a working GitHub Actions workflow at `.github/workflows/playos-ci.yml` (doctor/sdk info/validate/check/test/package verify with SDK-bundle download); idempotent, refuses non-generated files unless `--force`, contains no secrets |
 | `playos doctor [--project DIR] [--verify-checksums] [--json]` | read-only SDK + host prerequisite checks (host platform/Python, toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, `sdl3_desktop`, `session_runtime`/`session_display`, refdistro/emulator image); `--project` adds `project_lock` compatibility |
 
-**Template/profile matrix:** device = all eight templates (`gl-wsi`, `raylib-game`,
-`raylib-2d-starter`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`);
+**Template/profile matrix:** device = all nine templates (`gl-wsi`, `raylib-game`,
+`raylib-2d-starter`, `raylib-recipe`, `cpp-game`, `sdl3-game`, `vulkan-wsi`,
+`rust-game`, `zig-game`);
 desktop = all except the external-toolchain Rust/Zig starters (`gl-wsi`, `raylib-game`,
 `raylib-2d-starter`, `cpp-game`, `vulkan-wsi` via CMake; `sdl3-game` via Meson with the
 host SDL3 desktop framework); session = the same set as desktop against the host session
 runtime payload (`sdk/session`: real compositor/shell/overlay + host libplayos/raylib),
 `gl-wsi`/`vulkan-wsi` using host WSI pkg-config, `sdl3-game` using the host SDL3 desktop
-framework; emulator build = all CMake/Meson templates (device build),
+framework; `raylib-recipe` is a data-driven C99 runtime over `game-recipe-v1`
+(`data/recipe.json`) with three bundled recipe packs and shared assets; emulator build =
+all CMake/Meson templates (device build),
 emulator run needs `PLAYOS_EMULATOR_IMAGE`, a `PLAYOS_REFDISTRO` checkout, or a cached
 payload from `playos sdk fetch-emulator`. `rust-game`/`zig-game` build with external
 `cargo`/`zig`; `playos build`/`test` report `unsupported_build_system` for them, and
@@ -191,6 +197,7 @@ run. It emits every fixed check ID in this order:
 | `security.secrets` | error | `.env`, private keys and credential-like filenames |
 | `source.forbidden_runtime` | error | hard markers (`/run/playos`, `control.sock`, `compositor.sock`, `/dev/dri`, `drmOpen`, `DRM_IOCTL_`, private `playos_*_v1` protocol interfaces) in comment-stripped C/C++/Rust/Zig sources; raw `/dev/input` is a warning |
 | `sdk.api_compatibility` | error | `api_version`/minor against SDK headers or bundle manifest; records `sdk.exported` |
+| `recipe.valid` | error | `data/recipe.json` (when present) is a valid bounded `game-recipe-v1` document with safe existing `.png`/`.wav` refs; absent recipes report `skip`; see [`recipes.md`](recipes.md) |
 
 Check status is `pass`, `fail`, `warn`, `parked` or `skip` (dependent checks are skipped
 when an earlier required check fails). `ok` is true iff no `error`-severity check failed;
@@ -311,7 +318,8 @@ P="$PLAYOS_SDK/bin/playos"
 | Device deploy/run/log | Sprint 94 | `playos deploy`/`run --profile device`/`logs`; devd `game_tar` + `games_deploy` (dev images only); atomic swap, `.gpk` verify+extract |
 | Developer workbench / MCP parity | Sprint 123 | `playos dev` watch loop, `profile`/`bench`/`crash` queries, `sdk fetch-emulator` verified cache, MCP `dev_select` + parity fields |
 | Lockfile / SDK manager / host matrix | Sprint 128 | `playos.lock.json` v1, compatibility checks in validate/build/test/doctor, `sdk install/use/update/list`, Linux/WSL2 host matrix, ADR-0026 |
-| Raylib and SDL3 starter expansion | Sprint 129 | eight templates incl. `cpp-game`, `rust-game`, `zig-game`; host SDL3 desktop framework + desktop `playos.pc`; Meson desktop profile; `doctor` `sdl3_desktop`; `sdk/scripts/check-ffi-starters.sh` |
+| Raylib and SDL3 starter expansion | Sprint 129 | nine templates incl. `cpp-game`, `rust-game`, `zig-game`; host SDL3 desktop framework + desktop `playos.pc`; Meson desktop profile; `doctor` `sdl3_desktop`; `sdk/scripts/check-ffi-starters.sh` |
+| Recipes and procedural content | Sprint 138 | `game-recipe-v1` schema + `recipe.valid` check, `templates/raylib-recipe` (3 bundled packs), `playos new --recipe`, deterministic `playos asset generate` (palette/icon/sprite/sfx/music/level), 9 templates, 18 MCP tools; see [`recipes.md`](recipes.md) |
 | Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |
 | `PLAYOS_API_VERSION` | `1` (ABI frozen) | minor feature level `PLAYOS_API_VERSION_MINOR 12` (S127 adds versioned cloud save slots `playos_cloud_save_*`; S124 adds `PlayOSControllerInfo` and bounded haptics; S125 adds `PlayOSGameQuality` and `playos_power_get_quality_recommendation`) |
@@ -618,8 +626,9 @@ PLAYOS_SDK=/path/to/playos-tools/sdk sdk/scripts/smoke.sh
    host graphics libraries;
 4. the starter templates via `sdk/scripts/validate-templates.sh` (`gl-wsi` gles3/gl46/desktop,
    `vulkan-wsi` device + generated SPIR-V, `raylib-game` es3/gl43/desktop,
-   `raylib-2d-starter` es3/gl43/desktop, `cpp-game` es3/gl43/desktop, `sdl3-game`
-   device + desktop via Meson), then `sdk/scripts/check-ffi-starters.sh` compiles the
+   `raylib-2d-starter` es3/gl43/desktop, `raylib-recipe` es3/gl43/desktop/session,
+   `cpp-game` es3/gl43/desktop, `sdl3-game` device + desktop via Meson), then
+   `sdk/scripts/check-ffi-starters.sh` compiles the
    Rust/Zig starters when `cargo`/`zig` exist and reports `PARKED` otherwise.
 
 Override the sample root with `PLAYOS_SAMPLES_DIR=/path/to/playos-samples` and the templates
@@ -627,17 +636,18 @@ root with `PLAYOS_TEMPLATES_DIR=/path/to/playos-tools/templates`.
 
 ### Starter templates and shader helper
 
-Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game,raylib-2d-starter,cpp-game,sdl3-game,rust-game,zig-game}`:
+Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game,raylib-2d-starter,raylib-recipe,cpp-game,sdl3-game,rust-game,zig-game}`:
 `gl-wsi` (raw GLES3/GL46), `vulkan-wsi` (raw Vulkan + host SPIR-V), `raylib-game`
 (ES3 default / GL43), `raylib-2d-starter` (richer lifecycle/input/saves/audio/assets/perf
-starter), `cpp-game` (C++17 + Raylib 6.0 CMake, ES3/GL43), `sdl3-game` (SDL3 +
-`playos_sdl` + Meson, device/desktop/emulator/session), `rust-game` (Cargo FFI starter) and
-`zig-game` (Zig `build.zig` FFI starter).
+starter), `raylib-recipe` (data-driven `game-recipe-v1` runtime with bundled recipe packs,
+see [`recipes.md`](recipes.md)), `cpp-game` (C++17 + Raylib 6.0 CMake, ES3/GL43),
+`sdl3-game` (SDL3 + `playos_sdl` + Meson, device/desktop/emulator/session), `rust-game`
+(Cargo FFI starter) and `zig-game` (Zig `build.zig` FFI starter).
 Build them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`,
 `-DPLAYOS_RAYLIB_VARIANT=gl43`); `sdl3-game` is the Meson starter (no CMakeLists.txt) and
 `rust-game`/`zig-game` use external `cargo`/`zig` toolchains.
 If you use the AI-agent skill, the consolidated `playos` skill
-(`github.com/PlayOS-Foundation/playos-skills`) routes across all eight templates, raw
+(`github.com/PlayOS-Foundation/playos-skills`) routes across all nine templates, raw
 GL/Vulkan, raylib and SDL3/Meson through its `references/` files; `raylib.md` is the
 raylib-specific recipe.
 Compile Vulkan GLSL through `sdk/cmake/PlayOSShaders.cmake` on the host, and validate all
@@ -673,9 +683,9 @@ runtimes are part of the SDK.
   does not bundle `cargo` or `zig`. `sdk/scripts/check-ffi-starters.sh` compile-checks
   them when the toolchains are present and prints `PARKED` otherwise (run by `smoke.sh`
   and CI).
-- **Validation:** `validate-templates.sh` validates all eight template manifests and
-  builds 15 variants, including `cpp-game` es3/gl43/desktop and `sdl3-game`
-  device/desktop.
+- **Validation:** `validate-templates.sh` validates all nine template manifests and
+  builds the template matrix, including `cpp-game` es3/gl43/desktop, `raylib-recipe`
+  es3/gl43/desktop/session and `sdl3-game` device/desktop.
 
 ## Build a game
 

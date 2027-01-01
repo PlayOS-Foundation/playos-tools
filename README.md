@@ -24,9 +24,10 @@ the tooling.
   is unchanged and the worker falls back to full `.gpk` downloads.
 - **Device builds**: CMake or Meson (`sdk/meson/playos-cross.ini.in`); `build-device.sh`
     picks Meson when there is no `CMakeLists.txt`.
-- **`templates/`** — eight canonical starter projects: `gl-wsi` (raw GLES3/GL46),
+- **`templates/`** — nine canonical starter projects: `gl-wsi` (raw GLES3/GL46),
   `vulkan-wsi` (raw Vulkan + host-compiled SPIR-V), `raylib-game` (ES3/GL43),
   `raylib-2d-starter` (richer lifecycle/input/saves/audio/assets/perf starter),
+  `raylib-recipe` (data-driven `game-recipe-v1` runtime with 3 bundled packs),
   `cpp-game` (C++17 + Raylib CMake), `sdl3-game` (SDL3 + Meson + `playos_sdl`,
   device/desktop/emulator/session), `rust-game` (Cargo FFI) and `zig-game` (Zig FFI).
 - **`ports/`** — engine ports built entirely with the SDK; `ports/taisei` is the SDL3
@@ -34,8 +35,9 @@ the tooling.
 - **`sdk/bin/playos`** + **`sdk/py/playos_cli/`** — the unified PlayOS CLI (Sprint 91):
   `templates list`, `new` (writes `playos.lock.json` + per-project `AGENTS.md`),
   `validate`, `check` (S122 contract checks), `asset check` (S130 content validation),
-  `context`/`explain`/`mcp` (S137 agent surface), `build`, `run`, `session` (S135
-  desktop-hosted PlayOS UI, `--screenshot` in S137), `dev` (S123 watch loop), `deploy`,
+  `context`/`explain`/`mcp` (S137 agent surface), `asset generate` + `new --recipe`
+  (S138 recipes/procedural kit), `build`, `run`, `session` (S135 desktop-hosted PlayOS
+  UI, `--screenshot` in S137), `dev` (S123 watch loop), `deploy`,
   `logs`, `profile`/`bench`/`crash` (S123 dev-device queries), `test` (with
   `--report`/`--runtime`), `ci init` (S122 workflow generator), `doctor` and `sdk
   info`/`fetch-emulator`, with stdlib-Python-only implementation, one JSON object per
@@ -68,6 +70,7 @@ the tooling.
   - [`docs/session.md`](docs/session.md) — desktop-hosted PlayOS session (Sprint 135).
   - [`docs/assets.md`](docs/assets.md) — asset/audio/shader/localization validation (Sprint 130).
   - [`docs/agent-api.md`](docs/agent-api.md) — agent surface: `context`, `explain`, MCP tools and screenshots (Sprint 137).
+  - [`docs/recipes.md`](docs/recipes.md) — game recipes (`game-recipe-v1`) and procedural asset generators (Sprint 138).
   - [`docs/ci.md`](docs/ci.md) — GitHub Actions CI workflow.
   - [`docs/troubleshooting.md`](docs/troubleshooting.md) — common failures and fixes.
 
@@ -103,6 +106,11 @@ cd /path/to/playos-refdistro && scripts/export-sdk.sh output/ally
 # Validate content (assets, audio, shaders, locales) — Sprint 130
 "$PLAYOS_SDK/bin/playos" asset check my-game --json
 
+# Recipes and procedural content (Sprint 138):
+"$PLAYOS_SDK/bin/playos" new raylib-recipe my-recipe --recipe star-shooter
+"$PLAYOS_SDK/bin/playos" asset generate sprite --seed 7 --out my-recipe/assets/player.png
+"$PLAYOS_SDK/bin/playos" asset generate level --seed 7 --out my-recipe/data/recipe.json
+
 # Agent surface (Sprint 137): context map, code explanations, MCP server, screenshot capture
 "$PLAYOS_SDK/bin/playos" context --json
 "$PLAYOS_SDK/bin/playos" explain asset.icon --json
@@ -135,7 +143,7 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 
 - **Available now (S92–S95/S117–S129)**: layered SDK export, three build profiles,
   CMake/Meson device builds and SDL3 desktop builds, raylib ES3/GL43 and SDL3 frameworks,
-  `playos_sdl` bridge, cloud manifest validation, eight templates including
+  `playos_sdl` bridge, cloud manifest validation, nine templates including
   `raylib-2d-starter`, `cpp-game`, `rust-game`, `zig-game` and the S129 Raylib and SDL3
   starter expansion, Taisei port,
   cookbook/API-reference/porting/CI/troubleshooting docs (S95), game contract checks,
@@ -182,16 +190,22 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
   per-project `AGENTS.md` from `playos new`, stdlib `playos mcp` server (17 bounded
   `sdk_*` tools, protocol `2024-11-05`) and `playos session --screenshot`; see
   `docs/agent-api.md`.
-- **Planned/parked**: optional S138 (recipes/procedural content kit), S131 (crash
-  diagnostics) and S139 (generated-game acceptance) are specified; the S20
-  native media/browser assessment is parked (2027-01-01) — no browser is shipped. Do not
-  document planned items as available before they ship.
+- **Game recipes and procedural content kit (Sprint 138, 2027-01-01)**: `game-recipe-v1`
+  schema + `recipe.valid` check, `raylib-recipe` template with 3 bundled packs, `playos new
+  --recipe`, deterministic `playos asset generate` (palette/icon/sprite/sfx/music/level),
+  `data/` staging for session/emulator/device, 18 MCP tools / 131-code catalogue; see
+  `docs/recipes.md`.
+- **Planned/parked**: optional S131 (crash diagnostics) and S139 (generated-game
+  acceptance) are specified; the S20 native media/browser assessment is parked
+  (2027-01-01) — no browser is shipped. Do not document planned items as available before
+  they ship.
 
 ## Reference
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
 - Asset/audio/localization validation: [`docs/assets.md`](docs/assets.md)
 - Agent surface (context/explain/MCP/screenshots): [`docs/agent-api.md`](docs/agent-api.md)
+- Game recipes and procedural generators: [`docs/recipes.md`](docs/recipes.md)
 - Desktop-hosted PlayOS session: [`docs/session.md`](docs/session.md)
 - Standalone bundle quickstart: [`docs/quickstart.md`](docs/quickstart.md)
 - Packaging and static stores: [`docs/packaging.md`](docs/packaging.md)

@@ -5,6 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
+from . import recipe as recipe_mod
 from .errors import CliError
 from .manifest import is_safe_id, validate_manifest
 
@@ -90,6 +91,16 @@ REGISTRY = [
         "variant_var": None,
         "profiles": ["device", "desktop"],
     },
+    {
+        "id": "raylib-recipe",
+        "title": "Raylib Recipe",
+        "description": "Data-driven Raylib 6.0 recipe runtime (game-recipe-v1) with bundled procedural packs",
+        "build_system": "cmake",
+        "variants": ["es3", "gl43"],
+        "default_variant": "es3",
+        "variant_var": "PLAYOS_RAYLIB_VARIANT",
+        "profiles": ["device", "desktop", "emulator"],
+    },
 ]
 
 _BUILD_FILE = {"cmake": "CMakeLists.txt", "meson": "meson.build",
@@ -116,6 +127,12 @@ def _required_files(meta):
     if meta["id"] == "zig-game":
         return ["manifest.json", "README.md", "src/main.zig", "assets/icon.png",
                 "build.zig"]
+    if meta["id"] == "raylib-recipe":
+        return ["manifest.json", "README.md", "src/main.c", "src/recipe.c",
+                "src/recipe.h", "assets/icon.png", "assets/player.png",
+                "assets/enemy.png", "assets/collectible.png", "assets/hazard.png",
+                "assets/brick.png", "assets/ball.png", "assets/sfx.wav",
+                "data/recipe.json", "CMakeLists.txt"]
     files = ["manifest.json", "README.md", "src/main.c", "assets/icon.png",
              _BUILD_FILE[meta["build_system"]]]
     if meta["id"] == "gl-wsi":
@@ -131,6 +148,31 @@ def _required_files(meta):
 def resolve_templates_dir(sdk_root, env=None):
     from .sdk_info import resolve_templates_dir as _resolve
     return _resolve(sdk_root, env)
+
+
+def _recipe_entries(tdir):
+    rdir = Path(tdir) / "recipes"
+    if not rdir.is_dir():
+        return []
+    out = []
+    try:
+        files = sorted(rdir.glob("*.json"), key=lambda p: p.name.encode("utf-8"))
+    except OSError:
+        return []
+    for path in files:
+        try:
+            obj = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise CliError(f"invalid recipe pack {path.name}: {exc}",
+                           code="recipe_invalid", exit_code=1)
+        rid = obj.get("id") if isinstance(obj, dict) else None
+        out.append({
+            "id": rid if isinstance(rid, str) and rid else path.stem,
+            "title": obj.get("title") if isinstance(obj, dict) and isinstance(obj.get("title"), str) else path.stem,
+            "genre": obj.get("genre") if isinstance(obj, dict) and isinstance(obj.get("genre"), str) else "",
+        })
+    out.sort(key=lambda e: e["id"])
+    return out
 
 
 def list_templates(templates_dir):
@@ -153,6 +195,7 @@ def list_templates(templates_dir):
         entry = dict(meta)
         entry["template_dir"] = str(tdir)
         entry["required_files"] = _required_files(meta)
+        entry["recipes"] = _recipe_entries(tdir)
         try:
             manifest = json.loads((tdir / "manifest.json").read_text(encoding="utf-8"))
             entry["manifest_id"] = manifest.get("id")
@@ -178,7 +221,7 @@ def get_template(name, templates_dir):
 
 
 def new_project(template_name, dest, *, project_id=None, name=None, version=None,
-                description=None, force=False, templates_dir=None,
+                description=None, force=False, recipe=None, templates_dir=None,
                 max_api_version=1):
     dest = Path(dest).expanduser()
     if not templates_dir:
@@ -186,6 +229,23 @@ def new_project(template_name, dest, *, project_id=None, name=None, version=None
                        exit_code=1)
     meta = get_template(template_name, templates_dir)
     src = Path(meta["template_dir"])
+    available = [r["id"] for r in (meta.get("recipes") or [])]
+    chosen_recipe = None
+    if available:
+        if recipe is None:
+            chosen_recipe = "arcade-dodge" if "arcade-dodge" in available else available[0]
+        elif recipe in available:
+            chosen_recipe = recipe
+        else:
+            raise CliError(
+                f"unknown recipe pack {recipe!r} for template {template_name}",
+                code="unknown_recipe", exit_code=2,
+                hint="available recipes: " + ", ".join(available))
+    elif recipe is not None:
+        raise CliError(
+            f"template {template_name} has no bundled recipes",
+            code="unknown_recipe", exit_code=2,
+            hint="use a recipe template such as raylib-recipe")
 
     if dest.exists():
         if not dest.is_dir():
@@ -238,6 +298,27 @@ def new_project(template_name, dest, *, project_id=None, name=None, version=None
             text = text.replace(old_name, new_name)
         readme_path.write_text(text, encoding="utf-8")
 
+    if chosen_recipe is not None:
+        pack_src = src / "recipes" / f"{chosen_recipe}.json"
+        try:
+            pack_obj = json.loads(pack_src.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise CliError(f"cannot read bundled recipe pack: {exc}",
+                           code="recipe_invalid", exit_code=1)
+        recipe_dir = dest / "data"
+        recipe_dir.mkdir(parents=True, exist_ok=True)
+        (recipe_dir / "recipe.json").write_text(
+            json.dumps(pack_obj, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8")
+        recipe_errors = recipe_mod.validate_recipe(pack_obj, root=dest)
+        if recipe_errors:
+            raise CliError("installed recipe failed validation",
+                           code="recipe_invalid", exit_code=1,
+                           extra={"errors": recipe_errors})
+        recipes_copy = dest / "recipes"
+        if recipes_copy.is_dir():
+            shutil.rmtree(recipes_copy)
+
     errors = validate_manifest(manifest, root=dest, max_api_version=max_api_version)
     if errors:
         raise CliError(
@@ -262,5 +343,8 @@ def new_project(template_name, dest, *, project_id=None, name=None, version=None
         "build_system": meta["build_system"],
         "variants": meta["variants"],
         "profiles": meta["profiles"],
+        "recipe": chosen_recipe,
+        "recipe_path": (str(dest / "data" / "recipe.json")
+                        if chosen_recipe is not None else None),
         "next_commands": next_commands,
     }

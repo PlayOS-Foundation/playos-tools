@@ -10,6 +10,7 @@
 #   vulkan-wsi   device (host-compiled SPIR-V resources present)
 #   raylib-game  device ES3, device GL43, desktop
 #   raylib-2d-starter device ES3, device GL43, desktop (+ assets)
+#   raylib-recipe device ES3, device GL43, desktop, session (game-recipe-v1 packs/assets)
 #   cpp-game     device ES3, device GL43, desktop (C++17 + Raylib)
 #   sdl3-game    device + desktop (Meson + SDK SDL3/playos-sdl; no CMakeLists.txt)
 #   session      raylib-game es3/gl43, gl-wsi, sdl3-game when sdk/session is exported
@@ -29,7 +30,7 @@ mkdir -p "$WORK"
 fail() { echo "templates FAIL: $*" >&2; exit 1; }
 ok() { echo "templates ok: $*"; }
 
-for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter; do
+for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter raylib-recipe; do
     [ -d "$TEMPLATES/$tpl" ] || fail "template missing: $TEMPLATES/$tpl"
     [ -f "$TEMPLATES/$tpl/CMakeLists.txt" ] || fail "$tpl: CMakeLists.txt missing"
     [ -f "$TEMPLATES/$tpl/src/main.c" ] || fail "$tpl: src/main.c missing"
@@ -52,6 +53,16 @@ if not os.path.isfile(os.path.join(root, m["icon"])):
 PY
     fi
 done
+# raylib-recipe: bounded game-recipe-v1 runtime with three bundled packs and shared assets.
+for f in data/recipe.json recipes/arcade-dodge.json recipes/star-shooter.json \
+         recipes/brick-breaker.json src/main.c src/recipe.c src/recipe.h \
+         assets/player.png assets/enemy.png assets/collectible.png \
+         assets/hazard.png assets/brick.png assets/ball.png assets/sfx.wav; do
+    [ -f "$TEMPLATES/raylib-recipe/$f" ] || fail "raylib-recipe: $f missing"
+done
+grep -q 'game-recipe-v1' "$TEMPLATES/raylib-recipe/data/recipe.json" \
+    || fail "raylib-recipe: default data/recipe.json is not game-recipe-v1"
+
 # raylib-2d-starter: richer starter ships a valid icon + generated tone asset.
 [ -f "$TEMPLATES/raylib-2d-starter/assets/beep.wav" ] || fail "raylib-2d-starter: assets/beep.wav missing"
 if [ ! -s "$TEMPLATES/raylib-2d-starter/assets/beep.wav" ]; then fail "raylib-2d-starter: assets/beep.wav empty"; fi
@@ -67,18 +78,20 @@ if not isinstance(d, dict) or not d or not all(
 PY
 fi
 if [ -x "$SDK/bin/playos" ]; then
-    for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter cpp-game sdl3-game rust-game zig-game; do
+    for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter raylib-recipe cpp-game sdl3-game rust-game zig-game; do
         "$SDK/bin/playos" asset check "$TEMPLATES/$tpl" --json >/dev/null \
             || fail "$tpl: playos asset check failed"
     done
-    ok "templates asset check (S130)"
+    "$SDK/bin/playos" check "$TEMPLATES/raylib-recipe" --json >/dev/null \
+        || fail "raylib-recipe: playos check (recipe.valid) failed"
+    ok "templates asset check (S130) + raylib-recipe recipe.valid (S138)"
 fi
 grep -q 'playos_storage_get_saves_path' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: saves demo missing"
 grep -q 'playos_lifecycle_poll' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: lifecycle demo missing"
 grep -q 'playos_perf_frame' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: perf integration missing"
 
 # S112: validate manifest definitions (leaderboards/achievements) with the shared helper.
-for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter cpp-game sdl3-game rust-game zig-game; do
+for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter raylib-recipe cpp-game sdl3-game rust-game zig-game; do
     if command -v python3 >/dev/null 2>&1; then
         python3 "$HERE/validate-manifest.py" "$TEMPLATES/$tpl/manifest.json" \
             "$TEMPLATES/$tpl" >/dev/null || fail "$tpl: manifest validation failed"
@@ -271,6 +284,30 @@ needed_has "$BIN" "libraylib.so"
 needed_not "$BIN" "libraylib-gl43" "raylib-2d-starter desktop"
 ok "raylib-2d-starter desktop"
 
+# raylib-recipe (device ES3/GL43 + desktop)
+SRC="$TEMPLATES/raylib-recipe"
+run_build "$WORK/recipe-es3.log" "$HERE/build-device.sh" "$SRC" "$WORK/recipe-es3"
+BIN=$(find_bin "$WORK/recipe-es3")
+check_musl "$BIN" "raylib-recipe es3"
+needed_has "$BIN" "libraylib.so.600"
+needed_has "$BIN" "libplayos"
+needed_not "$BIN" "libraylib-gl43" "raylib-recipe es3"
+ok "raylib-recipe device es3"
+
+run_build "$WORK/recipe-gl43.log" "$HERE/build-device.sh" "$SRC" "$WORK/recipe-gl43" -DPLAYOS_RAYLIB_VARIANT=gl43
+BIN=$(find_bin "$WORK/recipe-gl43")
+check_musl "$BIN" "raylib-recipe gl43"
+needed_has "$BIN" "libraylib-gl43.so.600"
+needed_not "$BIN" "libraylib\.so" "raylib-recipe gl43"
+ok "raylib-recipe device gl43"
+
+run_build "$WORK/recipe-desktop.log" "$HERE/build-desktop.sh" "$SRC" "$WORK/recipe-desktop"
+BIN=$(find_bin "$WORK/recipe-desktop")
+check_host "$BIN" "raylib-recipe desktop"
+needed_has "$BIN" "libraylib.so"
+needed_not "$BIN" "libraylib-gl43" "raylib-recipe desktop"
+ok "raylib-recipe desktop"
+
 # 7e-7g: cpp-game (C++17 + Raylib)
 SRC="$CPP_TPL"
 run_build "$WORK/cpp-es3.log" "$HERE/build-device.sh" "$SRC" "$WORK/cpp-es3"
@@ -359,6 +396,14 @@ if [ -x "$SDK/session/bin/playos-session" ] && [ -f "$SDK/session/pkgconfig/rayl
     needed_has "$BIN" "libplayos.so"
     ok "raylib-game session gl43"
 
+    SRC="$TEMPLATES/raylib-recipe"
+    run_build "$WORK/recipe-session.log" "$HERE/build-session.sh" "$SRC" "$WORK/recipe-session"
+    BIN=$(find_bin "$WORK/recipe-session")
+    check_host "$BIN" "raylib-recipe session"
+    needed_has "$BIN" "libraylib.so"
+    needed_has "$BIN" "libplayos.so"
+    ok "raylib-recipe session es3"
+
     SRC="$TEMPLATES/gl-wsi"
     run_build "$WORK/gl-session.log" "$HERE/build-session.sh" "$SRC" "$WORK/gl-session"
     BIN=$(find_bin "$WORK/gl-session")
@@ -373,10 +418,10 @@ if [ -x "$SDK/session/bin/playos-session" ] && [ -f "$SDK/session/pkgconfig/rayl
     needed_has "$BIN" "libSDL3.so.0"
     needed_not "$BIN" "libraylib" "sdl3-game session"
     ok "sdl3-game session"
-    SESSION_NOTE=", session raylib es3/gl43/gl-wsi/sdl3"
+    SESSION_NOTE=", session raylib/recipe/gl-wsi/sdl3"
 else
     echo "templates: PARKED session profile (SDK session payload missing: run playos-refdistro/scripts/build-host-session.sh)" >&2
     SESSION_NOTE=", session parked (no payload)"
 fi
 
-echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, raylib-2d-starter es3/gl43/desktop, cpp-game es3/gl43/desktop, sdl3-game device/desktop)$SESSION_NOTE"
+echo "templates: ok (gl-wsi gles3/gl46/desktop, vulkan-wsi device, raylib-game es3/gl43/desktop, raylib-2d-starter es3/gl43/desktop, raylib-recipe es3/gl43/desktop, cpp-game es3/gl43/desktop, sdl3-game device/desktop)$SESSION_NOTE"

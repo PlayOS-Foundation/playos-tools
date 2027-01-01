@@ -64,7 +64,7 @@ class ContextTests(unittest.TestCase):
         self.assertIsInstance(data["api"]["symbols"], list)
         self.assertEqual([p["id"] for p in data["profiles"]],
                          ["device", "desktop", "emulator", "session"])
-        self.assertEqual(len(data["templates"]), 8)
+        self.assertEqual(len(data["templates"]), 9)
         self.assertIsInstance(data["manifest_schema"], dict)
         for cmd in ("asset", "context", "explain", "mcp", "session", "test"):
             self.assertIn(cmd, data["commands"])

@@ -17,7 +17,7 @@ public platform contract end to end:
   flat locale-file convention (`assets/locales/<locale>.json`).
 - **Telemetry** — optional `playos_perf.h` integration guarded by `PLAYOS_HAVE_PERF`.
 
-One of the eight canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`); see [docs/graphics.md](../../docs/graphics.md),
+One of the nine canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `raylib-recipe`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`); see [docs/graphics.md](../../docs/graphics.md),
 [docs/cookbook.md](../../docs/cookbook.md) and [docs/sdk.md](../../docs/sdk.md).
 
 ## Build

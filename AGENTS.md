@@ -17,10 +17,11 @@ package format) is specified in `playos-spec`; this repository implements the to
   desktop GL 4.3) and **SDL3 3.4.20** frameworks with closure + cglm 0.9.7 + static
   `playos_sdl` bridge (host SDL3 desktop framework under `frameworks/sdl3/desktop`,
   desktop `playos.pc` under `desktop/install/pkgconfig`).
-- **CLI (S91/S122/S123/S128/S130/S135/S137)**: `sdk/bin/playos` (executable Python 3
+- **CLI (S91/S122/S123/S128/S130/S135/S137/S138)**: `sdk/bin/playos` (executable Python 3
   launcher) + `sdk/py/playos_cli/` (stdlib only) with `templates list`, `new` (writes
   `playos.lock.json` + per-project `AGENTS.md`), `validate` (`--installed`), `check`,
-  `asset check`, `context`/`explain`/`mcp` (S137 agent surface), `build`, `run`
+  `asset check`, `asset generate` + `new --recipe` + `recipe.valid` (S138 recipes),
+  `context`/`explain`/`mcp` (S137 agent surface), `build`, `run`
   (desktop/emulator/device/session), `session` (S135 hosted PlayOS UI, `--screenshot`),
   `dev` (desktop/session/device watch loop), `deploy`, `logs`, `profile`/`bench`/`crash`
   (dev-device queries), `test` (`--profile`/`--report`/`--runtime`), `ci init`, `doctor`
@@ -86,8 +87,9 @@ package format) is specified in `playos-spec`; this repository implements the to
   generation/verification and `store-deltas-v1`; `playos pkg delta`,
   `verify-delta`, and `publish --delta-from/--no-delta/--delta-key`; schemas
   `gpd-header-v1.json`/`store-deltas-v1.json`; tests `test_playos_s132.py`.
-- **Templates**: eight canonical starters — `gl-wsi`, `raylib-game`, `raylib-2d-starter`,
-  `cpp-game` (C++17 + Raylib), `sdl3-game` (Meson, device/desktop/emulator/session), `vulkan-wsi`,
+- **Templates**: nine canonical starters — `gl-wsi`, `raylib-game`, `raylib-2d-starter`,
+  `raylib-recipe` (data-driven `game-recipe-v1` runtime with bundled packs), `cpp-game`
+  (C++17 + Raylib), `sdl3-game` (Meson, device/desktop/emulator/session), `vulkan-wsi`,
   `rust-game` and `zig-game` (external Cargo/Zig FFI starters). `raylib-2d-starter` is the
   richer lifecycle/input/saves/audio/assets/perf example (S95); S129 adds the host SDL3
   desktop framework, Meson desktop profile, `doctor` `sdl3_desktop` and
@@ -96,7 +98,8 @@ package format) is specified in `playos-spec`; this repository implements the to
   `docs/api-reference.md`, `docs/porting.md`, `docs/ci.md`, `docs/troubleshooting.md`,
   `docs/packaging.md`, `docs/graphics.md`, `docs/sdl3-porting.md`,
   `docs/cloud-services.md`, `docs/benchmarking.md`, `docs/session.md`, `docs/assets.md`,
-  `docs/agent-api.md` (S137 context/explain/MCP/AGENTS.md/screenshot).
+  `docs/agent-api.md` (S137 context/explain/MCP/AGENTS.md/screenshot), `docs/recipes.md`
+  (S138 game recipes/procedural generators).
 - **S95 checks**: `sdk/tests/cpp_headers.cpp` + `sdk/scripts/check-cpp-headers.sh` C++11 header compile/link check,
   `!sdk/scripts/smoke.sh` exported-SDK smoke, API-symbol/doc checks in
   `tools/check-sdk-docs.sh`; `docs/*.md` must stay in sync with `splayos-bank`?
@@ -113,9 +116,9 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned / parked — not implemented
 
-- Only optional S138 (recipes + procedural content kit), S131 (crash diagnostics) and
-  S139 (generated-game acceptance) remain in `playos-spec/src/sprints/roadmap.md` (S137
-  landed 2027-01-01). Do not document planned commands as available.
+- Only optional S131 (crash diagnostics) and S139 (generated-game acceptance) remain in
+  `playos-spec/src/sprints/roadmap.md` (S137 and S138 landed 2027-01-01). Do not document
+  planned commands as available.
 - **S20 native media & native browser is parked (2027-01-01)** — assessment refreshed and
   a partial host-only spike ran 2026-12-31 (`Sprint-20.md` "Spike results"; BF-1…BF-8).
   No browser/media client ships; `libplayos` has no keyboard/mouse API yet (BF-1).
@@ -137,7 +140,10 @@ tooling/docs), **S135** (desktop-hosted PlayOS session: `session` profile,
 localization validation: `playos asset check`, `playos-asset-check-v1`, `docs/assets.md`,
 `assets/locales/<locale>.json` convention), and **S137** (agent-native surface:
 `playos context`/`explain`/`mcp`, per-project `AGENTS.md`, `session --screenshot`,
-`docs/agent-api.md`, `sdk/tests/test_playos_agent.py` + `test_playos_mcp.py`).
+`docs/agent-api.md`, `sdk/tests/test_playos_agent.py` + `test_playos_mcp.py`), and
+**S138** (game recipes + procedural content: `game-recipe-v1` schema/validator,
+`recipe.valid`, `raylib-recipe` template + 3 packs, `playos new --recipe`, `assetgen.py` +
+`playos asset generate`, `docs/recipes.md`, `sdk/tests/test_playos_s138.py`).
 
 ## Golden rules
 
@@ -162,6 +168,8 @@ localization validation: `playos asset check`, `playos-asset-check-v1`, `docs/as
 - Asset/localization guide: `docs/assets.md` (S130 `playos asset check`).
 - Agent surface guide: `docs/agent-api.md` (S137 `context`, `explain`, `mcp`, `AGENTS.md`,
   `session --screenshot`).
+- Recipes/generator guide: `docs/recipes.md` (S138 `game-recipe-v1`, `recipe.valid`,
+  `playos asset generate`, `raylib-recipe`).
 - Docs/skills/template changes must keep `tools/check-sdk-docs.sh` green.
 
 ## Cloud manifest validation (S112)

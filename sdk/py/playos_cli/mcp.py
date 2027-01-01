@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (__version__, asset, check, codes, context, doctor, lock,
+from . import (__version__, asset, assetgen, check, codes, context, doctor, lock,
                manifest, package, project_agents, sdk_info, templates)
 from .errors import CliError
 
@@ -119,6 +119,7 @@ TOOLS = [
             "name": _str(None, "manifest display name"),
             "version": _str(None, "manifest version"),
             "description": _str(None, "manifest description"),
+            "recipe": _str(None, "bundled recipe pack id (raylib-recipe; default arcade-dodge)"),
             "force": _bool("allow non-empty target / overwrite AGENTS.md"),
         }, ["template", "dir"]),
     },
@@ -139,6 +140,15 @@ TOOLS = [
         "name": "sdk_asset_check",
         "description": "Validate assets, audio, shaders and locales (playos-asset-check-v1)",
         "inputSchema": _schema({"dir": _str(".", "project directory")}, []),
+    },
+    {
+        "name": "sdk_asset_generate",
+        "description": "Generate a deterministic procedural asset (palette|icon|sprite|sfx|music|level)",
+        "inputSchema": _schema({
+            "kind": _str(None, "palette|icon|sprite|sfx|music|level"),
+            "seed": _int("seed integer 0..4294967295"),
+            "out": _str(None, "output file path"),
+        }, ["kind", "seed", "out"]),
     },
     {
         "name": "sdk_build",
@@ -434,6 +444,7 @@ def call_tool(name, arguments, env=None):
             args["template"], args["dir"], project_id=args.get("id"),
             name=args.get("name"), version=args.get("version"),
             description=args.get("description"), force=bool(args.get("force", False)),
+            recipe=args.get("recipe"),
             templates_dir=tdir, sdk_root=root, env=env,
             max_api_version=_max_api(root))
 
@@ -449,6 +460,9 @@ def call_tool(name, arguments, env=None):
 
     if name == "sdk_asset_check":
         return asset.run_asset_check(args.get("dir", "."), env=env)
+
+    if name == "sdk_asset_generate":
+        return assetgen.generate_asset(args["kind"], args["seed"], args["out"], env=env)
 
     if name == "sdk_build":
         timeout = _timeout(args, DEFAULT_BUILD_TIMEOUT)

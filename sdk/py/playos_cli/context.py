@@ -55,6 +55,7 @@ LIMITS = (
     "no general network API in libplayos beyond PlayOSUniverse cloud services (games may use sockets if manifest network=true)",
     "reserved buttons SYSTEM/QUICK_MENU/POWER are masked; games must not touch /run/playos, DRM/KMS or raw evdev",
     "games are sandboxed on device (Landlock allowlist + seccomp deny-list + uid 1001)",
+    "recipe projects use bounded data/recipe.json (64 KiB, 32 entities, 8 levels); the raylib-recipe runtime draws on a virtual 1280x720 canvas scaled to the window",
 )
 
 DOC_INFO = (
@@ -65,6 +66,7 @@ DOC_INFO = (
     ("docs/session.md", "desktop-hosted PlayOS session (S135)"),
     ("docs/agent-api.md", "agent surface: context, explain, MCP, AGENTS.md, screenshots (S137)"),
     ("docs/assets.md", "asset/audio/shader/localization validation (S130)"),
+    ("docs/recipes.md", "game recipes and procedural asset generators (S138)"),
     ("docs/graphics.md", "graphics stack, profiles and shaders"),
     ("docs/sdl3-porting.md", "SDL3/Meson porting guide"),
     ("docs/cloud-services.md", "PlayOSUniverse cloud services and saves"),
@@ -116,6 +118,7 @@ def _template_entry(entry):
         "variants": list(entry.get("variants") or []),
         "default_variant": entry.get("default_variant"),
         "profiles": list(entry.get("profiles") or []),
+        "recipes": list(entry.get("recipes") or []),
     }
 
 

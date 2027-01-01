@@ -106,7 +106,7 @@ chmod +x "$BUILD/bin/game"
 
 class TestCheck(unittest.TestCase):
     def test_templates_pass_with_schema(self):
-        for tpl in ("raylib-2d-starter", "raylib-game", "gl-wsi", "vulkan-wsi", "sdl3-game", "cpp-game", "rust-game", "zig-game"):
+        for tpl in ("raylib-2d-starter", "raylib-game", "gl-wsi", "vulkan-wsi", "sdl3-game", "cpp-game", "rust-game", "zig-game", "raylib-recipe"):
             r = run_cli("check", str(TEMPLATES_DIR / tpl), "--json")
             self.assertEqual(r.returncode, 0, tpl + r.stderr)
             payload = json.loads(r.stdout)
@@ -117,7 +117,8 @@ class TestCheck(unittest.TestCase):
             self.assertEqual(ids, [
                 "manifest.valid", "manifest.assets", "manifest.executable",
                 "paths.safe", "package.hygiene", "security.secrets",
-                "source.forbidden_runtime", "sdk.api_compatibility"])
+                "source.forbidden_runtime", "sdk.api_compatibility",
+                "recipe.valid"])
             for c in payload["checks"]:
                 self.assertIn(c["severity"], ("error", "warning", "info"))
                 self.assertIn(c["status"], ("pass", "fail", "warn", "parked", "skip"))

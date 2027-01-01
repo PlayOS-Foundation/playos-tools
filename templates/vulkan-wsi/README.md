@@ -4,7 +4,7 @@ Minimal raw PlayOS game using `libplayos` + Vulkan 1.3 (`VK_KHR_wayland_surface`
 It follows `playos-spec/src/game-window-contract.md` and compiles its GLSL shaders on the
 build host to SPIR-V with `PlayOSShaders.cmake` (`glslangValidator`; install
 `glslang-tools`, provided by `playos-refdistro/scripts/setup-ubuntu.sh`). No shader compiler
-is needed on the device. One of the eight canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`); see [docs/graphics.md](../../docs/graphics.md) for the
+is needed on the device. One of the nine canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `raylib-recipe`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`); see [docs/graphics.md](../../docs/graphics.md) for the
 capability matrix and [docs/sdk.md](../../docs/sdk.md) for SDK layout and commands.
 
 ## Build

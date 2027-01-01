@@ -1,0 +1,3 @@
+/home/nikmes/playos/playos-tools/templates/raylib-recipe/build-device/CMakeFiles/game.dir
+/home/nikmes/playos/playos-tools/templates/raylib-recipe/build-device/CMakeFiles/edit_cache.dir
+/home/nikmes/playos/playos-tools/templates/raylib-recipe/build-device/CMakeFiles/rebuild_cache.dir

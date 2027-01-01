@@ -1,0 +1,143 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://playos.foundation/schemas/game-recipe-v1.json",
+  "title": "PlayOS Game Recipe v1",
+  "description": "Bounded declarative recipe for the raylib-recipe runtime template. Data only; strict objects, explicit numeric/array caps, and project-relative asset references.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "title", "genre", "version", "palette", "player",
+               "entities", "levels", "rules"],
+  "properties": {
+    "schema": {"const": "game-recipe-v1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 80},
+    "genre": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,23}$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "palette": {"$ref": "#/definitions/palette"},
+    "player": {"$ref": "#/definitions/player"},
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {"$ref": "#/definitions/entity"}
+    },
+    "levels": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {"$ref": "#/definitions/level"}
+    },
+    "rules": {"$ref": "#/definitions/rules"},
+    "audio": {"$ref": "#/definitions/audio"}
+  },
+  "definitions": {
+    "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "pngPath": {"type": "string", "maxLength": 255, "pattern": "^[^/][^\\\\]*\\.png$"},
+    "wavPath": {"type": "string", "maxLength": 255, "pattern": "^[^/][^\\\\]*\\.wav$"},
+    "palette": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bg", "fg", "accent"],
+      "properties": {
+        "bg": {"$ref": "#/definitions/color"},
+        "fg": {"$ref": "#/definitions/color"},
+        "accent": {"$ref": "#/definitions/color"},
+        "danger": {"$ref": "#/definitions/color"}
+      }
+    },
+    "player": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sprite", "movement", "speed", "lives", "fire"],
+      "properties": {
+        "sprite": {"$ref": "#/definitions/pngPath"},
+        "movement": {"enum": ["free", "horizontal"]},
+        "speed": {"type": "number", "minimum": 40, "maximum": 400},
+        "lives": {"type": "integer", "minimum": 1, "maximum": 9},
+        "fire": {"enum": ["none", "bullet"]},
+        "fire_interval_s": {"type": "number", "minimum": 0.05, "maximum": 3.0, "default": 0.25},
+        "size": {"type": "number", "minimum": 8, "maximum": 128, "default": 32}
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "behavior", "sprite", "size", "speed"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+        "kind": {"enum": ["enemy", "hazard", "collectible", "brick", "ball"]},
+        "behavior": {"enum": ["static", "patrol", "drift", "chase", "shoot", "bounce"]},
+        "sprite": {"$ref": "#/definitions/pngPath"},
+        "size": {"type": "number", "minimum": 8, "maximum": 128},
+        "speed": {"type": "number", "minimum": 0, "maximum": 600},
+        "hits": {"type": "integer", "minimum": 1, "maximum": 10, "default": 1},
+        "score": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}
+      }
+    },
+    "spawn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entity", "pattern", "count"],
+      "properties": {
+        "entity": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+        "pattern": {"enum": ["top", "sides", "random", "grid"]},
+        "count": {"type": "integer", "minimum": 1, "maximum": 64},
+        "interval_s": {"type": "number", "minimum": 0.1, "maximum": 10.0, "default": 1.0},
+        "delay_s": {"type": "number", "minimum": 0, "maximum": 300, "default": 0},
+        "cols": {"type": "integer", "minimum": 1, "maximum": 16},
+        "rows": {"type": "integer", "minimum": 1, "maximum": 8}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"pattern": {"const": "grid"}}},
+          "then": {"required": ["cols", "rows"]},
+          "else": {"not": {"anyOf": [{"required": ["cols"]}, {"required": ["rows"]}]}}
+        }
+      ]
+    },
+    "level": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "spawns"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+        "spawns": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": {"$ref": "#/definitions/spawn"}
+        }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["objective"],
+      "properties": {
+        "objective": {"enum": ["survive", "score", "clear"]},
+        "duration_s": {"type": "number", "minimum": 5, "maximum": 600},
+        "target_score": {"type": "integer", "minimum": 1, "maximum": 1000000}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"objective": {"const": "survive"}}},
+          "then": {"required": ["duration_s"]}
+        },
+        {
+          "if": {"properties": {"objective": {"const": "score"}}},
+          "then": {"required": ["target_score"]},
+          "else": {"not": {"required": ["target_score"]}}
+        }
+      ]
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shoot": {"$ref": "#/definitions/wavPath"},
+        "hit": {"$ref": "#/definitions/wavPath"},
+        "pickup": {"$ref": "#/definitions/wavPath"}
+      }
+    }
+  }
+}

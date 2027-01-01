@@ -89,8 +89,9 @@ desktop framework for Meson/SDL3 projects, or host EGL/GLES/GL/Vulkan + Wayland 
 raw WSI templates. Rust and Zig starters return `unsupported_profile` for `session`.
 
 `playos session DIR` copies `manifest.json`, the executable (from
-`build-session/`), and `assets/`/`resources/` to
-`$SESSION_ROOT/data/games/<id>/`. Pressing the game in Library/Game Detail (controller
+`build-session/`), and `assets/`/`resources/`/`data/` (for example `data/recipe.json` in
+recipe projects) to `$SESSION_ROOT/data/games/<id>/` using a safe bounded regular-file
+copy (symlinks skipped). Pressing the game in Library/Game Detail (controller
 input) or `--launch` starts it through `playos-session`; logs land in
 `data/log/game-<id>-stderr.log`, saves under `data/profiles/<id>/saves/<game-id>/`.
 

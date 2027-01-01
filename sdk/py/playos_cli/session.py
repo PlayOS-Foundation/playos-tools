@@ -22,6 +22,7 @@ from . import build
 from .errors import CliError
 from .manifest import read_manifest
 from .sdk_info import resolve_sdk_root
+from .run import copy_payload_tree
 
 PLOS_MAGIC = 0x504C4F53
 DEFAULT_SIZE = "1280x720"
@@ -128,10 +129,10 @@ def _stage_game(project, artifact, data_dir, env=None):
     shutil.copy2(str(artifact), str(dest / exe))
     os.chmod(str(dest / exe), 0o755)
     shutil.copy2(str(project / "manifest.json"), str(dest / "manifest.json"))
-    for name in ("assets", "resources"):
+    for name in ("assets", "resources", "data"):
         src = project / name
-        if src.is_dir():
-            shutil.copytree(str(src), str(dest / name))
+        if src.is_dir() and not src.is_symlink():
+            copy_payload_tree(src, dest / name)
     return game_id, dest
 
 
