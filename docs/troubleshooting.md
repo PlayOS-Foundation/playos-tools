@@ -79,6 +79,12 @@ See [`session.md`](session.md) for the full session guide.
 | `unknown_asset_kind` | `playos asset generate` kind not supported | use `palette`, `icon`, `sprite`, `sfx`, `music` or `level`. |
 | `asset_write_failed` | generator output path is a directory/symlink or not writable | pass a regular file path; parent directories are created automatically. |
 | Recipe game exits immediately / logs `invalid recipe` | missing or invalid `data/recipe.json` in the staged game dir | run `playos check` on the project; rebuild/restage with `playos session` (staging copies `data/`). |
+| `playos test --acceptance` exits 1 with `tiers.acceptance: fail` | a required acceptance step failed (static, asset, build:session, session_smoke, screenshot, package_verify) | inspect the failing step `message`/`evidence` in `--json` or the report; run `playos explain <code>`; `--keep` preserves temp artifacts for inspection. |
+| `session_smoke`/`screenshot` `parked` with `completed:false` | no `WAYLAND_DISPLAY` and `weston` not on PATH | install Weston or run on a Wayland host; pass `--require-session` if parking should fail the run. |
+| `session_smoke` fail `timed out waiting for GameStarted` | game crashed or never committed a first frame within `--acceptance-timeout` | check the game log excerpt/session log; fix first-frame/lifecycle; increase `--acceptance-timeout` only if startup is legitimately slow. |
+| `screenshot` fail `not a valid PNG` / `too small` / dimension mismatch | screenshot capture failed or expected size changed | verify the session display/size; S137 screenshot validation requires PNG signature/IHDR and ≥1 KiB. |
+| `package_verify` fail | manifest executable missing or packaging rules rejected the project | stage the built executable or fix `manifest.json`/assets; acceptance packages a temp copy and copies the session artifact when `bin/game` is absent. |
+| `acceptance_timeout` / step `timeout` | build or session exceeded `--acceptance-timeout` | raise `--acceptance-timeout`; child process groups are killed on timeout. |
 
 ## Device deploy / devd
 

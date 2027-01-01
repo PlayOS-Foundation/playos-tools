@@ -21,6 +21,8 @@ package format) is specified in `playos-spec`; this repository implements the to
   launcher) + `sdk/py/playos_cli/` (stdlib only) with `templates list`, `new` (writes
   `playos.lock.json` + per-project `AGENTS.md`), `validate` (`--installed`), `check`,
   `asset check`, `asset generate` + `new --recipe` + `recipe.valid` (S138 recipes),
+  `test --acceptance` (S139 acceptance tier: `acceptance.py` step machine, headless
+  Weston, screenshot/package validation),
   `context`/`explain`/`mcp` (S137 agent surface), `build`, `run`
   (desktop/emulator/device/session), `session` (S135 hosted PlayOS UI, `--screenshot`),
   `dev` (desktop/session/device watch loop), `deploy`, `logs`, `profile`/`bench`/`crash`
@@ -116,9 +118,9 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned / parked — not implemented
 
-- Only optional S131 (crash diagnostics) and S139 (generated-game acceptance) remain in
-  `playos-spec/src/sprints/roadmap.md` (S137 and S138 landed 2027-01-01). Do not document
-  planned commands as available.
+- Only optional S131 (crash diagnostics) remains in
+  `playos-spec/src/sprints/roadmap.md` (S137, S138 and S139 landed 2027-01-01). Do not
+  document planned commands as available.
 - **S20 native media & native browser is parked (2027-01-01)** — assessment refreshed and
   a partial host-only spike ran 2026-12-31 (`Sprint-20.md` "Spike results"; BF-1…BF-8).
   No browser/media client ships; `libplayos` has no keyboard/mouse API yet (BF-1).
@@ -144,7 +146,10 @@ localization validation: `playos asset check`, `playos-asset-check-v1`, `docs/as
 `docs/agent-api.md`, `sdk/tests/test_playos_agent.py` + `test_playos_mcp.py`), and
 **S138** (game recipes + procedural content: `game-recipe-v1` schema/validator,
 `recipe.valid`, `raylib-recipe` template + 3 packs, `playos new --recipe`, `assetgen.py` +
-`playos asset generate`, `docs/recipes.md`, `sdk/tests/test_playos_s138.py`).
+`playos asset generate`, `docs/recipes.md`, `sdk/tests/test_playos_s138.py`), and **S139** (generated-game
+acceptance: `acceptance.py`, `playos test --acceptance`/`playos-acceptance-v1`, headless
+Weston, fixtures under `sdk/tests/fixtures/`, MCP `sdk_test` acceptance options,
+`sdk/tests/test_playos_s139.py`).
 
 ## Golden rules
 

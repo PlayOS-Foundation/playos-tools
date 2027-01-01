@@ -87,6 +87,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/codes.py sdk/py/playos_cli/context.py \
          sdk/py/playos_cli/project_agents.py sdk/py/playos_cli/mcp.py \
          sdk/py/playos_cli/recipe.py sdk/py/playos_cli/assetgen.py \
+         sdk/py/playos_cli/acceptance.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
          sdk/py/playos_cli/schemas/game-recipe-v1.json \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
@@ -103,6 +104,16 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/tests/test_playos_s132.py sdk/tests/test_playos_session.py \
          sdk/tests/test_playos_asset.py sdk/tests/test_playos_agent.py \
          sdk/tests/test_playos_mcp.py sdk/tests/test_playos_s138.py \
+         sdk/tests/test_playos_s139.py \
+         sdk/tests/fixtures/good/CMakeLists.txt \
+         sdk/tests/fixtures/good/manifest.json \
+         sdk/tests/fixtures/good/src/main.c \
+         sdk/tests/fixtures/good/assets/icon.png \
+         sdk/tests/fixtures/broken-bad-manifest/manifest.json \
+         sdk/tests/fixtures/broken-bad-icon/manifest.json \
+         sdk/tests/fixtures/broken-forbidden/manifest.json \
+         sdk/tests/fixtures/broken-crash/manifest.json \
+         sdk/tests/fixtures/broken-no-first-frame/manifest.json \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh sdk/scripts/check-ffi-starters.sh \
@@ -230,7 +241,9 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            'playos-sdk-context-v1' 'playos-explain-v1' 'Sprint 137' 'AGENTS.md' \
            '--screenshot' 'raylib-recipe' 'recipes.md' 'asset generate' \
            'recipe.valid' 'game-recipe-v1' 'Sprint 138' 'nine templates' \
-           '--recipe' 'playos-asset-generate-v1'; do
+           '--recipe' 'playos-asset-generate-v1' '--acceptance' \
+           'playos-acceptance-v1' 'tiers.acceptance' 'session_smoke' \
+           'package_verify' 'require-session' 'acceptance-timeout' 'Sprint 139'; do
     has_token docs/sdk.md "$tok"
 done
 for tok in 'playos asset check' 'playos-asset-check-v1' 'asset.manifest' 'asset.icon' \
@@ -252,7 +265,8 @@ for tok in 'playos context' 'playos explain' 'playos mcp' 'playos-sdk-context-v1
            'playos-explain-v1' 'AGENTS.md' '--screenshot' 'screenshot_timeout' \
            '2024-11-05' 'sdk_context' 'sdk_session_screenshot' 'sdk_logs_local' \
            'screenshot_failed' '96 KiB' 'sdk_project_new' '131' 'recipes.md' \
-           'sdk_asset_generate' '18'; do
+           'sdk_asset_generate' '18' 'acceptance_timeout' 'require_session' \
+           'playos-acceptance-v1'; do
     has_token docs/agent-api.md "$tok"
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
@@ -308,14 +322,17 @@ for tok in 'SDL3' 'C++' 'Rust' 'Zig' 'Godot' 'playos_sdl' 'game-window-contract.
 done
 for tok in 'playos-ci' 'playos validate' 'playos check' 'playos test' 'playos ci init' \
            'playos-test-report-v1' 'playos pkg package' 'playos publish' 'PLAYOS_SDK' \
-           'playos context' 'playos explain' 'playos mcp' 'agent-api.md'; do
+           'playos context' 'playos explain' 'playos mcp' 'agent-api.md' \
+           '--acceptance' 'playos-acceptance-v1' 'session_smoke' 'package_verify' \
+           'require-session' 'tiers.acceptance'; do
     has_token docs/ci.md "$tok"
 done
 for tok in 'PLAYOS_SDK' 'pkg-config' 'playos doctor' 'invalid_signature' \
            'api-reference.md' 'no_wayland_display' 'session_runtime_missing' \
            'unsupported_profile' 'session.md' 'unknown_code' 'screenshot_failed' \
            'screenshot_timeout' 'agent-api.md' 'timeout_s' 'recipe.valid' \
-           'unknown_recipe' 'unknown_asset_kind' 'asset_write_failed' 'recipes.md'; do
+           'unknown_recipe' 'unknown_asset_kind' 'asset_write_failed' 'recipes.md' \
+           '--acceptance' 'session_smoke' 'require-session' 'package_verify'; do
     has_token docs/troubleshooting.md "$tok"
 done
 for tok in 'Mesa 26.3.2' 'kernel 7.4' 'SDL3 3.4.20' '16 raylib samples' \
@@ -341,13 +358,14 @@ for tok in 'Platform Core' 'SDL3' 'raylib' 'templates/' 'docs/sdk.md' 'Planned' 
            'sdk/bin/playos' 'bin/playos" build' 'sdk/tests' 'playos pkg' \
            'docs/packaging.md' 'docs/quickstart.md' 'sdk-manifest.json' \
            'agent-api.md' 'playos context' 'playos mcp' 'Sprint 137' \
-           'docs/recipes.md' 'raylib-recipe' 'playos asset generate' 'Sprint 138'; do
+           'docs/recipes.md' 'raylib-recipe' 'playos asset generate' 'Sprint 138' \
+           '--acceptance' 'playos-acceptance-v1' 'Sprint 139'; do
     has_token README.md "$tok"
 done
 for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh' 'sdk/bin/playos' \
            'playos pkg' 'docs/packaging.md' 'sdk-manifest.json' \
            'docs/quickstart.md' 'agent-api.md' 'S137' 'docs/recipes.md' \
-           'S138' 'recipe.valid'; do
+           'S138' 'recipe.valid' 'S139' 'acceptance.py' '--acceptance'; do
     has_token AGENTS.md "$tok"
 done
 for tpl in gl-wsi raylib-game raylib-2d-starter raylib-recipe sdl3-game vulkan-wsi; do
@@ -467,7 +485,8 @@ if [ -d "$SKILLS/skills/playos" ]; then
                'playos context' 'playos explain' 'playos mcp' 'agent-api.md' \
                'playos-sdk-context-v1' 'playos-explain-v1' 'AGENTS.md' 'S137' \
                'game-recipe-v1' 'recipe.valid' 'playos asset generate' \
-               'raylib-recipe' 'recipes.md' 'S138'; do
+               'raylib-recipe' 'recipes.md' 'S138' '--acceptance' \
+               'playos-acceptance-v1' 'session_smoke' 'Sprint 139'; do
         has_token "$SKILLS/skills/playos/references/sdk.md" "$tok"
     done
     has_token "$SKILLS/skills/playos/SKILL.md" 'playos mcp'

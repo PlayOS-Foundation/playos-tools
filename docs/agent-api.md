@@ -123,11 +123,14 @@ process crash).
 | `sdk_run_desktop` | `dir?`, `build?` (default true), `timeout_s?` | child CLI |
 | `sdk_session_run` | `dir?`, `build?`, `no_build?`, `size?`, `no_overlay?`, `launch?`, `screenshot?`, `timeout_s?` | child CLI |
 | `sdk_session_screenshot` | `dir?`, `launch?`, `size?`, `no_overlay?`, `timeout_s?` | child CLI |
-| `sdk_test` | `dir?`, `profiles?`, `report?`, `runtime?`, `timeout_s?` | child CLI |
+| `sdk_test` | `dir?`, `profiles?`, `report?`, `runtime?`, `acceptance?`, `acceptance_timeout?`, `screenshot?`, `screenshot_dir?`, `require_session?`, `keep?`, `timeout_s?` | child CLI |
 
 The tool list has **18** tools (17 from S137 + `sdk_asset_generate`); `sdk_templates_list`
 returns each template's `recipes` metadata, and `sdk_project_new` accepts `recipe` for
-`raylib-recipe`.
+`raylib-recipe`. `sdk_test` also exposes the Sprint 139 acceptance tier
+(`acceptance`, `acceptance_timeout`, `screenshot`, `screenshot_dir`, `require_session`,
+`keep`) and returns the same `playos-test-report-v1` + `playos-acceptance-v1` payload as
+`playos test --acceptance --json`.
 
 - Timeouts: default 900 s for `sdk_build`/`sdk_test`, 30 s for `run_desktop` and session
   tools; capped at 3600 s (`MAX_TIMEOUT`). A negative or non-numeric timeout is a `usage`

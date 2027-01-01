@@ -47,6 +47,7 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Start the desktop-hosted PlayOS session | `"$PLAYOS_SDK/bin/playos" session my-game --launch` |
 | Capture a session screenshot and stop | `"$PLAYOS_SDK/bin/playos" session my-game --no-build --launch --screenshot preview.png --json` |
 | Test (validate + check + build) | `"$PLAYOS_SDK/bin/playos" test my-game --report report.json` |
+| Acceptance verdict (S139) | `"$PLAYOS_SDK/bin/playos" test my-game --acceptance --screenshot preview.png --report report.json --json` |
 | Generate CI workflow | `"$PLAYOS_SDK/bin/playos" ci init my-game` |
 | Watch / iterate (desktop, session or dev device) | `"$PLAYOS_SDK/bin/playos" dev my-game --profile desktop` / `--profile session` / `--profile device --host <ally-ip>` |
 | Profile / bench / crash a dev device | `"$PLAYOS_SDK/bin/playos" profile --host <ally-ip>` / `bench` / `crash` |
@@ -89,9 +90,9 @@ profile, Sprint 135), asset/content validation (`playos asset check`, Sprint 130
 cookbook/API-reference/troubleshooting/CI/porting docs (Sprint 95),
 and the engine-agnostic SDK scripts. The on-device Store client/worker and Shell Store
 screens are S24/S119/S121; cloud runtime/saves/definitions are S125/S127/S134/S136.
-Only optional SDK follow-ups S131 (crash diagnostics) and S139 (generated-game
-acceptance) remain in `playos-spec/src/sprints/roadmap.md`; they are **not yet
-available** — do not document them as existing. The S20 native media/browser assessment is **parked**
+Only the optional SDK follow-up S131 (crash diagnostics) remains in
+`playos-spec/src/sprints/roadmap.md`; it is **not yet available** — do not document it
+as existing. The S20 native media/browser assessment is **parked**
 (2027-01-01; PlayOS-native browser app embedding WPE WebKit, foundation BF-1…BF-8 in
 `playos-spec/src/sprints/Sprint-20.md`; no browser is shipped). See
 [`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
@@ -131,6 +132,7 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos explain <code> [--json]` | explain a stable CLI error, `playos check` ID or `playos asset check` finding (`playos-explain-v1`: kind, summary, hint, doc, cli_commands); unknown code exits 2 with `unknown_code`; Sprint 137 |
 | `playos mcp` | run the stdlib-only stdio MCP server (JSON-RPC 2.0, protocol `2024-11-05`, 17 bounded `sdk_*` tools; long builds/sessions run in a child process group with `timeout_s` killed on timeout; no deploy/publish/auth tools); Sprint 137 |
 | `playos test [dir] [--variant V] [--profile P]... [--report FILE] [--runtime] [--runtime-timeout S] [--json]` | run `check` then build the supported profiles (default: device + desktop; `--profile session` builds the session profile) and report `static`/`build`/`host`/`device` tiers; `--report` writes `playos-test-report-v1`; `--runtime` runs an opt-in bounded desktop probe (timeout pass, missing display `parked`); legacy `manifest`/`profiles_tested`/`results` fields are preserved |
+| `playos test [dir] --acceptance [--acceptance-timeout S] [--screenshot FILE\|--screenshot-dir DIR] [--require-session] [--keep] [--report FILE] [--json]` | generated-game acceptance tier (Sprint 139): deterministic `playos-acceptance-v1` steps `validate`, `check`, `asset_check`, `build:session`, `session_smoke`, `screenshot`, `package_verify`, optional parked `host_profile`; private headless Weston when no `WAYLAND_DISPLAY`/`weston`, honest `parked`/`completed:false` (failed with `--require-session`); PNG signature/IHDR/1 KiB checks; temp `.gpk` package+verify; adds `acceptance` and `tiers.acceptance` (`pass\|fail\|parked`) to the test report; default profile builds skipped unless `--profile` is passed; errors/timeouts bounded by `--acceptance-timeout` (default 60s); see [`ci.md`](ci.md) and `playos-spec/src/testing.md` |
 | `playos ci init [dir] [--provider github] [--sdk-version VERSION] [--force] [--json]` | write a working GitHub Actions workflow at `.github/workflows/playos-ci.yml` (doctor/sdk info/validate/check/test/package verify with SDK-bundle download); idempotent, refuses non-generated files unless `--force`, contains no secrets |
 | `playos doctor [--project DIR] [--verify-checksums] [--json]` | read-only SDK + host prerequisite checks (host platform/Python, toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, `sdl3_desktop`, `session_runtime`/`session_display`, refdistro/emulator image); `--project` adds `project_lock` compatibility |
 
@@ -319,6 +321,7 @@ P="$PLAYOS_SDK/bin/playos"
 | Developer workbench / MCP parity | Sprint 123 | `playos dev` watch loop, `profile`/`bench`/`crash` queries, `sdk fetch-emulator` verified cache, MCP `dev_select` + parity fields |
 | Lockfile / SDK manager / host matrix | Sprint 128 | `playos.lock.json` v1, compatibility checks in validate/build/test/doctor, `sdk install/use/update/list`, Linux/WSL2 host matrix, ADR-0026 |
 | Raylib and SDL3 starter expansion | Sprint 129 | nine templates incl. `cpp-game`, `rust-game`, `zig-game`; host SDL3 desktop framework + desktop `playos.pc`; Meson desktop profile; `doctor` `sdl3_desktop`; `sdk/scripts/check-ffi-starters.sh` |
+| Generated-game acceptance | Sprint 139 | `playos test --acceptance` (`playos-acceptance-v1`), private headless Weston, screenshot/package validation, fixtures, MCP `sdk_test` acceptance options; 18 tools; see [`ci.md`](ci.md) |
 | Recipes and procedural content | Sprint 138 | `game-recipe-v1` schema + `recipe.valid` check, `templates/raylib-recipe` (3 bundled packs), `playos new --recipe`, deterministic `playos asset generate` (palette/icon/sprite/sfx/music/level), 9 templates, 18 MCP tools; see [`recipes.md`](recipes.md) |
 | Standalone SDK bundle | Sprint 92 | `playos-sdk-<version>-linux-x86_64.tar.xz` + `.sha256`; root `sdk-manifest.json` (schema v1), `checksums.sha256`; `PLAYOS_SDK=<bundle>/sdk` |
 | SDK export source | `scripts/export-sdk.sh output/<target>` from the current image tree | generated payload is per-build; do not hand-edit or commit it |

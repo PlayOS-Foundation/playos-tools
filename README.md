@@ -199,10 +199,14 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
   --recipe`, deterministic `playos asset generate` (palette/icon/sprite/sfx/music/level),
   `data/` staging for session/emulator/device, 18 MCP tools / 131-code catalogue; see
   `docs/recipes.md`.
-- **Planned/parked**: optional S131 (crash diagnostics) and S139 (generated-game
-  acceptance) are specified; the S20 native media/browser assessment is parked
-  (2027-01-01) — no browser is shipped. Do not document planned items as available before
-  they ship.
+- **Generated-game acceptance kit (Sprint 139, 2027-01-01)**: `playos test --acceptance`
+  (`playos-acceptance-v1`, fixed steps validate/check/asset_check/build:session/
+  session_smoke/screenshot/package_verify, private headless Weston with honest parked
+  states and `--require-session`, screenshot/package validation, fixtures, MCP `sdk_test`
+  options); see `docs/ci.md` and `playos-spec/src/testing.md`.
+- **Planned/parked**: optional S131 (crash diagnostics) is specified; the S20 native
+  media/browser assessment is parked (2027-01-01) — no browser is shipped. Do not
+  document planned items as available before they ship.
 
 ## Reference
 

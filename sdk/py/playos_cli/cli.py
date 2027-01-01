@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import (__version__, asset, assetgen, auth, build, check, ci_init, codes, context,
+from . import (__version__, acceptance as acceptance_mod, asset, assetgen, auth, build, check, ci_init, codes, context,
                delta, deploy, doctor, emulator, host, lock, manifest, package,
                project_agents, run, sdk_info, sdk_manager, mcp as mcp_mod,
                session as session_mod, store, templates, workbench)
@@ -278,6 +278,18 @@ def build_parser():
                         help="run a bounded desktop host runtime probe")
     p_test.add_argument("--runtime-timeout", type=float, default=3.0,
                         help="host runtime probe timeout seconds (default 3)")
+    p_test.add_argument("--acceptance", action="store_true",
+                        help="run the generated-game acceptance tier (S139)")
+    p_test.add_argument("--acceptance-timeout", type=float, default=acceptance_mod.DEFAULT_TIMEOUT,
+                        help="acceptance session/screenshot/package timeout seconds (default 60)")
+    p_test.add_argument("--screenshot",
+                        help="acceptance: save the captured screenshot to FILE")
+    p_test.add_argument("--screenshot-dir",
+                        help="acceptance: save the captured screenshot under DIR")
+    p_test.add_argument("--require-session", action="store_true",
+                        help="acceptance: fail when session/screenshot cannot run")
+    p_test.add_argument("--keep", action="store_true",
+                        help="acceptance: keep the temporary acceptance artifacts")
     _add_json(p_test)
 
     # ci init (Sprint 122)
@@ -1184,6 +1196,91 @@ def cmd_test(args, env):
         manifest_summary = {k: val_manifest.get(k) for k in
                             ("id", "name", "version", "api_version",
                              "architecture", "graphics")}
+
+    if args.acceptance:
+        acc = acceptance_mod.run_acceptance(
+            project_root, sdk_root=root, env=env, static_report=report,
+            timeout=args.acceptance_timeout, screenshot=args.screenshot,
+            screenshot_dir=args.screenshot_dir,
+            require_session=args.require_session, keep=args.keep,
+            report_path=args.report)
+        checks = list(report["checks"])
+        profiles = []
+        results = []
+        profile_entries = []
+        ok_build = True
+        if args.profiles:
+            requested = []
+            for p in args.profiles:
+                if p not in requested:
+                    requested.append(p)
+            profiles = requested
+            for profile in profiles:
+                try:
+                    res = build.run_build(project_root, profile,
+                                          variant=getattr(args, "variant", None),
+                                          extra_args=getattr(args, "extra", []),
+                                          env=env)
+                    size = os.path.getsize(res["artifact"])
+                    results.append({"profile": profile, "ok": True,
+                                    "artifact": res["artifact"], "abi": res["abi"],
+                                    "build_dir": res["build_dir"], "size": size})
+                    profile_entries.append({
+                        "profile": profile, "status": "pass",
+                        "artifact": res["artifact"], "abi": res["abi"],
+                        "size": size, "build_dir": res["build_dir"]})
+                    checks.append({
+                        "id": f"build.{profile}", "severity": "error",
+                        "status": "pass",
+                        "message": f"{profile} build succeeded ({res['abi']}, {size} bytes)",
+                        "evidence": {"artifact": res["artifact"], "abi": res["abi"],
+                                     "size": size, "build_dir": res["build_dir"]}})
+                except CliError as exc:
+                    ok_build = False
+                    results.append({"profile": profile, "ok": False,
+                                    "error": exc.to_dict()})
+                    profile_entries.append({"profile": profile, "status": "fail",
+                                            "error": exc.to_dict()})
+                    checks.append({
+                        "id": f"build.{profile}", "severity": "error",
+                        "status": "fail", "message": exc.message,
+                        "evidence": exc.to_dict()})
+        tier = acceptance_mod.acceptance_tier(acc)
+        static_status = "pass" if report["ok"] else "fail"
+        build_status = ("pass" if ok_build and bool(profiles)
+                        else ("skip" if not profiles else "fail"))
+        overall_ok = bool(acc.get("ok")) and ok_build and all(
+            r.get("ok") for r in results) and report["ok"]
+        warnings = list(report.get("warnings") or []) + list(acc.get("warnings") or [])
+        parked = list(report.get("parked") or []) + list(acc.get("parked") or [])
+        payload = dict(report)
+        payload.update({
+            "ok": overall_ok,
+            "command": "test",
+            "manifest": manifest_summary,
+            "profiles_tested": profiles,
+            "results": results,
+            "profiles": profile_entries,
+            "checks": checks,
+            "acceptance": acc,
+            "tiers": {
+                "static": static_status,
+                "build": build_status,
+                "host": "parked",
+                "device": "parked",
+                "acceptance": tier,
+            },
+            "warnings": warnings,
+            "parked": parked,
+        })
+        _write_report_arg(args.report, payload, args.as_json)
+        if args.as_json:
+            _json_out(payload)
+        else:
+            print(f"acceptance: {tier} (ok={acc.get('ok')} completed={acc.get('completed')})")
+            for step in acc.get("steps", []):
+                print(f"  {step['id']}: {step['status']} - {step['message']}")
+        return EXIT_OK if overall_ok else EXIT_FAILURE
 
     checks = list(report["checks"])
     profiles = []

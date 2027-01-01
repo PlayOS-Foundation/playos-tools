@@ -1,0 +1,13 @@
+{
+  "id": "com.example.acceptance-bad-icon",
+  "name": "Acceptance-Bad-Icon",
+  "version": "1.0.0",
+  "executable": "bin/game",
+  "api_version": 1,
+  "architecture": "x86_64",
+  "graphics": "gles3",
+  "controllers": true,
+  "network": false,
+  "description": "acceptance fixture",
+  "icon": "assets/missing.png"
+}

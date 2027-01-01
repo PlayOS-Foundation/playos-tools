@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.18)
+project(playos-acceptance-fixture C)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+add_executable(game src/main.c)
+set_target_properties(game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

@@ -253,6 +253,7 @@ See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
 - [`agent-api.md`](agent-api.md) — agent surface: `context`, `explain`, `AGENTS.md`,
   `playos mcp` tools and `session --screenshot`.
 - [`recipes.md`](recipes.md) — game recipes (`game-recipe-v1`) and `playos asset generate`.
+- [`ci.md`](ci.md) — CI workflow and the `playos test --acceptance` verdict (Sprint 139).
 - [`sdk.md`](sdk.md) — full workbench, MCP parity and emulator payload resolution.
 - [`sdk.md`](sdk.md) — full SDK layout, pkg-config, shader compatibility, perf and ports.
 - [`graphics.md`](graphics.md) / [`sdl3-porting.md`](sdl3-porting.md) — capability matrix

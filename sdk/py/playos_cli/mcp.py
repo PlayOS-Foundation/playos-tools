@@ -211,6 +211,12 @@ TOOLS = [
             "profiles": _strlist("profiles to build (default device+desktop)"),
             "report": _str(None, "optional path to write the JSON report"),
             "runtime": _bool("include the bounded desktop startup probe"),
+            "acceptance": _bool("run the acceptance tier (S139)"),
+            "acceptance_timeout": _num("acceptance session/screenshot/package timeout seconds (default 60)"),
+            "screenshot": _str(None, "acceptance: save the captured screenshot to FILE"),
+            "screenshot_dir": _str(None, "acceptance: save screenshots under DIR"),
+            "require_session": _bool("acceptance: fail when session/screenshot cannot run"),
+            "keep": _bool("acceptance: keep temporary evaluation artifacts"),
             "timeout_s": _num("timeout seconds (default 900, max 3600)"),
         }, []),
     },
@@ -531,6 +537,22 @@ def call_tool(name, arguments, env=None):
             cli_args += ["--report", args["report"]]
         if args.get("runtime"):
             cli_args.append("--runtime")
+        if args.get("acceptance"):
+            cli_args.append("--acceptance")
+        if args.get("acceptance_timeout") is not None:
+            at = args["acceptance_timeout"]
+            if isinstance(at, bool) or not isinstance(at, (int, float)) or at <= 0:
+                raise McpToolError("acceptance_timeout must be a positive number",
+                                   code="usage")
+            cli_args += ["--acceptance-timeout", f"{float(at):g}"]
+        if args.get("screenshot"):
+            cli_args += ["--screenshot", args["screenshot"]]
+        if args.get("screenshot_dir"):
+            cli_args += ["--screenshot-dir", args["screenshot_dir"]]
+        if args.get("require_session"):
+            cli_args.append("--require-session")
+        if args.get("keep"):
+            cli_args.append("--keep")
         return _run_cli(cli_args, env, timeout)
 
     if name == "sdk_doctor":

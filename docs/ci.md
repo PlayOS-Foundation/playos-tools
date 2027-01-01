@@ -143,12 +143,35 @@ Notes:
 - Exit codes: `0` success, `1` validation/check/build failure, `2` usage/unsupported.
   See [`sdk.md`](sdk.md) for details.
 
+## Acceptance verdict (Sprint 139)
+
+For generated or hand-written games, `playos test --acceptance` produces one
+deterministic `playos-acceptance-v1` verdict nested in `playos-test-report-v1`:
+
+```sh
+playos test my-game --acceptance --acceptance-timeout 60 \
+  --screenshot preview.png --report acceptance-report.json --json
+```
+
+Steps run in fixed order: `validate`, `check`, `asset_check`, `build:session`,
+`session_smoke`, `screenshot`, `package_verify`, optional parked `host_profile`. The session
+steps auto-start a private headless Weston when `WAYLAND_DISPLAY` is unset; when Weston is
+unavailable they report `parked` with `completed:false` (add `--require-session` to make
+that a failure). The screenshot step validates PNG signature/dimensions and a 1 KiB floor;
+`package_verify` packages and verifies a temp `.gpk` copy (no project mutation). Exit is 0
+only when required steps pass; `tiers.acceptance` is `pass`, `fail` or `parked`. Failed
+steps include an actionable message/log excerpt and a `playos report` hint when that
+optional command exists (otherwise `playos explain` guidance). In CI, run the acceptance
+tier on a host with `weston` installed (or provide `WAYLAND_DISPLAY`); otherwise the
+session/screenshot steps park honestly.
+
 ## Agent and MCP loop
 
 The same CLI is the automation surface used by AI agents (Sprint 137):
 
 ```sh
 playos context --json                 # compact SDK/API/limits/docs map (playos-sdk-context-v1)
+playos test my-game --acceptance --json  # one acceptance verdict (Sprint 139)
 playos explain <code> --json          # explain a CLI error, check ID or asset finding
 playos mcp                            # stdio MCP server (JSON-RPC 2024-11-05, 17 sdk_* tools)
 ```
