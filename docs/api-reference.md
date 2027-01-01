@@ -9,7 +9,7 @@ the headers are the authority for signatures. Include the umbrella header:
 #include <playos/playos.h>   /* includes all public playos/*.h headers */
 ```
 
-`PLAYOS_API_VERSION` is the integer ABI gate (currently `1`; library `0.12.0` / minor 12,
+`PLAYOS_API_VERSION` is the integer ABI gate (currently `1`; library `0.13.0` / minor 13,
 also reported in `playos.pc`/SDK metadata). All public headers are C99 and C++11 consumable
 with `extern "C"` guards. Use only this API for platform services: never read
 `/run/playos`, DRM/KMS, compositor internals or raw evdev inputs. See also
@@ -106,6 +106,7 @@ post-MVP (`hdr_supported` is 0).
 | `playos_storage_atomic_replace` | Atomically rename a prepared file into place. |
 | `playos_storage_atomic_write` | Write temp + atomic rename; safe against crashes. |
 | `playos_storage_get_games_path` | Root directory containing installed games. |
+| `playos_storage_get_removable_path` | Mounted removable SD card path (`/run/media/sdcard`, read-only), or NULL when no card is mounted (S140). |
 
 Returned path strings are process-lifetime pointers; never free them. Games can access
 only their own saves/cache/install paths; never write to `/data/config` or another
