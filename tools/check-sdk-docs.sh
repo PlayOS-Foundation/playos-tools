@@ -60,7 +60,7 @@ section "required files"
 for f in README.md AGENTS.md .github/copilot-instructions.md \
          docs/sdk.md docs/graphics.md docs/sdl3-porting.md docs/cloud-services.md \
          docs/benchmarking.md docs/cookbook.md docs/api-reference.md \
-         docs/porting.md docs/ci.md docs/troubleshooting.md docs/session.md \
+         docs/porting.md docs/ci.md docs/troubleshooting.md docs/session.md docs/assets.md \
          sdk/scripts/build-desktop.sh sdk/scripts/build-device.sh \
          sdk/scripts/build-emulator.sh sdk/scripts/build-session.sh sdk/scripts/lib-meson-device.sh \
          sdk/scripts/smoke.sh sdk/scripts/test-playos-sdl.sh \
@@ -82,7 +82,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/delta.py \
          sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
          sdk/py/playos_cli/device.py sdk/py/playos_cli/deploy.py \
-         sdk/py/playos_cli/session.py \
+         sdk/py/playos_cli/session.py sdk/py/playos_cli/asset.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
          sdk/py/playos_cli/schemas/catalog-v1.json \
@@ -96,6 +96,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/tests/test_playos_workbench.py sdk/tests/test_playos_lock_sdk.py \
          sdk/tests/test_playos_s129.py \
          sdk/tests/test_playos_s132.py sdk/tests/test_playos_session.py \
+         sdk/tests/test_playos_asset.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh sdk/scripts/check-ffi-starters.sh \
@@ -206,8 +207,15 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            '## Device deploy, run and log loop' 'playos deploy' 'playos logs' \
            'games_deploy' 'game_tar' 'playos-dev games deploy' \
            '## Troubleshooting' 'playos session' 'session.md' 'build-session.sh' \
-           'session_runtime' 'unsupported_profile' 'Sprint 135'; do
+           'session_runtime' 'unsupported_profile' 'Sprint 135' \
+           'playos asset check' 'asset check' 'assets.md' 'playos-asset-check-v1' \
+           'assets/locales' 'Sprint 130'; do
     has_token docs/sdk.md "$tok"
+done
+for tok in 'playos asset check' 'playos-asset-check-v1' 'asset.manifest' 'asset.icon' \
+           'asset.audio' 'asset.shader' 'asset.locale' 'asset.size' 'assets/locales' \
+           'en.json' 'parked' 'MAX_FILES' 'sdk.md'; do
+    has_token docs/assets.md "$tok"
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
            'ed25519' '.pkgignore' 'invalid_signature' 'store verify' 'gpk-1' \
@@ -223,7 +231,8 @@ for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci i
            'playos pkg delta' 'playos pkg verify-delta' 'deltas.json' \
            'WSL2' 'ADR-0026' 'sdk-manifest.json' 'checksums.sha256' \
            'validate-templates.sh' 'smoke.sh' 'playos deploy' 'WSLg' 'playos session' \
-           '--profile session' 'build-host-deps.sh' 'session.md'; do
+           '--profile session' 'build-host-deps.sh' 'session.md' 'playos asset check' 'assets.md' \
+           'playos-asset-check-v1'; do
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do

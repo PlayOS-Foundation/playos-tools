@@ -13,7 +13,8 @@ public platform contract end to end:
 - **Audio** — `assets/beep.wav` through raylib audio, pausing on background/suspend and
   falling back silently when no audio device is available.
 - **Assets/layout** — `assets/icon.png` texture with a procedural fallback and fractional
-  layout that scales with the window/panel size.
+  layout that scales with the window/panel size. `assets/locales/en.json` demonstrates the
+  flat locale-file convention (`assets/locales/<locale>.json`).
 - **Telemetry** — optional `playos_perf.h` integration guarded by `PLAYOS_HAVE_PERF`.
 
 One of the eight canonical templates (`gl-wsi`, `raylib-game`, `raylib-2d-starter`, `cpp-game`, `sdl3-game`, `vulkan-wsi`, `rust-game`, `zig-game`); see [docs/graphics.md](../../docs/graphics.md),
@@ -27,6 +28,7 @@ export PLAYOS_SDK=/path/to/playos-tools/sdk
 # CLI (recommended):
 "$PLAYOS_SDK/bin/playos" new raylib-2d-starter my-game
 "$PLAYOS_SDK/bin/playos" validate my-game
+"$PLAYOS_SDK/bin/playos" asset check my-game
 "$PLAYOS_SDK/bin/playos" build my-game --profile device
 "$PLAYOS_SDK/bin/playos" build my-game --profile desktop
 "$PLAYOS_SDK/bin/playos" run my-game --profile desktop
@@ -54,8 +56,9 @@ are build-only.
 
 ## Assets and packaging
 
-Keep `assets/icon.png` (square PNG) and `assets/beep.wav` in the project, then package and
-verify with:
+Keep `assets/icon.png` (square PNG), `assets/beep.wav` and `assets/locales/en.json` in
+the project, run `"$PLAYOS_SDK/bin/playos" asset check .` (see
+[docs/assets.md](../../docs/assets.md)), then package and verify with:
 
 ```sh
 "$PLAYOS_SDK/bin/playos" pkg package . my-game.gpk

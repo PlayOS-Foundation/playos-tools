@@ -55,6 +55,24 @@ done
 # raylib-2d-starter: richer starter ships a valid icon + generated tone asset.
 [ -f "$TEMPLATES/raylib-2d-starter/assets/beep.wav" ] || fail "raylib-2d-starter: assets/beep.wav missing"
 if [ ! -s "$TEMPLATES/raylib-2d-starter/assets/beep.wav" ]; then fail "raylib-2d-starter: assets/beep.wav empty"; fi
+LOCALE="$TEMPLATES/raylib-2d-starter/assets/locales/en.json"
+[ -f "$LOCALE" ] || fail "raylib-2d-starter: assets/locales/en.json missing"
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "$LOCALE" <<'PY' || fail "raylib-2d-starter: invalid locale JSON"
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+if not isinstance(d, dict) or not d or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in d.items()):
+    raise SystemExit("locale must be a flat object of strings")
+PY
+fi
+if [ -x "$SDK/bin/playos" ]; then
+    for tpl in gl-wsi vulkan-wsi raylib-game raylib-2d-starter cpp-game sdl3-game rust-game zig-game; do
+        "$SDK/bin/playos" asset check "$TEMPLATES/$tpl" --json >/dev/null \
+            || fail "$tpl: playos asset check failed"
+    done
+    ok "templates asset check (S130)"
+fi
 grep -q 'playos_storage_get_saves_path' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: saves demo missing"
 grep -q 'playos_lifecycle_poll' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: lifecycle demo missing"
 grep -q 'playos_perf_frame' "$TEMPLATES/raylib-2d-starter/src/main.c" || fail "raylib-2d-starter: perf integration missing"

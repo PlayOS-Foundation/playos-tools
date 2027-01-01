@@ -124,7 +124,7 @@ def _required_files(meta):
     elif meta["id"] == "vulkan-wsi":
         files += ["shaders/tri.vert", "shaders/tri.frag"]
     elif meta["id"] == "raylib-2d-starter":
-        files += ["assets/beep.wav"]
+        files += ["assets/beep.wav", "assets/locales/en.json"]
     return files
 
 

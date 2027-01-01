@@ -34,6 +34,7 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Create a project | `"$PLAYOS_SDK/bin/playos" new raylib-2d-starter my-game` |
 | Validate a project | `"$PLAYOS_SDK/bin/playos" validate my-game --json` |
 | Contract checks (read-only) | `"$PLAYOS_SDK/bin/playos" check my-game --json` |
+| Validate assets/audio/shaders/locales | `"$PLAYOS_SDK/bin/playos" asset check my-game --json` |
 | Install/activate a standalone SDK | `"$PLAYOS_SDK/bin/playos" sdk install 0.3.52` / `sdk use 0.3.52` |
 | Refresh the project lockfile | `"$PLAYOS_SDK/bin/playos" lock update my-game` |
 | Build for a profile | `"$PLAYOS_SDK/bin/playos" build my-game --profile device` (or `desktop`, `emulator`, `session`) |
@@ -63,6 +64,7 @@ All commands assume `export PLAYOS_SDK=/path/to/playos-tools/sdk`. Last verified
 | Doc/path/skill truth check | `tools/check-sdk-docs.sh` (from `playos-tools`) |
 | Standalone bundle quickstart | [`quickstart.md`](quickstart.md) |
 | Task recipes / API reference | [`cookbook.md`](cookbook.md) / [`api-reference.md`](api-reference.md) |
+| Assets, audio, shaders and localization | [`assets.md`](assets.md) |
 | Desktop-hosted PlayOS session | [`session.md`](session.md) |
 | CI workflow / troubleshooting / porting | [`ci.md`](ci.md) / [`troubleshooting.md`](troubleshooting.md) / [`porting.md`](porting.md) |
 | Start a new project manually | copy `playos-tools/templates/<gl-wsi\|vulkan-wsi\|raylib-game\|raylib-2d-starter\|cpp-game\|sdl3-game\|rust-game\|zig-game>` |
@@ -75,7 +77,8 @@ test reports and CI workflow generation (Sprint 122), the developer workbench (`
 verified SDK manager/cache and the Linux/WSL2 host matrix (Sprint 128), the Raylib and SDL3
 starter expansion (Sprint 129), the commands above, the eight templates, the richer
 `raylib-2d-starter`, the desktop-hosted PlayOS session (`playos session`, `session`
-profile, Sprint 135), cookbook/API-reference/troubleshooting/CI/porting docs (Sprint 95),
+profile, Sprint 135), asset/content validation (`playos asset check`, Sprint 130),
+cookbook/API-reference/troubleshooting/CI/porting docs (Sprint 95),
 and the engine-agnostic SDK scripts. The on-device Store client/worker and Shell Store
 screens are S24/S119/S121; cloud runtime/saves/definitions are S125/S127/S134/S136.
 Only optional SDK follow-ups S130 (assets/localization) and S131 (crash diagnostics)
@@ -114,6 +117,7 @@ the SDK root from its own location (`sdk/bin/playos` → `sdk/`), so `--help`, `
 | `playos bench [--duration-ms N] [--target T] [--host HOST] [--json]` | dev device only: devd `bench` over a bounded window (default 2000 ms/shell); returns devd fields plus `ok`/`command` |
 | `playos crash [--lines N] [--host HOST] [--json]` | dev device only: devd `crashes` triage (dmesg 10–500 lines, default 200; coredumps; service log context); returns devd fields plus `ok`/`command` |
 | `playos check [dir] [--report FILE] [--json]` | read-only game contract checks (Sprint 122): manifest, assets, executable/build-system rule, safe paths, package hygiene, secrets, forbidden runtime access, SDK API compatibility; exit `1` only on error-severity failures (`warning` never fails) |
+| `playos asset check [dir] [--report FILE] [--json]` | read-only content validation (Sprint 130): `playos-asset-check-v1` findings (stable IDs/severities) for manifest icon/PNG/JPEG headers, audio headers (`.wav/.ogg/.mp3/.flac`), static shader/SPIR-V checks, and the `assets/locales/<locale>.json` convention (`en.json` baseline, key parity); stdlib-only, no external tools; exit `1` on error findings; see [`assets.md`](assets.md) |
 | `playos test [dir] [--variant V] [--profile P]... [--report FILE] [--runtime] [--runtime-timeout S] [--json]` | run `check` then build the supported profiles (default: device + desktop; `--profile session` builds the session profile) and report `static`/`build`/`host`/`device` tiers; `--report` writes `playos-test-report-v1`; `--runtime` runs an opt-in bounded desktop probe (timeout pass, missing display `parked`); legacy `manifest`/`profiles_tested`/`results` fields are preserved |
 | `playos ci init [dir] [--provider github] [--sdk-version VERSION] [--force] [--json]` | write a working GitHub Actions workflow at `.github/workflows/playos-ci.yml` (doctor/sdk info/validate/check/test/package verify with SDK-bundle download); idempotent, refuses non-generated files unless `--force`, contains no secrets |
 | `playos doctor [--project DIR] [--verify-checksums] [--json]` | read-only SDK + host prerequisite checks (host platform/Python, toolchain, pkg-config isolation, templates, CMake, Meson/ninja, wayland-scanner, glslangValidator, host dev libs, `sdl3_desktop`, `session_runtime`/`session_display`, refdistro/emulator image); `--project` adds `project_lock` compatibility |
@@ -990,6 +994,17 @@ See [`troubleshooting.md`](troubleshooting.md) for the long-form failure guide.
 | `libplayos` mismatch / multiple `.so.0.x` in `sdk/lib` | stale exported payload | re-run `scripts/export-sdk.sh output/<target>` |
 | Device binary fails with `not found` | built with host glibc compiler | rebuild with `build-device.sh`; `file` must show `ld-musl-x86_64.so.1` |
 | `libSDL3.so.0` links to a host SDL3 | host pkg-config leaked into device build | device scripts isolate `PKG_CONFIG_LIBDIR=$SDK/pkgconfig`, `PKG_CONFIG_PATH` frameworks only |
+
+## Assets, audio, shaders and localization (Sprint 130)
+
+`playos asset check` validates project content read-only with stdlib-only header parsing:
+the manifest icon must be a square PNG (32..1024 px), images/audio/shader/SPIR-V headers
+are checked, and locales follow the `assets/locales/<locale>.json` convention (`en.json`
+baseline, flat string objects, duplicate/parity checks). Findings are deterministic
+`playos-asset-check-v1` entries (`asset.manifest`, `asset.path`, `asset.icon`,
+`asset.image`, `asset.audio`, `asset.shader`, `asset.locale`, `asset.size`); see
+[`assets.md`](assets.md) for caps, rules and the parked `playos asset optimize` /
+glslang compile scope. No manifest schema change is introduced.
 
 ## Rules
 

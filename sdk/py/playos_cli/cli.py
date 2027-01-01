@@ -9,8 +9,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import (__version__, auth, build, check, ci_init, delta, deploy, doctor, emulator,
-               host, lock, manifest, package, run, sdk_info, sdk_manager,
+from . import (__version__, asset, auth, build, check, ci_init, delta, deploy, doctor,
+               emulator, host, lock, manifest, package, run, sdk_info, sdk_manager,
                session as session_mod, store, templates, workbench)
 from .errors import CliError
 
@@ -77,8 +77,8 @@ def build_parser():
     parser = PlayOSArgumentParser(
         prog="playos",
         description="PlayOS SDK project lifecycle CLI (templates, new, validate, check, "
-                    "build, run, session, dev, deploy, logs, profile, bench, crash, test, ci, "
-                    "doctor, sdk info/fetch-emulator, pkg, store, auth, publish).",
+                    "asset, build, run, session, dev, deploy, logs, profile, bench, crash, "
+                    "test, ci, doctor, sdk info/fetch-emulator, pkg, store, auth, publish).",
     )
     parser.add_argument("--version", action="version", version=f"playos {__version__}")
     sub = parser.add_subparsers(dest="command", parser_class=PlayOSArgumentParser)
@@ -113,6 +113,18 @@ def build_parser():
     p_check.add_argument("dir", nargs="?", default=".", help="project directory (default: cwd)")
     p_check.add_argument("--report", help="write playos-test-report-v1 JSON report to FILE")
     _add_json(p_check)
+
+    # asset (Sprint 130): read-only content validation
+    p_asset = sub.add_parser("asset", help="validate and prepare project assets")
+    asset_sub = p_asset.add_subparsers(dest="asset_action", required=True,
+                                       parser_class=PlayOSArgumentParser)
+    p_asset_check = asset_sub.add_parser(
+        "check", help="validate assets, audio, shaders and locales")
+    p_asset_check.add_argument("dir", nargs="?", default=".",
+                               help="project directory (default: cwd)")
+    p_asset_check.add_argument("--report",
+                               help="write playos-asset-check-v1 JSON report to FILE (- = stdout)")
+    _add_json(p_asset_check)
 
     # build
     p_build = sub.add_parser("build", help="build for device, desktop, emulator or session (build-only)")
@@ -693,6 +705,37 @@ def cmd_check(args, env):
         _json_out(report)
     else:
         _emit_check_human(report)
+    return EXIT_OK if report["ok"] else EXIT_FAILURE
+
+
+def _emit_asset_human(report):
+    summary = report.get("summary", {})
+    print(f"asset check: {'ok' if report.get('ok') else 'failed'} "
+          f"({summary.get('files_scanned', 0)} file(s), "
+          f"{summary.get('errors', 0)} error(s), "
+          f"{summary.get('warnings', 0)} warning(s))")
+    for item in report.get("findings", []):
+        print(f"  {item.get('severity')}: {item.get('path')}: {item.get('id')}: "
+              f"{item.get('message')}")
+        if item.get("hint"):
+            print(f"    hint: {item['hint']}")
+
+
+def cmd_asset_check(args, env):
+    if getattr(args, "asset_action", None) != "check":
+        raise CliError(f"unknown asset action: {args.asset_action}", code="usage",
+                       exit_code=EXIT_USAGE)
+    report = asset.run_asset_check(args.dir, env=env)
+    if args.report:
+        text = asset.write_report(args.report, report)
+        if text is not None and not args.as_json:
+            # `--report -` is the report output itself (one JSON document).
+            sys.stdout.write(text)
+            return EXIT_OK if report["ok"] else EXIT_FAILURE
+    if args.as_json:
+        _json_out(report)
+    else:
+        _emit_asset_human(report)
     return EXIT_OK if report["ok"] else EXIT_FAILURE
 
 
@@ -1510,6 +1553,8 @@ def main(argv=None):
             return cmd_validate(args, env)
         if args.command == "check":
             return cmd_check(args, env)
+        if args.command == "asset":
+            return cmd_asset_check(args, env)
         if args.command == "ci":
             return cmd_ci(args, env)
         if args.command == "build":

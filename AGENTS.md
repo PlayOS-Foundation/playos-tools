@@ -105,8 +105,9 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned / parked — not implemented
 
-- Only optional S130 (assets/localization) and S131 (crash diagnostics) remain in
-  `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
+- Only optional S131 (crash diagnostics) and the agent-native track S137–S139 remain in
+  `playos-spec/src/sprints/roadmap.md` (S130 landed 2027-01-01). Do not document planned
+  commands as available.
 - **S20 native media & native browser is parked (2027-01-01)** — assessment refreshed and
   a partial host-only spike ran 2026-12-31 (`Sprint-20.md` "Spike results"; BF-1…BF-8).
   No browser/media client ships; `libplayos` has no keyboard/mouse API yet (BF-1).
@@ -124,7 +125,9 @@ S127 (cloud save slots, libplayos 0.12.0/minor 12, `playos_cloud_save_*`, `cloud
 S132 (delta `.gpd` tooling), S134/S136 (cloud saves rollout + definitions reconcile
 tooling/docs), **S135** (desktop-hosted PlayOS session: `session` profile,
 `build-session.sh`, `playos session`/`run`/`test`/`dev --profile session`, `session_runtime`/
-`session_display` doctor checks, `docs/session.md`).
+`session_display` doctor checks, `docs/session.md`), and **S130** (asset/audio/shader/
+localization validation: `playos asset check`, `playos-asset-check-v1`, `docs/assets.md`,
+`assets/locales/<locale>.json` convention).
 
 ## Golden rules
 
@@ -146,6 +149,7 @@ tooling/docs), **S135** (desktop-hosted PlayOS session: `session` profile,
   troubleshooting: `docs/troubleshooting.md`; graphics: `docs/graphics.md`;
   SDL3: `docs/sdl3-porting.md`; cloud: `docs/cloud-services.md`.
 - Session guide: `docs/session.md` (S135 desktop-hosted PlayOS session).
+- Asset/localization guide: `docs/assets.md` (S130 `playos asset check`).
 - Docs/skills/template changes must keep `tools/check-sdk-docs.sh` green.
 
 ## Cloud manifest validation (S112)

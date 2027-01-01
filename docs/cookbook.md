@@ -223,6 +223,11 @@ lifecycle-safe audio example.
 
 ## Assets, icons and fractional layout
 
+Validate content with `playos asset check . --json` before packaging: it checks the
+manifest icon (square PNG 32..1024 px), PNG/JPEG/audio/shader headers and
+`assets/locales/<locale>.json` files (`en.json` baseline, flat string JSON). See
+[`assets.md`](assets.md) for finding IDs, caps and the locale convention.
+
 - Put the square icon at `assets/icon.png` and reference it as `manifest.icon`; package
   validation and the Store expect it. Keep assets relative to the game directory.
 - Load textures with raylib and check validity; fall back to a procedural tile if the

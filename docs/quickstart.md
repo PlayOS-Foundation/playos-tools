@@ -99,7 +99,11 @@ playos new raylib-2d-starter ~/playos-games/my-game
 cd ~/playos-games/my-game
 playos validate . --json
 playos check . --json              # read-only game contract checks
+playos asset check . --json        # assets/audio/shaders/locales (playos-asset-check-v1)
 ```
+
+Localization follows `assets/locales/<locale>.json` (flat string JSON, `en.json` is the
+required baseline); see [`assets.md`](assets.md) for rules and caps.
 
 `playos new` also writes `playos.lock.json` recording the SDK/image/API identity. If you edit
 `manifest.json` intentionally, refresh it with `playos lock update .`. Lock mismatches are

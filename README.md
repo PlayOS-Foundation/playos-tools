@@ -94,6 +94,9 @@ cd /path/to/playos-refdistro && scripts/export-sdk.sh output/ally
 "$PLAYOS_SDK/bin/playos" store add my-store my-game.gpk --base-url https://store.example/
 "$PLAYOS_SDK/bin/playos" store verify my-store
 
+# Validate content (assets, audio, shaders, locales) — Sprint 130
+"$PLAYOS_SDK/bin/playos" asset check my-game --json
+
 # Build a project with the underlying scripts (one source, four profiles):
 "$PLAYOS_SDK/scripts/build-device.sh"  my-game
 "$PLAYOS_SDK/scripts/build-desktop.sh" my-game
@@ -159,14 +162,18 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
   `docs/cloud-services.md`, `docs/cookbook.md`, `docs/api-reference.md`.
 - **Desktop-hosted PlayOS session (Sprint 135)**: `playos session`, `session` profile,
   `build-session.sh`, `sdk/session/` payload; see `docs/session.md`.
-- **Planned (future SDK sprints)**: only optional S130/S131 remain. The S20 native
-  media/browser assessment is parked (2027-01-01) — no browser is shipped; see
-  `playos-spec/src/sprints/Sprint-20.md`. Do not document planned items as available
-  before they ship.
+- **Assets/audio/shaders/localization (Sprint 130, 2027-01-01)**: `playos asset check`
+  (`playos-asset-check-v1`) + `assets/locales/<locale>.json` convention; see
+  `docs/assets.md`.
+- **Planned/parked**: optional S131 (crash diagnostics) and the agent-native track
+  S137–S139 (S137 agent surface, S138 recipes/procedural kit, S139 acceptance) are
+  specified; the S20 native media/browser assessment is parked (2027-01-01) — no browser
+  is shipped. Do not document planned items as available before they ship.
 
 ## Reference
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
+- Asset/audio/localization validation: [`docs/assets.md`](docs/assets.md)
 - Standalone bundle quickstart: [`docs/quickstart.md`](docs/quickstart.md)
 - Packaging and static stores: [`docs/packaging.md`](docs/packaging.md)
 - Graphics capabilities/porting: [`docs/graphics.md`](docs/graphics.md)
