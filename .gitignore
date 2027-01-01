@@ -459,3 +459,6 @@ sdk/pkgconfig/wayland-protocols.pc
 *.gpk
 store.key.sec
 store.key.pub
+
+# PlayOS/CMake profile build directories (never commit)
+build-*/
