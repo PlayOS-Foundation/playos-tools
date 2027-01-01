@@ -59,7 +59,7 @@
           "pattern": "top",
           "count": 6,
           "interval_s": 0.8,
-          "delay_s": 0.5
+          "delay_s": 0.0
         },
         {
           "entity": "star",
@@ -78,14 +78,14 @@
           "pattern": "top",
           "count": 2,
           "interval_s": 2.0,
-          "delay_s": 1.0
+          "delay_s": 0.0
         },
         {
           "entity": "enemy",
           "pattern": "top",
           "count": 8,
           "interval_s": 0.6,
-          "delay_s": 0.5
+          "delay_s": 0.0
         }
       ]
     }

@@ -57,6 +57,7 @@ typedef struct {
     Recipe recipe;
     int running;
     int backgrounded;
+    int controller_state;
     int audio_inited;
     int audio_ready;
     int lives;
@@ -173,8 +174,10 @@ static void save_best(void)
         return;
     snprintf(path, sizeof(path), "%s/%s", g.saves_dir, BEST_FILE);
     n = snprintf(text, sizeof(text), "%d\n", g.best);
-    if (n > 0)
-        (void)playos_storage_atomic_write(path, text, (size_t)n);
+    if (n > 0) {
+        int rc = playos_storage_atomic_write(path, text, (size_t)n);
+        PLAYOS_LOG_I(TAG, "best score saved: %d (rc=%d)", g.best, rc);
+    }
 }
 
 static void clear_entities(void)
@@ -260,7 +263,7 @@ static void spawn_pattern(const RecipeSpawn *sp, int seq, float *x, float *y)
     case RECIPE_PATTERN_TOP:
         *x = margin + (CANVAS_W - 2.0f * margin)
             * ((float)(seq + 1) / (float)(sp->count + 1));
-        *y = -size;
+        *y = (d->behavior == RECIPE_BEH_DRIFT) ? -size : (size * 0.5f + 60.0f);
         break;
     case RECIPE_PATTERN_SIDES:
         *x = (seq & 1) ? -size : CANVAS_W + size;
@@ -321,10 +324,11 @@ static void win_game(void)
         return;
     g.status = 1;
     g.status_timer = 2.5f;
-    if (g.score > g.best) {
+    PLAYOS_LOG_I(TAG, "won: score=%d best=%d elapsed=%.1f",
+                 g.score, g.best, (double)g.elapsed);
+    if (g.score > g.best)
         g.best = g.score;
-        save_best();
-    }
+    save_best();
 }
 
 static void lose_game(void)
@@ -333,10 +337,11 @@ static void lose_game(void)
         return;
     g.status = 2;
     g.status_timer = 2.5f;
-    if (g.score > g.best) {
+    PLAYOS_LOG_I(TAG, "lost: score=%d lives=%d elapsed=%.1f",
+                 g.score, g.lives, (double)g.elapsed);
+    if (g.score > g.best)
         g.best = g.score;
-        save_best();
-    }
+    save_best();
 }
 
 static void lose_life(void)
@@ -345,6 +350,7 @@ static void lose_life(void)
         return;
     g.lives--;
     g.invuln = 1.0f;
+    PLAYOS_LOG_I(TAG, "life lost: lives=%d", g.lives);
     play_cue(1);
     if (g.lives <= 0)
         lose_game();
@@ -355,6 +361,7 @@ static void add_score(int v)
     g.score += v;
     if (g.score > g.best)
         g.best = g.score;
+    PLAYOS_LOG_I(TAG, "score=%d", g.score);
 }
 
 static void spawn_projectile(int enemy, float x, float y, float vx, float vy,
@@ -441,6 +448,10 @@ static void update_input(float dt)
     float ax = 0.0f, ay = 0.0f;
     int fire = 0;
     int connected = playos_input_controller_connected();
+    if (connected != g.controller_state) {
+        g.controller_state = connected;
+        PLAYOS_LOG_I(TAG, "controller %s", connected ? "connected" : "disconnected");
+    }
     memset(&cs, 0, sizeof(cs));
     if (connected && playos_input_get_controller_state(&cs) == 0) {
         ax = cs.axes[PLAYOS_AXIS_LEFT_X];
@@ -861,6 +872,7 @@ int main(void)
     const char *saves;
 
     memset(&g, 0, sizeof(g));
+    g.controller_state = -1;
     signal(SIGINT, on_stop_signal);
     signal(SIGTERM, on_stop_signal);
 
