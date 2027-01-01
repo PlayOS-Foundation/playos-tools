@@ -17,19 +17,26 @@ package format) is specified in `playos-spec`; this repository implements the to
   desktop GL 4.3) and **SDL3 3.4.20** frameworks with closure + cglm 0.9.7 + static
   `playos_sdl` bridge (host SDL3 desktop framework under `frameworks/sdl3/desktop`,
   desktop `playos.pc` under `desktop/install/pkgconfig`).
-- **CLI (S91/S122/S123/S128)**: `sdk/bin/playos` (executable Python 3 launcher) +
-  `sdk/py/playos_cli/` (stdlib only) with `templates list`, `new`, `validate`
-  (`--installed`), `check`, `build`, `run` (desktop/emulator/device), `dev`
-  (desktop/device watch loop), `deploy`, `logs`, `profile`/`bench`/`crash` (dev-device
-  queries), `test` (`--profile`/`--report`/`--runtime`), `ci init`, `doctor` (`--project`),
-  `lock update`, `sdk info`/`fetch-emulator`/`install`/`use`/`update`/`list`; `--json`
-  emits one JSON object on stdout for success and failure; stable exit codes (0/1/2).
-  Tests in `sdk/tests/`. `check.py` implements the fixed contract check IDs and
-  `playos-test-report-v1` report; `ci_init.py` generates
+- **CLI (S91/S122/S123/S128/S130/S135/S137)**: `sdk/bin/playos` (executable Python 3
+  launcher) + `sdk/py/playos_cli/` (stdlib only) with `templates list`, `new` (writes
+  `playos.lock.json` + per-project `AGENTS.md`), `validate` (`--installed`), `check`,
+  `asset check`, `context`/`explain`/`mcp` (S137 agent surface), `build`, `run`
+  (desktop/emulator/device/session), `session` (S135 hosted PlayOS UI, `--screenshot`),
+  `dev` (desktop/session/device watch loop), `deploy`, `logs`, `profile`/`bench`/`crash`
+  (dev-device queries), `test` (`--profile`/`--report`/`--runtime`), `ci init`, `doctor`
+  (`--project`), `lock update`, `sdk info`/`fetch-emulator`/`install`/`use`/`update`/`list`;
+  `--json` emits one JSON object on stdout for success and failure; stable exit codes
+  (0/1/2). Tests in `sdk/tests/`. `check.py` implements the fixed contract check IDs and
+  `playos-test-report-v1` report; `asset.py` implements `playos-asset-check-v1` findings;
+  `codes.py` is the 126-entry explain catalogue (drift-tested against `CliError` codes,
+  check IDs and asset findings); `context.py` renders `playos-sdk-context-v1` (96 KiB
+  bound); `project_agents.py` renders the project `AGENTS.md`; `mcp.py` is the stdlib
+  stdio MCP server (17 `sdk_*` tools); `ci_init.py` generates
   `.github/workflows/playos-ci.yml`; `workbench.py` implements the watch loop and device
   queries; `emulator.py` verifies/caches emulator payloads; `lock.py` implements
   `playos.lock.json` and compatibility; `sdk_manager.py` installs/activates verified SDK
-  bundles; `host.py` implements the Linux/WSL2 host matrix.
+  bundles; `host.py` implements the Linux/WSL2 host matrix; `session.py` runs the hosted
+  session and `--screenshot` capture.
   `sdk/py/playos_cli/manifest.py` is the single manifest validator (bundled
   `schemas/game-manifest-v1.json`); `sdk/scripts/validate-manifest.py` is a thin
   compatible wrapper.
@@ -88,7 +95,8 @@ package format) is specified in `playos-spec`; this repository implements the to
 - **Docs**: `docs/sdk.md`, `docs/quickstart.md`, `docs/cookbook.md`,
   `docs/api-reference.md`, `docs/porting.md`, `docs/ci.md`, `docs/troubleshooting.md`,
   `docs/packaging.md`, `docs/graphics.md`, `docs/sdl3-porting.md`,
-  `docs/cloud-services.md`, `docs/benchmarking.md`.
+  `docs/cloud-services.md`, `docs/benchmarking.md`, `docs/session.md`, `docs/assets.md`,
+  `docs/agent-api.md` (S137 context/explain/MCP/AGENTS.md/screenshot).
 - **S95 checks**: `sdk/tests/cpp_headers.cpp` + `sdk/scripts/check-cpp-headers.sh` C++11 header compile/link check,
   `!sdk/scripts/smoke.sh` exported-SDK smoke, API-symbol/doc checks in
   `tools/check-sdk-docs.sh`; `docs/*.md` must stay in sync with `splayos-bank`?
@@ -105,9 +113,9 @@ package format) is specified in `playos-spec`; this repository implements the to
 
 ## Planned / parked — not implemented
 
-- Only optional S131 (crash diagnostics) and the agent-native track S137–S139 remain in
-  `playos-spec/src/sprints/roadmap.md` (S130 landed 2027-01-01). Do not document planned
-  commands as available.
+- Only optional S138 (recipes + procedural content kit), S131 (crash diagnostics) and
+  S139 (generated-game acceptance) remain in `playos-spec/src/sprints/roadmap.md` (S137
+  landed 2027-01-01). Do not document planned commands as available.
 - **S20 native media & native browser is parked (2027-01-01)** — assessment refreshed and
   a partial host-only spike ran 2026-12-31 (`Sprint-20.md` "Spike results"; BF-1…BF-8).
   No browser/media client ships; `libplayos` has no keyboard/mouse API yet (BF-1).
@@ -127,7 +135,9 @@ tooling/docs), **S135** (desktop-hosted PlayOS session: `session` profile,
 `build-session.sh`, `playos session`/`run`/`test`/`dev --profile session`, `session_runtime`/
 `session_display` doctor checks, `docs/session.md`), and **S130** (asset/audio/shader/
 localization validation: `playos asset check`, `playos-asset-check-v1`, `docs/assets.md`,
-`assets/locales/<locale>.json` convention).
+`assets/locales/<locale>.json` convention), and **S137** (agent-native surface:
+`playos context`/`explain`/`mcp`, per-project `AGENTS.md`, `session --screenshot`,
+`docs/agent-api.md`, `sdk/tests/test_playos_agent.py` + `test_playos_mcp.py`).
 
 ## Golden rules
 
@@ -150,6 +160,8 @@ localization validation: `playos asset check`, `playos-asset-check-v1`, `docs/as
   SDL3: `docs/sdl3-porting.md`; cloud: `docs/cloud-services.md`.
 - Session guide: `docs/session.md` (S135 desktop-hosted PlayOS session).
 - Asset/localization guide: `docs/assets.md` (S130 `playos asset check`).
+- Agent surface guide: `docs/agent-api.md` (S137 `context`, `explain`, `mcp`, `AGENTS.md`,
+  `session --screenshot`).
 - Docs/skills/template changes must keep `tools/check-sdk-docs.sh` green.
 
 ## Cloud manifest validation (S112)

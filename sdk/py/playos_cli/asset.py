@@ -17,6 +17,16 @@ from .errors import CliError
 
 REPORT_SCHEMA = "playos-asset-check-v1"
 COMMAND = "asset check"
+FINDING_IDS = (
+    "asset.manifest",
+    "asset.path",
+    "asset.icon",
+    "asset.image",
+    "asset.audio",
+    "asset.shader",
+    "asset.locale",
+    "asset.size",
+)
 
 MAX_FILES = 2000
 MAX_FILE_BYTES = 16 * 1024 * 1024

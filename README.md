@@ -32,12 +32,15 @@ the tooling.
 - **`ports/`** — engine ports built entirely with the SDK; `ports/taisei` is the SDL3
   worked example.
 - **`sdk/bin/playos`** + **`sdk/py/playos_cli/`** — the unified PlayOS CLI (Sprint 91):
-  `templates list`, `new`, `validate`, `check` (S122 contract checks), `build`, `run`
-  (desktop/emulator), `dev` (S123 watch loop), `deploy`, `logs`, `profile`/`bench`/`crash`
-  (S123 dev-device queries), `test` (with `--report`/`--runtime`), `ci init` (S122 workflow
-  generator), `doctor` and `sdk info`/`fetch-emulator`, with stdlib-Python-only
-  implementation, one JSON object per `--json` invocation (success or failure) and stable
-  exit codes. Host tests live in `sdk/tests/`.
+  `templates list`, `new` (writes `playos.lock.json` + per-project `AGENTS.md`),
+  `validate`, `check` (S122 contract checks), `asset check` (S130 content validation),
+  `context`/`explain`/`mcp` (S137 agent surface), `build`, `run`, `session` (S135
+  desktop-hosted PlayOS UI, `--screenshot` in S137), `dev` (S123 watch loop), `deploy`,
+  `logs`, `profile`/`bench`/`crash` (S123 dev-device queries), `test` (with
+  `--report`/`--runtime`), `ci init` (S122 workflow generator), `doctor` and `sdk
+  info`/`fetch-emulator`, with stdlib-Python-only implementation, one JSON object per
+  `--json` invocation (success or failure) and stable exit codes. Host tests live in
+  `sdk/tests/`.
 - **`.gpk` packaging and static stores (Sprint 93)** — `sdk/py/playos_cli/package.py`,
   `store.py`, `ed25519.py` (stdlib-only RFC 8032) and the `playos pkg package|verify|inspect`,
   `playos store keygen|init|add|sign-catalog|verify|serve` and `playos publish` commands:
@@ -62,6 +65,9 @@ the tooling.
   - [`docs/cookbook.md`](docs/cookbook.md) — task recipes with code samples.
   - [`docs/api-reference.md`](docs/api-reference.md) — per-module `libplayos` reference.
   - [`docs/porting.md`](docs/porting.md) — engine/C++/Rust/Zig/FFI porting hub.
+  - [`docs/session.md`](docs/session.md) — desktop-hosted PlayOS session (Sprint 135).
+  - [`docs/assets.md`](docs/assets.md) — asset/audio/shader/localization validation (Sprint 130).
+  - [`docs/agent-api.md`](docs/agent-api.md) — agent surface: `context`, `explain`, MCP tools and screenshots (Sprint 137).
   - [`docs/ci.md`](docs/ci.md) — GitHub Actions CI workflow.
   - [`docs/troubleshooting.md`](docs/troubleshooting.md) — common failures and fixes.
 
@@ -96,6 +102,12 @@ cd /path/to/playos-refdistro && scripts/export-sdk.sh output/ally
 
 # Validate content (assets, audio, shaders, locales) — Sprint 130
 "$PLAYOS_SDK/bin/playos" asset check my-game --json
+
+# Agent surface (Sprint 137): context map, code explanations, MCP server, screenshot capture
+"$PLAYOS_SDK/bin/playos" context --json
+"$PLAYOS_SDK/bin/playos" explain asset.icon --json
+"$PLAYOS_SDK/bin/playos" mcp
+"$PLAYOS_SDK/bin/playos" session my-game --no-build --launch --screenshot preview.png --json
 
 # Build a project with the underlying scripts (one source, four profiles):
 "$PLAYOS_SDK/scripts/build-device.sh"  my-game
@@ -165,15 +177,22 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 - **Assets/audio/shaders/localization (Sprint 130, 2027-01-01)**: `playos asset check`
   (`playos-asset-check-v1`) + `assets/locales/<locale>.json` convention; see
   `docs/assets.md`.
-- **Planned/parked**: optional S131 (crash diagnostics) and the agent-native track
-  S137–S139 (S137 agent surface, S138 recipes/procedural kit, S139 acceptance) are
-  specified; the S20 native media/browser assessment is parked (2027-01-01) — no browser
-  is shipped. Do not document planned items as available before they ship.
+- **Agent-native SDK surface (Sprint 137, 2027-01-01)**: `playos context --json`
+  (`playos-sdk-context-v1`), `playos explain` (`playos-explain-v1`, 126-code catalogue),
+  per-project `AGENTS.md` from `playos new`, stdlib `playos mcp` server (17 bounded
+  `sdk_*` tools, protocol `2024-11-05`) and `playos session --screenshot`; see
+  `docs/agent-api.md`.
+- **Planned/parked**: optional S138 (recipes/procedural content kit), S131 (crash
+  diagnostics) and S139 (generated-game acceptance) are specified; the S20
+  native media/browser assessment is parked (2027-01-01) — no browser is shipped. Do not
+  document planned items as available before they ship.
 
 ## Reference
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
 - Asset/audio/localization validation: [`docs/assets.md`](docs/assets.md)
+- Agent surface (context/explain/MCP/screenshots): [`docs/agent-api.md`](docs/agent-api.md)
+- Desktop-hosted PlayOS session: [`docs/session.md`](docs/session.md)
 - Standalone bundle quickstart: [`docs/quickstart.md`](docs/quickstart.md)
 - Packaging and static stores: [`docs/packaging.md`](docs/packaging.md)
 - Graphics capabilities/porting: [`docs/graphics.md`](docs/graphics.md)

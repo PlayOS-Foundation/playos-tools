@@ -102,6 +102,15 @@ playos check . --json              # read-only game contract checks
 playos asset check . --json        # assets/audio/shaders/locales (playos-asset-check-v1)
 ```
 
+`playos new` also writes `AGENTS.md` (deterministic per-project agent orientation: command
+loop, rules, docs) next to `playos.lock.json`; an existing file is preserved unless
+`--force` is passed.
+
+For agents and automation, `playos context --json` returns one compact map of the SDK
+(`playos-sdk-context-v1`: API, templates, commands, limits, docs, error catalogue),
+`playos explain <code>` explains any error/check/finding code, and `playos mcp` serves the
+same lifecycle as typed MCP tools over stdio. See [`agent-api.md`](agent-api.md).
+
 Localization follows `assets/locales/<locale>.json` (flat string JSON, `en.json` is the
 required baseline); see [`assets.md`](assets.md) for rules and caps.
 
@@ -123,6 +132,9 @@ playos build . --profile device --json
 # Desktop preview (needs DISPLAY or WAYLAND_DISPLAY)
 playos build . --profile desktop --json
 playos run . --profile desktop
+# Real PlayOS UI on the host (Sprint 135) with automated preview capture (Sprint 137)
+playos build . --profile session --json
+playos session . --no-build --launch --screenshot preview.png --json
 # SDL3 desktop builds resolve the SDK host SDL3 desktop framework (or host sdl3)
 
 # Emulator (device musl build inside the minimal QEMU image)
@@ -219,6 +231,8 @@ See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
 - [`api-reference.md`](api-reference.md) — per-module `libplayos` reference.
 - [`porting.md`](porting.md) — engine/C++/Rust/Zig/FFI and SDL3 guides.
 - [`ci.md`](ci.md) — GitHub Actions workflow using the SDK bundle.
+- [`agent-api.md`](agent-api.md) — agent surface: `context`, `explain`, `AGENTS.md`,
+  `playos mcp` tools and `session --screenshot`.
 - [`sdk.md`](sdk.md) — full workbench, MCP parity and emulator payload resolution.
 - [`sdk.md`](sdk.md) — full SDK layout, pkg-config, shader compatibility, perf and ports.
 - [`graphics.md`](graphics.md) / [`sdl3-porting.md`](sdl3-porting.md) — capability matrix

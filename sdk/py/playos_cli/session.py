@@ -6,6 +6,7 @@ inside the current Wayland desktop and optionally stages + launches a session-
 profile build of a project.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -193,10 +194,103 @@ def _tail(path, lines=8):
     return "\n".join(text.splitlines()[-lines:])
 
 
+def _read_from(path, offset=0, limit=256 * 1024):
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(offset)
+            data = fh.read(limit)
+    except OSError:
+        return ""
+    return data.decode("utf-8", errors="replace")
+
+
+def _capture_screenshot(procs, data_dir, target, timeout_s, launch):
+    """Capture a PNG via the shell SIGUSR1 screencopy path; return metadata."""
+    shell = procs.get("shell")
+    if shell is None or shell.poll() is not None:
+        raise CliError("shell is not running", code="shell_not_ready",
+                       exit_code=1, hint="the session shell exited before capture")
+    logdir = Path(data_dir) / "log"
+    shell_log = logdir / "shell.log"
+    session_log = logdir / "session.log"
+    comp_log = logdir / "compositor.log"
+    deadline = time.monotonic() + max(0.1, float(timeout_s))
+    if launch:
+        while time.monotonic() < deadline:
+            if shell.poll() is not None or procs["session"].poll() is not None:
+                raise CliError("session exited before the game started",
+                               code="screenshot_failed", exit_code=1)
+            if ("async: game started" in _read_from(shell_log)
+                    or "GameSurfaceReady" in _read_from(session_log)
+                    or "GAME_FOREGROUND" in _read_from(comp_log)):
+                break
+            time.sleep(0.1)
+        else:
+            raise CliError("timed out waiting for GameStarted",
+                           code="game_start_timeout", exit_code=1,
+                           hint="increase --screenshot-timeout or check the game log")
+    before = {str(p) for p in Path(data_dir).glob("profiles/*/screenshots/playos-*.png")}
+    try:
+        log_offset = shell_log.stat().st_size
+    except OSError:
+        log_offset = 0
+    try:
+        os.kill(shell.pid, signal.SIGUSR1)
+    except OSError as exc:
+        raise CliError(f"cannot signal shell for screenshot: {exc}",
+                       code="screenshot_failed", exit_code=1)
+    while time.monotonic() < deadline:
+        if shell.poll() is not None:
+            raise CliError("shell exited before the screenshot was written",
+                           code="screenshot_failed", exit_code=1)
+        logtext = _read_from(shell_log, log_offset)
+        if "screenshot -> " in logtext and "(ok=0)" in logtext:
+            raise CliError("shell reported screenshot failure (ok=0)",
+                           code="screenshot_failed", exit_code=1,
+                           hint="see shell.log and compositor.log")
+        new = [p for p in Path(data_dir).glob("profiles/*/screenshots/playos-*.png")
+               if str(p) not in before]
+        if new and "screenshot -> " in logtext and "(ok=1)" in logtext:
+            try:
+                cand = max(new, key=lambda p: p.stat().st_mtime)
+                if cand.stat().st_size > 0:
+                    break
+            except OSError:
+                pass
+        time.sleep(0.1)
+    else:
+        raise CliError("timed out waiting for the screenshot PNG",
+                       code="screenshot_timeout", exit_code=1,
+                       hint="increase --screenshot-timeout")
+    dest = Path(target).expanduser()
+    if not dest.is_absolute():
+        dest = Path.cwd() / dest
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(cand), str(dest))
+        data = dest.read_bytes()
+    except OSError as exc:
+        raise CliError(f"cannot copy screenshot: {exc}",
+                       code="screenshot_failed", exit_code=1)
+    if len(data) < 33 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise CliError("captured file is not a valid PNG",
+                       code="screenshot_failed", exit_code=1)
+    width, height = struct.unpack(">II", data[16:24])
+    return {
+        "path": str(dest),
+        "source_path": str(cand),
+        "width": width,
+        "height": height,
+        "bytes": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "captured_by": "shell",
+    }
+
+
 def run_session(project=None, *, build_first=False, variant=None, build_dir=None,
                 extra_args=None, sdk_root=None, env=None, timeout=None,
                 size=None, no_overlay=False, overlay=None, launch=None,
-                json_mode=False):
+                json_mode=False, screenshot=None, screenshot_timeout=10.0):
     """Start the session host and optional project; blocks until exit/timeout."""
     env = _env(env)
     sdk_root = Path(resolve_sdk_root(env)[0]) if sdk_root is None else Path(sdk_root)
@@ -245,6 +339,7 @@ def run_session(project=None, *, build_first=False, variant=None, build_dir=None
     procs = {}
     order = ["session", "compositor", "shell"]
     pid_file = None
+    shot_meta = None
     try:
         # 1. session host (control.sock + compositor.sock + game/overlay owner)
         logs["session"] = _open_log(data_dir, "session.log")
@@ -318,33 +413,38 @@ def run_session(project=None, *, build_first=False, variant=None, build_dir=None
                                    "game_id": game_id, "manifest_path": ""})
             launched = bool(reply and reply.get("type") == "LaunchGameAck")
 
-        stop_at = (time.time() + float(timeout)) if timeout else None
-        stop = [False]
+        if screenshot:
+            shot_meta = _capture_screenshot(
+                procs, data_dir, screenshot, screenshot_timeout,
+                launch=bool(launched))
+        else:
+            stop_at = (time.time() + float(timeout)) if timeout else None
+            stop = [False]
 
-        def _on_stop(signum, frame):
-            stop[0] = True
+            def _on_stop(signum, frame):
+                stop[0] = True
 
-        prev_handlers = {}
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            try:
-                prev_handlers[sig] = signal.signal(sig, _on_stop)
-            except (OSError, ValueError):
-                pass
-        try:
-            while True:
-                if stop[0]:
-                    break
-                if all(p.poll() is not None for p in procs.values()):
-                    break
-                if stop_at is not None and time.time() >= stop_at:
-                    break
-                time.sleep(0.1)
-        finally:
-            for sig, handler in prev_handlers.items():
+            prev_handlers = {}
+            for sig in (signal.SIGTERM, signal.SIGINT):
                 try:
-                    signal.signal(sig, handler)
+                    prev_handlers[sig] = signal.signal(sig, _on_stop)
                 except (OSError, ValueError):
                     pass
+            try:
+                while True:
+                    if stop[0]:
+                        break
+                    if all(p.poll() is not None for p in procs.values()):
+                        break
+                    if stop_at is not None and time.time() >= stop_at:
+                        break
+                    time.sleep(0.1)
+            finally:
+                for sig, handler in prev_handlers.items():
+                    try:
+                        signal.signal(sig, handler)
+                    except (OSError, ValueError):
+                        pass
     finally:
         try:
             if pid_file is not None:
@@ -416,6 +516,8 @@ def run_session(project=None, *, build_first=False, variant=None, build_dir=None
         "pids": {name: p.pid for name, p in procs.items()},
         "exit_codes": exit_codes,
     }
+    if shot_meta is not None:
+        payload["screenshot"] = shot_meta
     if not json_mode:
         if not ok:
             print(f"playos session failed: exit codes {exit_codes}", file=sys.stderr)

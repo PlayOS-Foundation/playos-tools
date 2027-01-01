@@ -143,6 +143,21 @@ Notes:
 - Exit codes: `0` success, `1` validation/check/build failure, `2` usage/unsupported.
   See [`sdk.md`](sdk.md) for details.
 
+## Agent and MCP loop
+
+The same CLI is the automation surface used by AI agents (Sprint 137):
+
+```sh
+playos context --json                 # compact SDK/API/limits/docs map (playos-sdk-context-v1)
+playos explain <code> --json          # explain a CLI error, check ID or asset finding
+playos mcp                            # stdio MCP server (JSON-RPC 2024-11-05, 17 sdk_* tools)
+```
+
+`playos context` and `explain` are deterministic and safe in CI logs (no timestamps or
+secrets). `playos mcp` wraps the same project lifecycle for MCP-capable agents, with
+bounded timeouts on build/test/session tools and no deploy/publish/auth tools. See
+[`agent-api.md`](agent-api.md).
+
 ## Exported-SDK CI in `playos-refdistro`
 
 The dev and production release workflows build the standalone SDK bundle and immediately

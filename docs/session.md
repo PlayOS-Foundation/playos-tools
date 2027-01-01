@@ -48,8 +48,10 @@ Other entry points:
 | `--no-overlay` / `--overlay PATH` | run without the overlay (no OSK/pause overlay) or with a specific binary |
 | `--launch` | stage the project and send `LaunchGame` after the shell is ready |
 | `--timeout S` | stop the whole session after S seconds (useful for scripts/CI) |
+| `--screenshot FILE` | capture a PNG via the shell `SIGUSR1` screencopy path, copy it to `FILE` and stop the session (replaces the monitoring loop; Sprint 137) |
+| `--screenshot-timeout S` | seconds to wait for shell readiness, optional `--launch` game start and the PNG (default `10`) |
 | `--no-build` / `--build` | reuse or force the session build directory (`build-session`) |
-| `--json` | emit one JSON object: `ok`, `command`, `profile`, `session_root`, `runtime_dir`, `data_dir`, `size`, `display`, `game_id`, `install_dir`, `launched`, `no_overlay`, `pids`, `exit_codes` |
+| `--json` | emit one JSON object: `ok`, `command`, `profile`, `session_root`, `runtime_dir`, `data_dir`, `size`, `display`, `game_id`, `install_dir`, `launched`, `no_overlay`, `pids`, `exit_codes`; with `--screenshot`, also `screenshot` |
 
 Environment: `PLAYOS_SESSION_ROOT` (default
 `${XDG_DATA_HOME:-$HOME/.local/share}/playos/session`), `PLAYOS_RUNTIME_DIR` /
@@ -145,6 +147,20 @@ compositor returning to `SHELL_FOREGROUND`. Software GL (llvmpipe) is fine.
 Press the COMMAND screenshot button (or send `SIGUSR1` to `playos-shell` during a
 session) to capture through the compositor's screencopy path; the PNG lands in
 `$SESSION_ROOT/data/profiles/<id>/screenshots/` and appears in the shell Gallery.
+
+### Automated capture with `playos session --screenshot`
+
+`playos session --screenshot FILE [--screenshot-timeout S]` (and `playos run --profile
+session --screenshot FILE`) requests a screenshot without a physical button, copies the
+PNG to `FILE` and tears the session down. With `--launch`, it first waits for the game to
+start (`async: game started` in `shell.log`, `GameSurfaceReady` in `session.log` or
+`GAME_FOREGROUND` in `compositor.log`) before signalling the shell.
+
+The `--json` payload gains a `screenshot` object: `path`, `source_path`, `width`,
+`height`, `bytes`, `sha256` and `captured_by` (`shell`). The PNG signature and IHDR
+dimensions are validated. Failure codes (exit 1, structured `--json` error): `shell_not_ready`,
+`game_start_timeout`, `screenshot_timeout`, `screenshot_failed`. See
+[`agent-api.md`](agent-api.md) for the agent surface and MCP tool wrappers.
 
 ## Troubleshooting
 

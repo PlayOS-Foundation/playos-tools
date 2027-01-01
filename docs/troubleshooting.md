@@ -60,6 +60,20 @@ See [`session.md`](session.md) for the full session guide.
 | Rust/Zig project `unsupported_profile` for session | external Cargo/Zig toolchains | use `--profile desktop` or `--profile device`. |
 | Game still runs the old binary after editing | session stages `build-session/` | rebuild with `playos build --profile session` (or use `playos dev --profile session`). |
 
+## Agent surface (Sprint 137)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `unknown_code` from `playos explain` | code not in the catalogue | list codes from `playos context --json` (`error_codes`); codes drift-tested against `codes.py`. |
+| `templates_missing` from `playos context --template` | templates directory not resolved | export the SDK or set `PLAYOS_TEMPLATES_DIR`. |
+| `agents_write_failed` from `playos new` | project directory not writable | fix permissions; pass `--force` only when overwriting an existing `AGENTS.md` is intended. |
+| `shell_not_ready` from `session --screenshot` | shell process exited/not running | check `data/log/shell.log`; rerun the session. |
+| `game_start_timeout` | `--launch` game did not start before `--screenshot-timeout` | inspect `data/log/game-*-stderr.log`; increase `--screenshot-timeout`. |
+| `screenshot_timeout` | shell did not write a PNG in time | increase `--screenshot-timeout`; check compositor/screencopy support in `compositor.log`. |
+| `screenshot_failed` | shell exited, logged `screenshot -> ... (ok=0)` or wrote an invalid PNG | read `shell.log`/`compositor.log`; verify the output directory is writable. |
+| MCP tool returns `isError: true` with `usage` / `unknown_tool` | arguments do not match the strict tool schema | call `tools/list` and check required fields/`additionalProperties`. |
+| MCP `timeout` | long-running tool exceeded `timeout_s` | raise `timeout_s` (max 3600) or fix the build/session failure reported in the error. |
+
 ## Device deploy / devd
 
 | Symptom | Cause | Fix |
@@ -92,6 +106,8 @@ See [`session.md`](session.md) for the full session guide.
 - [`api-reference.md`](api-reference.md) — symbol/return semantics.
 - [`sdk.md`](sdk.md) — CLI, profiles, compatibility matrix and full command reference.
 - [`packaging.md`](packaging.md) — `.gpk`/store contracts and error codes.
+- [`agent-api.md`](agent-api.md) — `context`, `explain`, `AGENTS.md`, `playos mcp` and
+  `session --screenshot` contracts.
 - `playos-memorymap/08-gotchas.md` (`G-###`) — workspace-level traps (device/shell/host).
 - On device: `/data/log/game-<id>-stderr.log`, `playos-dev logs`, `playos-dev crashes` and
   `playos-dev doctor`. Record exact image/commit hashes and log lines as evidence.

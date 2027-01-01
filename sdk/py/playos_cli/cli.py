@@ -9,8 +9,9 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import (__version__, asset, auth, build, check, ci_init, delta, deploy, doctor,
-               emulator, host, lock, manifest, package, run, sdk_info, sdk_manager,
+from . import (__version__, asset, auth, build, check, ci_init, codes, context,
+               delta, deploy, doctor, emulator, host, lock, manifest, package,
+               project_agents, run, sdk_info, sdk_manager, mcp as mcp_mod,
                session as session_mod, store, templates, workbench)
 from .errors import CliError
 
@@ -77,8 +78,9 @@ def build_parser():
     parser = PlayOSArgumentParser(
         prog="playos",
         description="PlayOS SDK project lifecycle CLI (templates, new, validate, check, "
-                    "asset, build, run, session, dev, deploy, logs, profile, bench, crash, "
-                    "test, ci, doctor, sdk info/fetch-emulator, pkg, store, auth, publish).",
+                    "asset, context, explain, mcp, build, run, session, dev, deploy, logs, "
+                    "profile, bench, crash, test, ci, doctor, sdk info/fetch-emulator, pkg, "
+                    "store, auth, publish).",
     )
     parser.add_argument("--version", action="version", version=f"playos {__version__}")
     sub = parser.add_subparsers(dest="command", parser_class=PlayOSArgumentParser)
@@ -125,6 +127,21 @@ def build_parser():
     p_asset_check.add_argument("--report",
                                help="write playos-asset-check-v1 JSON report to FILE (- = stdout)")
     _add_json(p_asset_check)
+
+    # context / explain / mcp (Sprint 137): agent-native surface
+    p_context = sub.add_parser(
+        "context", help="print the machine-readable SDK context pack")
+    p_context.add_argument("--format", choices=["json", "markdown"],
+                           help="output format (default markdown; --json = --format json)")
+    p_context.add_argument("--template", help="scope context to one canonical template id")
+    _add_json(p_context)
+
+    p_explain = sub.add_parser(
+        "explain", help="explain a stable CLI/check/asset-finding code")
+    p_explain.add_argument("code", help="error, check or asset finding code")
+    _add_json(p_explain)
+
+    sub.add_parser("mcp", help="run the stdio MCP server exposing SDK project tools")
 
     # build
     p_build = sub.add_parser("build", help="build for device, desktop, emulator or session (build-only)")
@@ -174,6 +191,10 @@ def build_parser():
                            help="launch the staged project right away")
     p_session.add_argument("--timeout",
                            help="exit after N seconds (default: run until closed)")
+    p_session.add_argument("--screenshot",
+                           help="capture a PNG via the shell SIGUSR1 screencopy path, then stop")
+    p_session.add_argument("--screenshot-timeout", type=float, default=10.0,
+                           help="seconds to wait for readiness/launch/capture (default 10)")
     _add_json(p_session)
 
     # deploy / logs (Sprint 94: dev device only)
@@ -618,20 +639,21 @@ def cmd_doctor(args, env):
 def cmd_new(args, env):
     root, _ = _sdk_root(env)
     tdir = _templates_dir(root, env)
-    payload = templates.new_project(
+    payload = project_agents.create_project(
         args.template, args.dir, project_id=args.project_id, name=args.name,
         version=args.version, description=args.description, force=args.force,
-        templates_dir=tdir, max_api_version=_max_api(root),
+        templates_dir=tdir, sdk_root=root, env=env,
+        max_api_version=_max_api(root),
     )
-    lock_result = lock.write_lock(payload["project_dir"], sdk_root=root, env=env)
-    payload["lock_path"] = lock_result["lock_path"]
-    payload["lock"] = lock_result["lock"]
     if args.as_json:
         _json_out(payload)
     else:
         print(f"created {payload['template']} project at {payload['project_dir']} "
               f"(id {payload['manifest_id']})")
         print(f"lock: {payload['lock_path']}")
+        if payload.get("agents_md"):
+            state = "written" if payload.get("agents_md_written") else "kept"
+            print(f"agents: {payload['agents_md']} ({state})")
         print("next:")
         for cmd in payload["next_commands"]:
             print(f"  {cmd}")
@@ -737,6 +759,42 @@ def cmd_asset_check(args, env):
     else:
         _emit_asset_human(report)
     return EXIT_OK if report["ok"] else EXIT_FAILURE
+
+
+def cmd_context(args, env):
+    fmt = "json" if args.as_json else (args.format or "markdown")
+    payload = context.build_context(env, template=args.template)
+    if fmt == "json":
+        _json_out(payload)
+    else:
+        sys.stdout.write(context.render_markdown(payload))
+    return EXIT_OK
+
+
+def cmd_explain(args, env):
+    del env
+    entry = codes.explain(args.code)
+    if entry is None:
+        raise CliError(
+            f"unknown code: {args.code}", code="unknown_code", exit_code=EXIT_USAGE,
+            hint="run `playos context --json` to list documented codes",
+        )
+    if args.as_json:
+        _json_out(entry)
+    else:
+        print(f"{entry['code']} [{entry['kind']}]")
+        print(f"summary: {entry['summary']}")
+        if entry.get("hint"):
+            print(f"hint: {entry['hint']}")
+        print(f"doc: {entry['doc']}")
+        if entry.get("cli_commands"):
+            print("commands: " + ", ".join(entry["cli_commands"]))
+    return EXIT_OK
+
+
+def cmd_mcp(args, env):
+    del args
+    return mcp_mod.serve(env)
 
 
 def cmd_ci(args, env):
@@ -870,6 +928,7 @@ def cmd_session(args, env):
         build_dir=args.build_dir, extra_args=args.extra, env=env,
         timeout=timeout, size=args.size, no_overlay=args.no_overlay,
         overlay=args.overlay, launch=args.launch or bool(args.dir) and args.launch,
+        screenshot=args.screenshot, screenshot_timeout=args.screenshot_timeout,
         json_mode=args.as_json,
     )
     if args.as_json:
@@ -880,6 +939,10 @@ def cmd_session(args, env):
               + (f" game {payload['game_id']}" if payload.get("game_id") else ""))
         if payload.get("launched"):
             print("launched: yes")
+        shot = payload.get("screenshot")
+        if isinstance(shot, dict):
+            print(f"screenshot: {shot.get('path')} ({shot.get('width')}x"
+                  f"{shot.get('height')}, {shot.get('bytes')} bytes)")
     return EXIT_OK if payload.get("ok") else EXIT_FAILURE
 
 
@@ -1555,6 +1618,12 @@ def main(argv=None):
             return cmd_check(args, env)
         if args.command == "asset":
             return cmd_asset_check(args, env)
+        if args.command == "context":
+            return cmd_context(args, env)
+        if args.command == "explain":
+            return cmd_explain(args, env)
+        if args.command == "mcp":
+            return cmd_mcp(args, env)
         if args.command == "ci":
             return cmd_ci(args, env)
         if args.command == "build":

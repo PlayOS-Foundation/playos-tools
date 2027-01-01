@@ -5,9 +5,11 @@ Stdlib only; uses fake session runtime binaries under PLAYOS_SESSION_BIN:
     python3 -m unittest discover -s sdk/tests -v
 """
 
+import hashlib
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -226,3 +228,134 @@ class SessionCliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FAKE_SHELL_SHOT = """#!/usr/bin/env python3
+import os, signal, struct, sys, time, zlib
+from pathlib import Path
+print("entering main loop", flush=True)
+data = Path(os.environ["PLAYOS_DATA_DIR"])
+logdir = data / "log"
+logdir.mkdir(parents=True, exist_ok=True)
+sdir = data / "profiles" / "default" / "screenshots"
+sdir.mkdir(parents=True, exist_ok=True)
+log = logdir / "shell.log"
+
+def make_png(w, h):
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    def chunk(t, d):
+        return (struct.pack(">I", len(d)) + t + d
+                + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff))
+    return (b"\\x89PNG\\r\\n\\x1a\\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IEND", b""))
+
+def on_usr1(sig, frame):
+    mode = os.environ.get("FAKE_SHOT_MODE", "ok")
+    if mode == "timeout":
+        return
+    if mode == "fail":
+        with open(log, "a") as f:
+            f.write("screenshot -> /nonexistent.png (ok=0)\\n")
+        return
+    w = int(os.environ.get("FAKE_SHOT_W", "128"))
+    h = int(os.environ.get("FAKE_SHOT_H", "64"))
+    target = sdir / "playos-123.png"
+    target.write_bytes(make_png(w, h))
+    with open(log, "a") as f:
+        f.write("screenshot -> " + str(target) + " (ok=1)\\n")
+
+signal.signal(signal.SIGUSR1, on_usr1)
+stop = [False]
+signal.signal(signal.SIGTERM, lambda *a: stop.__setitem__(0, True))
+while not stop[0]:
+    time.sleep(0.05)
+sys.exit(0)
+"""
+
+
+class SessionScreenshotTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="s137-shot-"))
+        self.bins = self.tmp / "bins"
+        write_exe(self.bins / "playos-session", FAKE_SESSION)
+        write_exe(self.bins / "playos-compositor", FAKE_COMPOSITOR)
+        write_exe(self.bins / "playos-shell", FAKE_SHELL_SHOT)
+        write_exe(self.bins / "playos-overlay", FAKE_OVERLAY)
+        self.parent_rt = self.tmp / "parent-rt"
+        self.parent_rt.mkdir()
+        self.out = self.tmp / "out"
+        self.out.mkdir()
+        self.root = self.tmp / "session"
+        self.env = dict(os.environ)
+        for key in ("PLAYOS_RUNTIME_DIR", "PLAYOS_DATA_DIR", "PLAYOS_SDK"):
+            self.env.pop(key, None)
+        self.env.update({
+            "PLAYOS_SESSION_BIN": str(self.bins),
+            "PLAYOS_SESSION_ROOT": str(self.root),
+            "XDG_RUNTIME_DIR": str(self.parent_rt),
+            "WAYLAND_DISPLAY": "wayland-0",
+            "FAKE_OUT": str(self.out),
+            "PLAYOS_SDK": str(SDK),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        })
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _run(self, *args, extra_env=None):
+        env = dict(self.env)
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run([str(SDK / "bin" / "playos"), *args],
+                              capture_output=True, text=True, env=env,
+                              timeout=30)
+
+    def test_screenshot_capture_success(self):
+        shot = self.tmp / "out" / "shot.png"
+        r = self._run("session", "--screenshot", str(shot),
+                      "--screenshot-timeout", "5", "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        payload = json.loads(r.stdout)
+        self.assertTrue(payload["ok"])
+        meta = payload["screenshot"]
+        self.assertEqual(meta["path"], str(shot))
+        self.assertEqual(meta["width"], 128)
+        self.assertEqual(meta["height"], 64)
+        self.assertEqual(meta["captured_by"], "shell")
+        self.assertTrue(shot.is_file())
+        raw = shot.read_bytes()
+        self.assertEqual(meta["bytes"], len(raw))
+        self.assertEqual(meta["sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertIn("profiles/default/screenshots/playos-123.png",
+                      meta["source_path"])
+        for name in ("session", "compositor", "shell"):
+            self.assertEqual(payload["exit_codes"][name], 0)
+
+    def test_screenshot_timeout_and_failure(self):
+        shot = self.tmp / "shot-timeout.png"
+        r = self._run("session", "--screenshot", str(shot),
+                      "--screenshot-timeout", "1", "--json",
+                      extra_env={"FAKE_SHOT_MODE": "timeout"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        err = json.loads(r.stdout)
+        self.assertFalse(err["ok"])
+        self.assertEqual(err["error"]["code"], "screenshot_timeout")
+        self.assertFalse(shot.exists())
+        shot2 = self.tmp / "shot-fail.png"
+        r = self._run("session", "--screenshot", str(shot2),
+                      "--screenshot-timeout", "5", "--json",
+                      extra_env={"FAKE_SHOT_MODE": "fail"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        err = json.loads(r.stdout)
+        self.assertEqual(err["error"]["code"], "screenshot_failed")
+        self.assertFalse(shot2.exists())
+
+    def test_screenshot_metadata_matches_png_header(self):
+        shot = self.tmp / "sized.png"
+        r = self._run("session", "--screenshot", str(shot),
+                      "--screenshot-timeout", "5", "--json",
+                      extra_env={"FAKE_SHOT_W": "320", "FAKE_SHOT_H": "180"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        meta = json.loads(r.stdout)["screenshot"]
+        self.assertEqual((meta["width"], meta["height"]), (320, 180))

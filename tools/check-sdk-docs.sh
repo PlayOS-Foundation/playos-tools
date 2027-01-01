@@ -61,6 +61,7 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          docs/sdk.md docs/graphics.md docs/sdl3-porting.md docs/cloud-services.md \
          docs/benchmarking.md docs/cookbook.md docs/api-reference.md \
          docs/porting.md docs/ci.md docs/troubleshooting.md docs/session.md docs/assets.md \
+         docs/agent-api.md \
          sdk/scripts/build-desktop.sh sdk/scripts/build-device.sh \
          sdk/scripts/build-emulator.sh sdk/scripts/build-session.sh sdk/scripts/lib-meson-device.sh \
          sdk/scripts/smoke.sh sdk/scripts/test-playos-sdl.sh \
@@ -83,6 +84,8 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/py/playos_cli/store.py sdk/py/playos_cli/sdk_manifest.py \
          sdk/py/playos_cli/device.py sdk/py/playos_cli/deploy.py \
          sdk/py/playos_cli/session.py sdk/py/playos_cli/asset.py \
+         sdk/py/playos_cli/codes.py sdk/py/playos_cli/context.py \
+         sdk/py/playos_cli/project_agents.py sdk/py/playos_cli/mcp.py \
          sdk/py/playos_cli/schemas/game-manifest-v1.json \
          sdk/py/playos_cli/schemas/gpk-header-v1.json \
          sdk/py/playos_cli/schemas/catalog-v1.json \
@@ -96,7 +99,8 @@ for f in README.md AGENTS.md .github/copilot-instructions.md \
          sdk/tests/test_playos_workbench.py sdk/tests/test_playos_lock_sdk.py \
          sdk/tests/test_playos_s129.py \
          sdk/tests/test_playos_s132.py sdk/tests/test_playos_session.py \
-         sdk/tests/test_playos_asset.py \
+         sdk/tests/test_playos_asset.py sdk/tests/test_playos_agent.py \
+         sdk/tests/test_playos_mcp.py \
          sdk/tests/cpp_headers.cpp \
          sdk/tests/test_agent_path.py \
          sdk/scripts/check-cpp-headers.sh sdk/scripts/check-ffi-starters.sh \
@@ -209,13 +213,22 @@ for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSIO
            '## Troubleshooting' 'playos session' 'session.md' 'build-session.sh' \
            'session_runtime' 'unsupported_profile' 'Sprint 135' \
            'playos asset check' 'asset check' 'assets.md' 'playos-asset-check-v1' \
-           'assets/locales' 'Sprint 130'; do
+           'assets/locales' 'Sprint 130' \
+           'playos context' 'playos explain' 'playos mcp' 'agent-api.md' \
+           'playos-sdk-context-v1' 'playos-explain-v1' 'Sprint 137' 'AGENTS.md' \
+           '--screenshot'; do
     has_token docs/sdk.md "$tok"
 done
 for tok in 'playos asset check' 'playos-asset-check-v1' 'asset.manifest' 'asset.icon' \
            'asset.audio' 'asset.shader' 'asset.locale' 'asset.size' 'assets/locales' \
            'en.json' 'parked' 'MAX_FILES' 'sdk.md'; do
     has_token docs/assets.md "$tok"
+done
+for tok in 'playos context' 'playos explain' 'playos mcp' 'playos-sdk-context-v1' \
+           'playos-explain-v1' 'AGENTS.md' '--screenshot' 'screenshot_timeout' \
+           '2024-11-05' 'sdk_context' 'sdk_session_screenshot' 'sdk_logs_local' \
+           'screenshot_failed' '96 KiB' 'sdk_project_new'; do
+    has_token docs/agent-api.md "$tok"
 done
 for tok in 'playos pkg package' 'playos pkg verify' 'playos store' 'playos publish' \
            'ed25519' '.pkgignore' 'invalid_signature' 'store verify' 'gpk-1' \
@@ -232,7 +245,8 @@ for tok in 'PLAYOS_SDK' 'playos doctor' 'playos new' 'playos check' 'playos ci i
            'WSL2' 'ADR-0026' 'sdk-manifest.json' 'checksums.sha256' \
            'validate-templates.sh' 'smoke.sh' 'playos deploy' 'WSLg' 'playos session' \
            '--profile session' 'build-host-deps.sh' 'session.md' 'playos asset check' 'assets.md' \
-           'playos-asset-check-v1'; do
+           'playos-asset-check-v1' 'playos context' 'playos explain' 'playos mcp' \
+           'agent-api.md' 'AGENTS.md' '--screenshot'; do
     has_token docs/quickstart.md "$tok"
 done
 for tok in 'raylib' 'SDL3' 'cglm' 'licenses/'; do
@@ -265,12 +279,14 @@ for tok in 'SDL3' 'C++' 'Rust' 'Zig' 'Godot' 'playos_sdl' 'game-window-contract.
     has_token docs/porting.md "$tok"
 done
 for tok in 'playos-ci' 'playos validate' 'playos check' 'playos test' 'playos ci init' \
-           'playos-test-report-v1' 'playos pkg package' 'playos publish' 'PLAYOS_SDK'; do
+           'playos-test-report-v1' 'playos pkg package' 'playos publish' 'PLAYOS_SDK' \
+           'playos context' 'playos explain' 'playos mcp' 'agent-api.md'; do
     has_token docs/ci.md "$tok"
 done
 for tok in 'PLAYOS_SDK' 'pkg-config' 'playos doctor' 'invalid_signature' \
            'api-reference.md' 'no_wayland_display' 'session_runtime_missing' \
-           'unsupported_profile' 'session.md'; do
+           'unsupported_profile' 'session.md' 'unknown_code' 'screenshot_failed' \
+           'screenshot_timeout' 'agent-api.md' 'timeout_s'; do
     has_token docs/troubleshooting.md "$tok"
 done
 for tok in 'Mesa 26.3.2' 'kernel 7.4' 'SDL3 3.4.20' '16 raylib samples' \
@@ -281,7 +297,8 @@ done
 for tok in 'playos session' 'WLR_WL_OUTPUTS' 'PLAYOS_SESSION_ROOT' \
            'no_wayland_display' 'session_runtime_missing' 'WSL2' \
            'desktop-session.md' 'ADR-0027' 'sdk/scripts/build-session.sh' \
-           'headless'; do
+           'headless' '--screenshot' 'screenshot_timeout' 'screenshot_failed' \
+           'agent-api.md'; do
     has_token docs/session.md "$tok"
 done
 lacks_token docs/graphics.md '26.1.6'
@@ -293,12 +310,13 @@ for tok in 'playos_cloud.h' 'cloud-demo' 'validate-manifest.py' 'leaderboards' '
 done
 for tok in 'Platform Core' 'SDL3' 'raylib' 'templates/' 'docs/sdk.md' 'Planned' \
            'sdk/bin/playos' 'bin/playos" build' 'sdk/tests' 'playos pkg' \
-           'docs/packaging.md' 'docs/quickstart.md' 'sdk-manifest.json'; do
+           'docs/packaging.md' 'docs/quickstart.md' 'sdk-manifest.json' \
+           'agent-api.md' 'playos context' 'playos mcp' 'Sprint 137'; do
     has_token README.md "$tok"
 done
 for tok in 'Implemented surface' 'Planned' 'check-sdk-docs.sh' 'sdk/bin/playos' \
            'playos pkg' 'docs/packaging.md' 'sdk-manifest.json' \
-           'docs/quickstart.md'; do
+           'docs/quickstart.md' 'agent-api.md' 'S137'; do
     has_token AGENTS.md "$tok"
 done
 for tpl in gl-wsi raylib-game raylib-2d-starter sdl3-game vulkan-wsi; do
@@ -410,9 +428,12 @@ if [ -d "$SKILLS/skills/playos" ]; then
     has_token "$SKILLS/skills/playos/references/raylib.md" 'frameworks/raylib'
     has_token "$SKILLS/skills/playos/references/raylib.md" 'playos deploy'
     has_token "$SKILLS/skills/playos/references/device-debug.md" 'games deploy'
-    for tok in 'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson' 'games deploy'; do
+    for tok in 'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' 'playos_cloud' 'playos_sdl' 'Meson' 'games deploy' \
+               'playos context' 'playos explain' 'playos mcp' 'agent-api.md' \
+               'playos-sdk-context-v1' 'playos-explain-v1' 'AGENTS.md' 'S137'; do
         has_token "$SKILLS/skills/playos/references/sdk.md" "$tok"
     done
+    has_token "$SKILLS/skills/playos/SKILL.md" 'playos mcp'
     has_token "$SKILLS/skills/playos/references/marketplace.md" 'store.playos.dev'
     if [ -f "$ROOT/../playos-refdistro/AGENTS.md" ]; then
         has_token "$ROOT/../playos-refdistro/AGENTS.md" 'playos-skills'
