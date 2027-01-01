@@ -200,7 +200,7 @@ done
 # ── 4. Coverage markers (current stack, nine templates, SDL3/Meson/cloud) ────
 section "documentation coverage"
 for tok in '## Quick reference' '### SDK/image compatibility' 'PLAYOS_API_VERSION' \
-           '0.12.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
+           '0.13.0' 'SDL3 3.4.20' 'frameworks/sdl3' 'frameworks/raylib' \
            'gl-wsi' 'raylib-game' 'raylib-2d-starter' 'sdl3-game' 'vulkan-wsi' \
            'cloud-services.md' 'sdl3-porting.md' 'meson/playos-cross.ini.in' \
            '## playos CLI' 'playos build' 'playos new' 'playos doctor' \

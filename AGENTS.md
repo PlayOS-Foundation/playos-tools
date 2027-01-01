@@ -132,7 +132,8 @@ info/hotplug/haptics, libplayos 0.11.0/minor 11, `PlayOSControllerInfo`/
 runtime, `playos_power_get_quality_recommendation()`), S126 (publisher onboarding/CLI auth/
 release channels, `playos auth` + `playos publish --channel/--release-notes-file/--category`),
 S127 (cloud save slots, libplayos 0.12.0/minor 12, `playos_cloud_save_*`, `cloud-demo`
-1.0.2), S128 (lockfile/SDK manager/host matrix), S129 (Raylib and SDL3 starter expansion),
+1.0.2), S140 (removable SD card path, libplayos 0.13.0/minor 13,
+`playos_storage_get_removable_path()`), S128 (lockfile/SDK manager/host matrix), S129 (Raylib and SDL3 starter expansion),
 S132 (delta `.gpd` tooling), S134/S136 (cloud saves rollout + definitions reconcile
 tooling/docs), **S135** (desktop-hosted PlayOS session: `session` profile,
 `build-session.sh`, `playos session`/`run`/`test`/`dev --profile session`, `session_runtime`/
