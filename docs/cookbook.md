@@ -23,13 +23,14 @@ my-game/
   README.md
 ```
 
-One source builds for three profiles:
+One source builds for four profiles:
 
 | Profile | Command | Notes |
 |---|---|---|
 | device | `playos build . --profile device` | musl cross toolchain; shippable `bin/game`; real evdev/lifecycle/storage. |
 | desktop | `playos build . --profile desktop` and `playos run . --profile desktop` | host glibc + SDK desktop shim; needs `DISPLAY`/`WAYLAND_DISPLAY`; lifecycle/storage/input behavior is stubbed. |
 | emulator | `playos build . --profile emulator` (device build) | boot via `playos run . --profile emulator` with a refdistro emulator image; same musl artifact. |
+| session | `playos build . --profile session` and `playos session . --launch` | S135 host glibc + real PlayOS compositor/shell/overlay in a nested Wayland window (`sdk/session/` payload; requires `/opt/playos-deps` and `WAYLAND_DISPLAY`; see [`session.md`](session.md)). |
 
 `manifest.json` must declare a valid `id`, `name`, `version`, `executable` (`bin/game`),
 `api_version` (`<= PLAYOS_API_VERSION`), `architecture` (`x86_64`), `graphics`, `icon`

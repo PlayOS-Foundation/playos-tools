@@ -28,7 +28,7 @@ the tooling.
   `vulkan-wsi` (raw Vulkan + host-compiled SPIR-V), `raylib-game` (ES3/GL43),
   `raylib-2d-starter` (richer lifecycle/input/saves/audio/assets/perf starter),
   `cpp-game` (C++17 + Raylib CMake), `sdl3-game` (SDL3 + Meson + `playos_sdl`,
-  device/desktop/emulator), `rust-game` (Cargo FFI) and `zig-game` (Zig FFI).
+  device/desktop/emulator/session), `rust-game` (Cargo FFI) and `zig-game` (Zig FFI).
 - **`ports/`** — engine ports built entirely with the SDK; `ports/taisei` is the SDL3
   worked example.
 - **`sdk/bin/playos`** + **`sdk/py/playos_cli/`** — the unified PlayOS CLI (Sprint 91):
@@ -94,10 +94,11 @@ cd /path/to/playos-refdistro && scripts/export-sdk.sh output/ally
 "$PLAYOS_SDK/bin/playos" store add my-store my-game.gpk --base-url https://store.example/
 "$PLAYOS_SDK/bin/playos" store verify my-store
 
-# Build a project with the underlying scripts (one source, three profiles):
+# Build a project with the underlying scripts (one source, four profiles):
 "$PLAYOS_SDK/scripts/build-device.sh"  my-game
 "$PLAYOS_SDK/scripts/build-desktop.sh" my-game
 "$PLAYOS_SDK/scripts/build-emulator.sh" my-game
+"$PLAYOS_SDK/scripts/build-session.sh" my-game   # S135 host PlayOS session (needs sdk/session payload)
 
 # Validate manifest (incl. leaderboards/achievements) and the shipped templates:
 python3 "$PLAYOS_SDK/scripts/validate-manifest.py" my-game/manifest.json my-game
@@ -156,9 +157,12 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
   `playos_saves`, 4 MiB/slot, 32 slots, 64 MiB per account+title) with explicit
   `base_version` conflict handling; `cloud-demo` 1.0.2 demonstrates the path. See
   `docs/cloud-services.md`, `docs/cookbook.md`, `docs/api-reference.md`.
-- **Planned (future SDK sprints)**: optional S130/S131. See
-  `playos-spec/src/sprints/roadmap.md`; do not document them as available before they
-  ship.
+- **Desktop-hosted PlayOS session (Sprint 135)**: `playos session`, `session` profile,
+  `build-session.sh`, `sdk/session/` payload; see `docs/session.md`.
+- **Planned (future SDK sprints)**: only optional S130/S131 remain. The S20 native
+  media/browser assessment is parked (2027-01-01) — no browser is shipped; see
+  `playos-spec/src/sprints/Sprint-20.md`. Do not document planned items as available
+  before they ship.
 
 ## Reference
 

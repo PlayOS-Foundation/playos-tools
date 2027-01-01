@@ -80,7 +80,7 @@ package format) is specified in `playos-spec`; this repository implements the to
   `verify-delta`, and `publish --delta-from/--no-delta/--delta-key`; schemas
   `gpd-header-v1.json`/`store-deltas-v1.json`; tests `test_playos_s132.py`.
 - **Templates**: eight canonical starters — `gl-wsi`, `raylib-game`, `raylib-2d-starter`,
-  `cpp-game` (C++17 + Raylib), `sdl3-game` (Meson, device/desktop/emulator), `vulkan-wsi`,
+  `cpp-game` (C++17 + Raylib), `sdl3-game` (Meson, device/desktop/emulator/session), `vulkan-wsi`,
   `rust-game` and `zig-game` (external Cargo/Zig FFI starters). `raylib-2d-starter` is the
   richer lifecycle/input/saves/audio/assets/perf example (S95); S129 adds the host SDL3
   desktop framework, Meson desktop profile, `doctor` `sdl3_desktop` and
@@ -103,19 +103,28 @@ package format) is specified in `playos-spec`; this repository implements the to
   exported SDK). Full `smoke.sh`/`validate-templates.sh` stay manual/self-hosted until the
   SDK bundle (S92).
 
-## Planned (future SDK sprints) — not implemented
+## Planned / parked — not implemented
 
-- optional S130/S131. See
+- Only optional S130 (assets/localization) and S131 (crash diagnostics) remain in
   `playos-spec/src/sprints/roadmap.md`. Do not document planned commands as available.
-  S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch), S124
-  (controller info/hotplug/haptics, libplayos 0.11.0/minor 11,
-  `PlayOSControllerInfo`/`playos_input_set_rumble()`/`playos_input_stop_rumble()`),
-  S125 (power/thermal/display-aware runtime,
-  `playos_power_get_quality_recommendation()`), S126 (publisher onboarding/CLI auth/release
-  channels, `playos auth` + `playos publish --channel/--release-notes-file/--category`),
-  S127 (cloud save slots, libplayos 0.12.0/minor 12, `playos_cloud_save_*`,
-  `cloud-demo` 1.0.2), S128 (lockfile/SDK manager/host matrix) and S129 (Raylib and SDL3
-  starter expansion) are implemented and tested.
+- **S20 native media & native browser is parked (2027-01-01)** — assessment refreshed and
+  a partial host-only spike ran 2026-12-31 (`Sprint-20.md` "Spike results"; BF-1…BF-8).
+  No browser/media client ships; `libplayos` has no keyboard/mouse API yet (BF-1).
+
+## Implemented and tested
+
+S90–S94 (layered export, CLI, bundle, `.gpk`/store, deploy/run/log), S95 (content/cookbook),
+S122 (contract checks/CI), S123 (developer workbench/MCP/emulator fetch), S124 (controller
+info/hotplug/haptics, libplayos 0.11.0/minor 11, `PlayOSControllerInfo`/
+`playos_input_set_rumble()`/`playos_input_stop_rumble()`), S125 (power/thermal/display-aware
+runtime, `playos_power_get_quality_recommendation()`), S126 (publisher onboarding/CLI auth/
+release channels, `playos auth` + `playos publish --channel/--release-notes-file/--category`),
+S127 (cloud save slots, libplayos 0.12.0/minor 12, `playos_cloud_save_*`, `cloud-demo`
+1.0.2), S128 (lockfile/SDK manager/host matrix), S129 (Raylib and SDL3 starter expansion),
+S132 (delta `.gpd` tooling), S134/S136 (cloud saves rollout + definitions reconcile
+tooling/docs), **S135** (desktop-hosted PlayOS session: `session` profile,
+`build-session.sh`, `playos session`/`run`/`test`/`dev --profile session`, `session_runtime`/
+`session_display` doctor checks, `docs/session.md`).
 
 ## Golden rules
 
@@ -136,6 +145,7 @@ package format) is specified in `playos-spec`; this repository implements the to
   API reference: `docs/api-reference.md`; porting: `docs/porting.md`; CI: `docs/ci.md`;
   troubleshooting: `docs/troubleshooting.md`; graphics: `docs/graphics.md`;
   SDL3: `docs/sdl3-porting.md`; cloud: `docs/cloud-services.md`.
+- Session guide: `docs/session.md` (S135 desktop-hosted PlayOS session).
 - Docs/skills/template changes must keep `tools/check-sdk-docs.sh` green.
 
 ## Cloud manifest validation (S112)

@@ -77,10 +77,13 @@ starter expansion (Sprint 129), the commands above, the eight templates, the ric
 `raylib-2d-starter`, the desktop-hosted PlayOS session (`playos session`, `session`
 profile, Sprint 135), cookbook/API-reference/troubleshooting/CI/porting docs (Sprint 95),
 and the engine-agnostic SDK scripts. The on-device Store client/worker and Shell Store
-screens are S24/S119/S121. Future SDK follow-up sprints (S125/S124 hardware, S126/S127,
-etc.) are specified in `playos-spec/src/sprints/roadmap.md` and are **not yet available**;
-do not document them as existing. See [`../README.md`](../README.md) and
-[`quickstart.md`](quickstart.md).
+screens are S24/S119/S121; cloud runtime/saves/definitions are S125/S127/S134/S136.
+Only optional SDK follow-ups S130 (assets/localization) and S131 (crash diagnostics)
+remain in `playos-spec/src/sprints/roadmap.md`; they are **not yet available** — do not
+document them as existing. The S20 native media/browser assessment is **parked**
+(2027-01-01; PlayOS-native browser app embedding WPE WebKit, foundation BF-1…BF-8 in
+`playos-spec/src/sprints/Sprint-20.md`; no browser is shipped). See
+[`../README.md`](../README.md) and [`quickstart.md`](quickstart.md).
 
 ## playos CLI (Sprint 91)
 
@@ -615,7 +618,7 @@ Copyable starters live in `playos-tools/templates/{gl-wsi,vulkan-wsi,raylib-game
 `gl-wsi` (raw GLES3/GL46), `vulkan-wsi` (raw Vulkan + host SPIR-V), `raylib-game`
 (ES3 default / GL43), `raylib-2d-starter` (richer lifecycle/input/saves/audio/assets/perf
 starter), `cpp-game` (C++17 + Raylib 6.0 CMake, ES3/GL43), `sdl3-game` (SDL3 +
-`playos_sdl` + Meson, device/desktop/emulator), `rust-game` (Cargo FFI starter) and
+`playos_sdl` + Meson, device/desktop/emulator/session), `rust-game` (Cargo FFI starter) and
 `zig-game` (Zig `build.zig` FFI starter).
 Build them with the SDK scripts as above (`-DPLAYOS_GL_API=gl46`,
 `-DPLAYOS_RAYLIB_VARIANT=gl43`); `sdl3-game` is the Meson starter (no CMakeLists.txt) and
@@ -651,7 +654,7 @@ runtimes are part of the SDK.
 - **`playos doctor`** reports `sdl3_desktop` (SDK host SDL3 framework + host bridge +
   desktop `playos.pc`, or host fallback pkg-config).
 - **C++ starter:** `templates/cpp-game` is a C++17 CMake project using Raylib 6.0
-  (`-DPLAYOS_RAYLIB_VARIANT=es3|gl43`) with device/desktop/emulator profiles.
+  (`-DPLAYOS_RAYLIB_VARIANT=es3|gl43`) with device/desktop/emulator/session profiles.
 - **Rust/Zig FFI starters:** `templates/rust-game` (Cargo + `build.rs`) and
   `templates/zig-game` (`build.zig`) wrap the C ABI through external toolchains; the SDK
   does not bundle `cargo` or `zig`. `sdk/scripts/check-ffi-starters.sh` compile-checks
@@ -992,7 +995,7 @@ See [`troubleshooting.md`](troubleshooting.md) for the long-form failure guide.
 
 - Device binaries **must** be musl-linked — never use a glibc host compiler
   for the device profile.
-- The same `game.c` must build for all three profiles; do not fork source.
+- The same `game.c` must build for all four profiles (device, desktop, emulator, session); do not fork source.
 - Tooling stays engine-agnostic: core pkg-config and scripts never assume raylib.
 - The public ABI is frozen at `PLAYOS_API_VERSION 1` — do not change headers.
 - Games use `libplayos` for platform services; do not touch `/run/playos`, DRM/KMS,

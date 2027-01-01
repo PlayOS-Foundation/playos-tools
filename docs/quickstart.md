@@ -229,7 +229,7 @@ See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
 
 ## Limits and environment notes
 
-- `sdl3-game` uses Meson and supports device/desktop/emulator; desktop builds use the SDK
+- `sdl3-game` uses Meson and supports device/desktop/emulator/session; desktop/session builds use the SDK
   host SDL3 desktop framework (`sdk/frameworks/sdl3/desktop`) or a host `sdl3` +
   `playos-sdl` installation.
 - `rust-game`/`zig-game` need external `cargo`/`zig` toolchains; `playos build` reports

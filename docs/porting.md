@@ -87,7 +87,7 @@ or `zig`; treat them as external toolchains and document their versions in your 
 - **SDL3:** use the SDK `sdk/frameworks/sdl3` framework (plus the host desktop
   `sdk/frameworks/sdl3/desktop` for desktop iteration) and static `playos_sdl` bridge
   (input/lifecycle/hints/storage mapping). `templates/sdl3-game` is the Meson starter
-  with device/desktop/emulator profiles; `sdl3-porting.md` describes the full porting loop
+  with device/desktop/emulator/session profiles; `sdl3-porting.md` describes the full porting loop
   and Taisei example. The bridge is optional for non-SDL engines.
 - **GLFW/custom engines:** follow `game-window-contract.md` for Wayland/EGL/GLES/GL/
   Vulkan surfaces and link only the needed core SDK libraries. Prefer an existing raw
