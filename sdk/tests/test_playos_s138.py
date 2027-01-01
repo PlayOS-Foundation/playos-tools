@@ -113,6 +113,8 @@ class RecipeSchemaTests(unittest.TestCase):
             objective="score", duration_s=30)))
         self.assertTrue(errs(lambda o: o["audio"].update(shoot="assets/missing.ogg")))
         self.assertTrue(errs(lambda o: o["player"].update(sprite="../escape.png")))
+        self.assertTrue(errs(lambda o: o["player"].update(sprite="assets/player.PNG")))
+        self.assertTrue(errs(lambda o: o["audio"].update(hit="assets/sfx.WAV")))
         with tempfile.TemporaryDirectory() as tmp:
             proj = make_recipe_project(tmp)
             obj = copy.deepcopy(base)

@@ -183,7 +183,7 @@ def validate_recipe(obj, *, root=None):
             err("invalid_path", field,
                 f"must be a safe project-relative path: {value!r}")
             return
-        if not value.lower().endswith(ext):
+        if not value.endswith(ext):
             err("invalid_path", field, f"must reference a {ext} file: {value!r}")
             return
         if root is None:

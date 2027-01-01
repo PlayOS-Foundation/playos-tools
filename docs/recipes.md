@@ -78,13 +78,16 @@ Each entity: `id` (slug), `kind`, `behavior`, `sprite` (safe rel `.png`, exists)
 
 Each spawn: `entity` (id ref in `entities`), `pattern` (`top\|sides\|random\|grid`),
 `count` 1..64, optional `interval_s` 0.1..10 (default 1.0), `delay_s` 0..300 (default 0).
-`pattern: "grid"` requires `cols` 1..16 and `rows` 1..8 with `count == cols*rows`; other
-patterns reject `cols`/`rows`.
+`pattern: "grid"` requires `cols` 1..16 and `rows` 1..8 with `count == cols*rows` (the
+product is bounded by `count`, so ≤ 64); other patterns reject `cols`/`rows`.
 
-Patterns: `top` spawns evenly across the top edge, `sides` alternates left/right,
-`random` picks bounded positions with the deterministic runtime PRNG, `grid` spawns all
-`cols*rows` entities at once in evenly spaced rows after `delay_s`. `ball` entities spawn
-at the player position with an upward diagonal velocity regardless of pattern position.
+Patterns: `top` spreads entities evenly across the width at the top edge — `drift`
+entities start above the canvas (`y = -size`) so they enter from the top, while other
+behaviors (e.g. `patrol`/`shoot`) start immediately visible at `y = size/2 + 60`;
+`sides` alternates left/right; `random` picks bounded positions with the deterministic
+runtime PRNG; `grid` spawns all `cols*rows` entities at once in evenly spaced rows after
+`delay_s`. `ball` entities spawn at the player position with an upward diagonal velocity
+regardless of pattern position.
 
 ### Runtime rules (`templates/raylib-recipe`)
 
@@ -105,7 +108,13 @@ loop. Missing/invalid recipe logs a clear error and exits non-zero before openin
   present). `survive`/`score` advance levels at `duration_s / levels` (15 s per level when
   no duration). After a win/loss the run auto-restarts after 2.5 s.
 - **Saves:** best score lives in the per-profile saves directory as `recipe-best.txt`
-  (`playos_storage_get_saves_path` + `playos_storage_atomic_write`).
+  (`playos_storage_get_saves_path` + `playos_storage_atomic_write`). It is saved
+  immediately on win/lose and again on clean exit; the runtime logs `best score saved:
+  <score> (rc=<rc>)`.
+- **Runtime logs (`PLAYOS_LOG_*`):** recipe load, controller
+  connected/disconnected transitions, `life lost: lives=N`, `score=N`, `won: score=…`,
+  `lost: score=…`, and best-score saves; invalid recipes log the validation reason and
+  exit non-zero before opening a window.
 - **Audio:** `audio.shoot`/`hit`/`pickup` WAV cues play only when `IsAudioDeviceReady()`;
   sounds stop on `BACKGROUND`/`SUSPEND`, and the game pauses until `RESUME`/`FOREGROUND`.
 - **Sprites:** textures load from `assets/` (project-relative); missing/failed textures
