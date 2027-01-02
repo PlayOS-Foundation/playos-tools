@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for the PlayOS SDK CLI (Sprint 91).
 
 Stdlib only; run without an exported SDK:
@@ -229,6 +230,18 @@ class TestManifestValidation(unittest.TestCase):
             errors = manifest.validate_manifest(m)
             self.assertIn(("missing_field", "name"),
                           [(e["code"], e["field"]) for e in errors])
+
+    def test_license_field(self):
+        base = {"id": "com.example.lic", "name": "L", "version": "1.0.0",
+                "executable": "bin/game", "api_version": 1, "architecture": "x86_64"}
+        self.assertEqual(manifest.validate_manifest({**base, "license": "MIT"}), [])
+        self.assertEqual(manifest.validate_manifest({**base, "license": "GPL-3.0-or-later"}), [])
+        errs = manifest.validate_manifest({**base, "license": "x" * 201})
+        self.assertTrue(any(e["code"] == "invalid_license" for e in errs))
+        errs = manifest.validate_manifest({**base, "license": 5})
+        self.assertTrue(any(e["code"] == "invalid_license" for e in errs))
+        errs = manifest.validate_manifest({**base, "license": " MIT "})
+        self.assertTrue(any(e["code"] == "invalid_license" for e in errs))
 
     def test_invalid_ids(self):
         for bad in ("", "a/b", "..", "a b", "a..b", ".hidden", "a\\b"):

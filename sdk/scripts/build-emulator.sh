@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # build-emulator.sh — build a PlayOS game for the device profile and boot it in
 # the PlayOS emulator (S15-T7).
 #

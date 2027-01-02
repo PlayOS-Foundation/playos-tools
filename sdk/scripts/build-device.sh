@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # build-device.sh — build a PlayOS game for the device profile (musl).
 #
 # Usage:

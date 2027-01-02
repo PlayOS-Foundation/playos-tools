@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Canonical template registry, resolution, project scaffolding."""
 
 import json

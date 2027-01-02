@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """`playos` CLI argument parsing, JSON/output contract and exit codes."""
 
 import argparse

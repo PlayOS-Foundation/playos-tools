@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Device deploy, run and log loop for the `playos` CLI (Sprint 94).
 
 Dev-image only: talks to playos-devd through the stdlib client in device.py.

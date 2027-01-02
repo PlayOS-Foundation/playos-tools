@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Sprint 94 tests: playos-dev games deploy + MCP dev_games deploy."""
 
 import base64

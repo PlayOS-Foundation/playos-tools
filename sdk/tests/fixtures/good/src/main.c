@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <raylib.h>
 #include <playos/playos.h>
 

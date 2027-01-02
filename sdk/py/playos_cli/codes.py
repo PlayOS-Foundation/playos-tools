@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Stable SDK code catalogue (Sprint 137; recipe/generator codes S138).
 
 Single source of truth for `playos explain`, `playos context --json` and drift

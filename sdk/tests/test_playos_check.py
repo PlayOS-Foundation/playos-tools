@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for Sprint 122: `playos check`, `playos ci init`, and test reports."""
 
 import hashlib

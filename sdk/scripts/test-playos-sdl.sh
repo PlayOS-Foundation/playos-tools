@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # test-playos-sdl.sh — host pure-logic tests for playos_sdl (Sprint 106).
 #
 # Compiles sdk/frameworks-src/playos-sdl/src/playos_sdl_logic.c with the host

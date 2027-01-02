@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deterministic per-project AGENTS.md renderer and project scaffolding (Sprint 137)."""
 
 from pathlib import Path

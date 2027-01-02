@@ -193,3 +193,12 @@ verifies it with the same reader, extracts (`package.extract_package`: manifest 
 - File-mode/executable-bit storage: packages carry no modes; a future on-device
   installer must mark `manifest.executable` executable on extraction.
 - Delta downloads (Merkle hooks are reserved).
+
+## License metadata (Sprint 154)
+
+`manifest.json` may include an optional `license` string (SPDX identifier or short
+expression, 1–200 characters, no control characters/surrounding whitespace). The SDK
+validator accepts it and it is propagated to the Store's app-level `license` metadata by
+`playos publish` when the publisher has not already set a metadata license. The Store app
+page displays the publisher's license (falling back to “License not specified”) and links
+to https://playos.dev/licenses.html; the PlayOS code license does not apply to your game.

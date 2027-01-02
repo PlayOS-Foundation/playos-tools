@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Read-only PlayOS game contract checks and the S122 report schema.
 
 The check command is purely static/read-only: it never rewrites project files,

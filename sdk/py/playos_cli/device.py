@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Stdlib-only devd transport for device deploy/run/log (Sprint 94).
 
 Mirrors the wire protocol implemented by playos-devd (dev images only) and the

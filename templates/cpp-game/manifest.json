@@ -8,6 +8,7 @@
   "architecture": "x86_64",
   "controllers": true,
   "network": false,
+  "license": "MIT",
   "description": "C++17 + Raylib 6.0 starter template for PlayOS (ES3 default or PLAYOS_RAYLIB_VARIANT=gl43). Demonstrates libplayos C ABI from C++.",
   "icon": "assets/icon.png"
 }

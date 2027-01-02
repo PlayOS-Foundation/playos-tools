@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Host support matrix helpers (Sprint 128)."""
 
 import os

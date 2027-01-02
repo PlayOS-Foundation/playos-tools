@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """PlayOS game recipe validation (Sprint 138).
 
 Hand-written validator for the strict ``game-recipe-v1`` data schema

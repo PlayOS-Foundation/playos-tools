@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Agent-path smoke: new raylib-2d-starter -> validate -> package -> verify (Sprint 95).
 
 Stdlib only; uses no exported SDK or device. The build step is covered by the exported-SDK

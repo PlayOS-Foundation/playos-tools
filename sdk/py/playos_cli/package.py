@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deterministic `.gpk` package writer/verifier/inspector (Sprint 93).
 
 Format: package-format.md (Part X). Canonical JSON (sorted keys, compact

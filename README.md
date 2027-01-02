@@ -224,3 +224,7 @@ SDK and [`docs/graphics.md`](docs/graphics.md) for details.
 - SDK specs and sprints 90–95: `playos-spec/src/sprints/Sprint-90.md`–`Sprint-95.md`;
   memory map `playos-memorymap/MODULES/sdk.md`.
 - Rules for agents: [`AGENTS.md`](AGENTS.md).
+
+## License
+
+Licensed under **MIT** — see [`LICENSE`](LICENSE): SDK third-party components and ports keep their own licenses; see docs/THIRD_PARTY_NOTICES.md.

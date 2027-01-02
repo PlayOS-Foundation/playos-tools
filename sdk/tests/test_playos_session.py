@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for the Sprint 135 desktop-hosted session CLI.
 
 Stdlib only; uses fake session runtime binaries under PLAYOS_SESSION_BIN:

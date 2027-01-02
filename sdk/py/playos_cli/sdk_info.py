@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """SDK root/template resolution and `playos sdk info` data."""
 
 import os

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Sprint 128 host tests: lockfile, compatibility, SDK manager and host matrix."""
 
 import hashlib

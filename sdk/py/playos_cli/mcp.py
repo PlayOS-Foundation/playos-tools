@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Stdlib MCP stdio server for the PlayOS SDK (Sprint 137).
 
 `playos mcp` speaks line-delimited JSON-RPC 2.0 (MCP protocol 2024-11-05) on

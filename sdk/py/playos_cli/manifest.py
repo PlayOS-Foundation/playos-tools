@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """PlayOS game manifest validation (single implementation, Sprint 91).
 
 Bundles a copy of playos-spec/schemas/game-manifest-v1.json with a pinned SHA-256;
@@ -11,7 +12,7 @@ import re
 from pathlib import Path
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "game-manifest-v1.json"
-SCHEMA_SHA256 = "2da9659d95320322032bec8ed0d1dcf153a18191cb4ce4736c8c7272518ca93a"
+SCHEMA_SHA256 = "6df1aedcdb85542a7747ecd4c8a1d334c7c294e21df21bb835944e706cd1610b"
 
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 SLUG_RE = re.compile(r"^[a-z0-9._-]{1,64}$")
@@ -80,6 +81,15 @@ def validate_manifest(manifest, *, root=None, max_api_version=1, installed_dir=N
     for key in required:
         if key not in manifest:
             err("missing_field", key, f"missing required field: {key}")
+
+    if "license" in manifest:
+        lic = manifest["license"]
+        if not isinstance(lic, str):
+            err("invalid_license", "license", "license must be a string")
+        elif lic != lic.strip() or not lic or len(lic) > 200:
+            err("invalid_license", "license", "license must be 1-200 characters without surrounding whitespace")
+        elif any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in lic):
+            err("invalid_license", "license", "license contains control characters")
 
     if "id" in manifest:
         mid = manifest["id"]

@@ -59,6 +59,11 @@
       "type": "string",
       "description": "Path to a PNG icon, relative to the game directory (e.g. assets/icon.png)."
     },
+    "license": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Optional SPDX license identifier or short license expression chosen by the publisher; propagated to Store app metadata when set and not already overridden there."
+    },
     "leaderboards": {
       "type": "array",
       "maxItems": 32,

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for Sprint 123: dev watch loop, device queries, emulator fetch."""
 
 import hashlib

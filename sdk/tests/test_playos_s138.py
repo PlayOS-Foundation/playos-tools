@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for Sprint 138: game recipes, procedural generators and recipes staging."""
 
 import copy

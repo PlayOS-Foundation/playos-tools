@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Validate a PlayOS game manifest against the v1 + cloud-fields rules (S112).
 
 Sprint 91: thin compatibility wrapper over playos_cli.manifest (single validator).

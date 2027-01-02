@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Static PlayOS store v1 tooling (Sprint 93)."""
 
 import base64
@@ -22,8 +23,8 @@ from . import delta, ed25519
 from .errors import CliError
 from .manifest import is_safe_id
 from .package import (CATALOG_SCHEMA_SHA256, canonical_json, decode_public_key,
-                      decode_secret_key, pubkey_b64, pubkey_fingerprint,
-                      sha256_file, verify_package)
+                      decode_secret_key, inspect_package, pubkey_b64,
+                      pubkey_fingerprint, sha256_file, verify_package)
 
 STORE_KEY_SEC = "store.key.sec"
 STORE_KEY_PUB = "store.key.pub"
@@ -951,6 +952,24 @@ def _hosted_get_bytes(url, timeout=60):
         raise CliError(f"cannot fetch {url}: {exc}", code="store_error", exit_code=1)
 
 
+def _manifest_license_from_gpk(gpk_path):
+    """Return a valid optional license string from the package manifest, if any."""
+    try:
+        info = inspect_package(gpk_path)
+    except CliError:
+        return None
+    manifest = (info.get("header") or {}).get("installed_manifest") or {}
+    lic = manifest.get("license") if isinstance(manifest, dict) else None
+    if not isinstance(lic, str):
+        return None
+    lic = lic.strip()
+    if not lic or len(lic) > 200:
+        return None
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in lic):
+        return None
+    return lic
+
+
 def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
                    timeout=60, delta_from=None, delta_key=None, no_delta=False,
                    channels=None, release_notes=None, categories=None):
@@ -984,6 +1003,24 @@ def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
     if not isinstance(app_id, str) or not app_id or not isinstance(version, str) or not version:
         raise CliError("marketplace upload response missing app_id/version",
                        code="store_error", exit_code=1)
+    # Sprint 154: propagate manifest license to app metadata when not already set.
+    manifest_license = _manifest_license_from_gpk(p)
+    license_metadata = None
+    if manifest_license:
+        quoted_meta_app = urllib.parse.quote(app_id, safe="")
+        current = _hosted_request_json("GET", api_base + "/apps/" + quoted_meta_app,
+                                       token, timeout=timeout)
+        meta_doc = current.get("metadata") if isinstance(current, dict) else None
+        existing_license = ""
+        if isinstance(meta_doc, dict) and isinstance(meta_doc.get("license"), str):
+            existing_license = meta_doc.get("license").strip()
+        if not existing_license:
+            body = json.dumps({"license": manifest_license}, separators=(",", ":")).encode("utf-8")
+            _hosted_request_json("PUT", api_base + "/apps/" + quoted_meta_app + "/meta",
+                                 token, body=body, timeout=timeout)
+            license_metadata = manifest_license
+        else:
+            license_metadata = existing_license
     active_channels = []
     if publish:
         quoted_app = urllib.parse.quote(app_id, safe="")
@@ -1025,6 +1062,10 @@ def publish_hosted(store_url, gpk_path, token, *, publish=True, env=None,
         result["categories"] = list(categories)
     if upload.get("duplicate"):
         result["duplicate"] = True
+    if manifest_license:
+        result["license"] = manifest_license
+        if license_metadata:
+            result["license_metadata"] = license_metadata
 
     deltas_summary = []
     delta_skipped = None

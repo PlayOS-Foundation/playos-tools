@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Build delegation for `playos build` / `playos test` / run builds."""
 
 import os

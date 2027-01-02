@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """PlayOS publisher CLI auth tests (Sprint 126): device flow, 0600 cache,
 refresh, logout and no token leakage, against an in-process fake OIDC server."""
 

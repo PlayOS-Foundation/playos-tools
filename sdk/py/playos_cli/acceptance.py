@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Generated-game acceptance tier (Sprint 139).
 
 Runs a deterministic, bounded acceptance pipeline for a project and returns

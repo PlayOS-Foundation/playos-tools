@@ -8,6 +8,7 @@
   "architecture": "x86_64",
   "controllers": true,
   "network": false,
+  "license": "MIT",
   "description": "Data-driven PlayOS Raylib 6.0 recipe runtime (game-recipe-v1): bundled procedural packs, lifecycle, controller input, saves and audio. Supports arcade-dodge, star-shooter and brick-breaker recipes.",
   "icon": "assets/icon.png"
 }

@@ -280,3 +280,10 @@ See [`ci.md`](ci.md) for the workflow contents and hosted publishing notes.
   local-first through `playos_cloud.h`.
 - Do not commit generated SDK payloads (`sdk/toolchain`, `sdk/lib`, ...), `book/`, build
   directories, `*.gpk` or secrets.
+
+## Licensing your game (Sprint 154)
+
+Your game is yours: pick a license (for example `"license": "MIT"` in `manifest.json`,
+or set it in the publisher console) and it is shown on the Store app page. The PlayOS SDK
+and templates are MIT-licensed; see https://playos.dev/licenses.html and
+`docs/THIRD_PARTY_NOTICES.md`.

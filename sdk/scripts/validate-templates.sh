@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # validate-templates.sh — build the shipped starter templates against the SDK.
 #
 # Usage:

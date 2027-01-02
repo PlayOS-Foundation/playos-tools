@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Verified emulator payload fetch/cache and resolution (Sprint 123)."""
 
 import hashlib

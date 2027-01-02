@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Standalone SDK bundle manifest (`sdk-manifest-v1`) support (Sprint 92)."""
 
 import hashlib

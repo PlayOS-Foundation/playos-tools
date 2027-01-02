@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """PlayOS publisher CLI authentication (Sprint 126).
 
 `playos auth login` uses the OAuth 2.0 Device Authorization Grant (RFC 8628)

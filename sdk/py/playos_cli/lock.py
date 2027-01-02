@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Project lockfile (playos.lock.json v1) and compatibility checks (Sprint 128)."""
 
 import hashlib

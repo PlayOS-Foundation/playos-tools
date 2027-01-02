@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Sprint 123 tests: MCP device select, workbench parity and tool catalog."""
 
 import json

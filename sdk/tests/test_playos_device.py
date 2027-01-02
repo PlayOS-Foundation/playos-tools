@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Device deploy/run/log tests for the `playos` CLI (Sprint 94).
 
 Uses an in-process fake devd server over loopback TCP (--direct) so the whole

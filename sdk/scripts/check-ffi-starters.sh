@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # check-ffi-starters.sh — compile-check the rust-game / zig-game FFI starters (S129).
 #
 # Usage: PLAYOS_SDK=/path/to/sdk scripts/check-ffi-starters.sh

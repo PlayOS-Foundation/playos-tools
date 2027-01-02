@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Host test for playos_perf.h: golden compute vectors, no-op, line shape. */
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L

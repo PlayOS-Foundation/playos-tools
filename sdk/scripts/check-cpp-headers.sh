@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # check-cpp-headers.sh — compile/link all public libplayos headers as C++11.
 #
 # Usage: PLAYOS_SDK=/path/to/sdk scripts/check-cpp-headers.sh [work-dir]

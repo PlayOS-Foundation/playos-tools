@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for Sprint 137: context, explain/catalogue and project AGENTS.md."""
 
 import ast

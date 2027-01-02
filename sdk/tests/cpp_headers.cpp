@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 // C++11 public-header compatibility probe for the PlayOS SDK (Sprint 95).
 // Compiles all public headers as C++ and links/checks the ABI version.
 #include <playos/playos.h>

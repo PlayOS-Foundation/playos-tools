@@ -8,6 +8,7 @@
   "architecture": "x86_64",
   "controllers": true,
   "network": false,
+  "license": "MIT",
   "description": "Rust FFI starter skeleton for PlayOS: libplayos + SDL3 C ABI, external Cargo toolchain, device/desktop build notes.",
   "icon": "assets/icon.png"
 }

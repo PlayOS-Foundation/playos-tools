@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # build-desktop.sh — build a PlayOS game for the desktop profile.
 #
 # Native host compiler, the SDK's host libplayos shim and (when present) the host

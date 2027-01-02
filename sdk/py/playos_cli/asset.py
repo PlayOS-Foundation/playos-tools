@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Read-only PlayOS asset/audio/shader/localization checks (Sprint 130).
 
 Standard library only: parses headers with struct/zlib and never invokes an

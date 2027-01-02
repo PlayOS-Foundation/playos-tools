@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Developer workbench: watch loop and structured device queries (Sprint 123).
 
 All device access goes through the stdlib devd client in device.py and the

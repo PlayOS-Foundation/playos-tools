@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # check-large-deletions.sh - refuse to let a whole file be wiped by accident.
 #
 # Written after playos-init/src/supervisor.c was committed as a 278-line fragment

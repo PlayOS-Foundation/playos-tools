@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for PlayOS .gpk packaging, signing and static store tooling (Sprint 93).
 
 Stdlib only; no exported SDK or cryptography package required:

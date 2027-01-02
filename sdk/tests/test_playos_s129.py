@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Sprint 129 host tests: Raylib/SDL3 starters and SDL3 desktop prerequisites."""
 
 import json

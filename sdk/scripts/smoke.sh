@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # smoke.sh — verify a refreshed SDK by building the reference and raw samples.
 #
 # Usage:

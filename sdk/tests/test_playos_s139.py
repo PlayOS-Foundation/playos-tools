@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for Sprint 139: generated-game acceptance tier."""
 
 import hashlib

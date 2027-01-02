@@ -1,0 +1,9 @@
+PlayOS — playos-tools
+Copyright (c) 2026-2027 PlayOS contributors
+
+PlayOS SDK tooling, CLI, templates and scaffolding are licensed under the MIT
+License; see LICENSE. Third-party SDK components (raylib, SDL3, cglm, Buildroot
+toolchain/graphics closure), upstream ports and template third-party assets keep
+their own licenses; see docs/THIRD_PARTY_NOTICES.md and the `licenses/`
+directory of exported SDK bundles. The MIT License does not apply to those
+third-party components or to PlayOS brand marks.

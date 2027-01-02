@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for Sprint 130: `playos asset check` (playos-asset-check-v1)."""
 
 import hashlib

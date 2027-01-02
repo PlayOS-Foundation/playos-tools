@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Compact machine-readable SDK context pack (Sprint 137).
 
 `playos context --json` emits the deterministic `playos-sdk-context-v1` object

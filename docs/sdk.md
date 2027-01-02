@@ -1074,3 +1074,11 @@ clients never fetch it and continue downloading full packages.
   manifest and atomically swaps; any missing/mismatched base or delta failure
   transparently falls back to the full `.gpk` path. Shell Store UI/events and
   `PLAYOS_API_VERSION` are unchanged.
+
+## Licenses and manifest metadata (Sprint 154)
+
+PlayOS SDK tooling and templates are MIT-licensed (see `LICENSE`, `NOTICE`,
+`docs/THIRD_PARTY_NOTICES.md`); games you build keep whatever license you choose. Add an
+optional `"license": "MIT"` (or another SPDX identifier) to `manifest.json`; `playos
+publish` carries it into Store app metadata when not already set. See
+https://playos.dev/licenses.html for the PlayOS license stack and third-party notices.

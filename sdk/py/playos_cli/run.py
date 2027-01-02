@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Run delegation for `playos run` (desktop/emulator; device is S94)."""
 
 import os

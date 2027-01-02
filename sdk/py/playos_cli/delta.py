@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Signed delta packages (.gpd, gpd-1) and store delta indexes (Sprint 132).
 
 Implements the Part X §7.1 delta container / copy-insert CDC recipes and the

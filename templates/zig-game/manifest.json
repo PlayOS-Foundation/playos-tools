@@ -8,6 +8,7 @@
   "architecture": "x86_64",
   "controllers": true,
   "network": false,
+  "license": "MIT",
   "description": "Zig FFI starter skeleton for PlayOS: @cImport libplayos + SDL3 headers, external Zig toolchain, device/desktop build notes.",
   "icon": "assets/icon.png"
 }

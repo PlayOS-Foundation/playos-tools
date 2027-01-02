@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Hosted marketplace publish tests (Sprint 117) against an in-process fake API."""
 
 import hashlib
@@ -31,6 +32,7 @@ class FakeMarketplace:
         self.publishes = []
         self.channel_publishes = []
         self.auth_headers = []
+        self.metadata = {}
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -44,6 +46,36 @@ class FakeMarketplace:
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            def do_GET(self):
+                app_id = "com.example.golden"
+                path = f"/api/v1/marketplace/apps/{app_id}"
+                if self.path == path:
+                    self._send(200, {"ok": True, "app_id": app_id,
+                                     "metadata": fake.metadata.get(app_id, {})})
+                    return
+                self._send(404, {"ok": False, "error": {"code": "not_found",
+                                                        "message": "not found"}})
+
+            def do_PUT(self):
+                app_id = "com.example.golden"
+                path = f"/api/v1/marketplace/apps/{app_id}/meta"
+                length = int(self.headers.get("Content-Length", "0"))
+                body = self.rfile.read(length)
+                if self.path == path:
+                    fake.auth_headers.append(self.headers.get("Authorization"))
+                    try:
+                        doc = json.loads(body.decode("utf-8") or "{}")
+                    except (ValueError, UnicodeDecodeError):
+                        self._send(400, {"ok": False, "error": {"code": "bad_request",
+                                                                "message": "invalid"}})
+                        return
+                    fake.metadata.setdefault(app_id, {}).update(doc)
+                    self._send(200, {"ok": True, "app_id": app_id,
+                                     "metadata": fake.metadata.get(app_id, {})})
+                    return
+                self._send(404, {"ok": False, "error": {"code": "not_found",
+                                                        "message": "not found"}})
 
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
@@ -138,7 +170,7 @@ class FakeMarketplace:
         self.server.server_close()
 
 
-def make_gpk(tmp):
+def make_gpk(tmp, extra=None):
     proj = Path(tmp) / "proj"
     (proj / "bin").mkdir(parents=True)
     (proj / "assets").mkdir()
@@ -146,10 +178,13 @@ def make_gpk(tmp):
     game.write_text("#!/bin/sh\nexit 0\n")
     os.chmod(game, 0o755)
     (proj / "assets" / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\nxx")
-    (proj / "manifest.json").write_text(json.dumps({
+    manifest = {
         "id": "com.example.golden", "name": "Golden", "version": "1.2.0",
         "executable": "bin/game", "api_version": 1, "architecture": "x86_64",
-        "icon": "assets/icon.png"}))
+        "icon": "assets/icon.png"}
+    if extra:
+        manifest.update(extra)
+    (proj / "manifest.json").write_text(json.dumps(manifest))
     seed = Path(tmp) / "k.sec"
     seed.write_text("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60\n")
     out = Path(tmp) / "game.gpk"
@@ -345,6 +380,28 @@ class HostedPublishTest(unittest.TestCase):
             store.hosted_store_base("ftp://x")
         self.assertEqual(cm.exception.code, "usage")
 
+
+    def test_publish_propagates_manifest_license(self):
+        with tempfile.TemporaryDirectory() as td:
+            gpk = make_gpk(td, {"license": "MIT"})
+            p = run_cli("publish", "--store", self.fake.url, "--token", TOKEN,
+                        str(gpk), "--json")
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            d = parse_json(p)
+            self.assertEqual(d.get("license"), "MIT")
+            self.assertEqual(self.fake.metadata["com.example.golden"].get("license"), "MIT")
+
+    def test_publish_keeps_existing_metadata_license(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.fake.metadata["com.example.golden"] = {"license": "Apache-2.0"}
+            gpk = make_gpk(td, {"license": "MIT"})
+            p = run_cli("publish", "--store", self.fake.url, "--token", TOKEN,
+                        str(gpk), "--json")
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            d = parse_json(p)
+            self.assertEqual(d.get("license_metadata"), "Apache-2.0")
+            self.assertEqual(self.fake.metadata["com.example.golden"].get("license"),
+                             "Apache-2.0")
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deterministic procedural asset generators (Sprint 138).
 
 Standard library only. Same kind + seed produces byte-identical output (documented

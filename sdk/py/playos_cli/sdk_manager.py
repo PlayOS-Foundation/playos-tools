@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Verified standalone SDK bundle install/cache/activation (Sprint 128)."""
 
 import hashlib

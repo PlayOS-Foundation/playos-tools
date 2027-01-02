@@ -8,6 +8,7 @@
   "architecture": "x86_64",
   "controllers": true,
   "network": false,
+  "license": "MIT",
   "description": "Minimal SDL3 starter template for PlayOS built with Meson and the SDK SDL3 framework. A toggles the colour, B/TERMINATE exits.",
   "icon": "assets/icon.png"
 }

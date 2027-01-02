@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # build-session.sh — build a PlayOS game for the desktop-hosted session profile
 # (Sprint 135).
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for Sprint 137: `playos mcp` stdio server and tool dispatch."""
 
 import json

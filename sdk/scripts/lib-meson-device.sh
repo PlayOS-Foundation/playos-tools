@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # lib-meson-device.sh — shared Meson device-profile build (Sprint 105).
 #
 # Sourced by build-device.sh and build-emulator.sh after the scripts isolate

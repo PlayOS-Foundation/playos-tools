@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # check-sdk-docs.sh — lightweight SDK documentation/path/skill truth check (Sprint 90).
 #
 # Runs without an exported SDK. Checks:

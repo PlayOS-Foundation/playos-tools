@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pure-Python RFC 8032 Ed25519 (stdlib hashlib only) with streaming helpers.
 
 Used by the PlayOS package/store tooling so signing/verification works without

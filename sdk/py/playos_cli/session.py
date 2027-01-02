@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Desktop-hosted PlayOS session launcher (Sprint 135).
 
 `playos session` starts the host PlayOS runtime payload (playos-session,

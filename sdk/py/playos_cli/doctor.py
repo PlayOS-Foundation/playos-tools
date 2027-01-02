@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """SDK and host prerequisite checks for `playos doctor`."""
 
 import os

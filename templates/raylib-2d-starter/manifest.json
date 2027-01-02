@@ -8,6 +8,7 @@
   "architecture": "x86_64",
   "controllers": true,
   "network": false,
+  "license": "MIT",
   "description": "Richer PlayOS raylib 2D starter: lifecycle, controller input, atomic saves/cache, audio, assets, fractional layout and optional frame telemetry. A interacts, X toggles audio, B exits.",
   "icon": "assets/icon.png"
 }

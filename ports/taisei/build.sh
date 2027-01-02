@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Build the PlayOS Taisei Project game bundle using only the PlayOS SDK
 # (Sprint 107).
 #

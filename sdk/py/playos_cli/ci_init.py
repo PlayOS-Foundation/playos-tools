@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Generate a portable GitHub Actions workflow for a PlayOS game (Sprint 122)."""
 
 import os

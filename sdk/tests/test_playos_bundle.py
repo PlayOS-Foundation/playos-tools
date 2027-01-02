@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Host tests for the standalone SDK bundle manifest / CLI support (Sprint 92).
 
 Stdlib only; no exported SDK or workspace required:
