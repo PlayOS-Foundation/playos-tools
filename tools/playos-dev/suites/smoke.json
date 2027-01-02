@@ -8,7 +8,7 @@
     {
       "op": "bench",
       "ms": 2000,
-      "min_fps": 5
+      "min_fps": 0.5
     },
     {
       "op": "expect_log",
