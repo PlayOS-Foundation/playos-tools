@@ -143,6 +143,35 @@ The exit JSON reports `ok`, pids and exit codes; `data/log/{session,compositor,s
 show `compositor-ready`, shell registration, `GameStarted`/`GameExited` and the
 compositor returning to `SHELL_FOREGROUND`. Software GL (llvmpipe) is fine.
 
+### Shell smoke harness (P3-S2)
+
+`playos-shell/tools/smoke-session.py` wraps the headless Weston lifecycle and the
+`playos session --screenshot --json` command into a repeatable shell smoke test. It
+boots that Weston itself (temp 0700 `XDG_RUNTIME_DIR`, `wayland-0`), isolates a
+`PLAYOS_SESSION_ROOT` per capture, and captures the 10-screen matrix
+(`splash`, `users`, `home`, `library`, `settings`, `store`, `network`, `system`,
+`about`, `storage`) with `--size 1920x1080 --no-overlay`: one normal launch for
+`splash`, the rest via `PLAYOS_DEBUG_SCREEN=<name>`. Each PNG is checked in pure
+Python (signature, IHDR/CRC, 1920×1080, 8-bit RGB/RGBA, ≥4096 bytes, inflated IDAT
+length, ≥16 distinct bytes) and shell.log must contain `entering main loop`,
+`debug screen override: <name>` (debug captures only) and `screenshot -> ... (ok=1)`;
+all 10 hashes must be unique. Output: `screenshots/`, `logs/<name>/`,
+`weston.log`, `report.json` (`playos-shell-smoke-v1`) under `--out` (default
+`smoke-artifacts`); `--keep` also saves the per-capture session roots.
+
+```sh
+python3 playos-shell/tools/smoke-session.py \
+  --playos "$PLAYOS_SDK/bin/playos" --sdk-root "$PLAYOS_SDK" --out smoke-artifacts
+```
+
+Exit 0 on pass or explicit park (`PARKED: <reason>` + `status=parked` when `weston`,
+the CLI, the session payload binaries or shell assets are missing); exit 1 on a real
+failure (Weston start, CLI error, bad/missing PNG, missing log marker, duplicate hash,
+timeout, lingering processes). `--screens users,home` captures a subset. The shell repo's
+`smoke` CI job builds the host deps + session payload, runs the harness and uploads
+`smoke-artifacts/`. Input injection/uinput is unavailable, so the harness selects screens
+with debug overrides instead of navigating.
+
 ## Gallery and screenshots
 
 Press the COMMAND screenshot button (or send `SIGUSR1` to `playos-shell` during a
